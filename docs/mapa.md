@@ -1,7 +1,7 @@
 # Mapa de ViboraASCII
 
 > Relevamiento del 2026-12-14. Unity 6000.5.7f1 · URP · 2D · Input System (nuevo).
-> Commit de referencia: `612e394` en la rama `chore/tests-presentation`.
+> Commit de referencia: `8e2abcb` en la rama `chore/tests-presentation`.
 
 ## Qué es el juego
 
@@ -16,7 +16,8 @@ Ganar es llenar el tablero entero.
 ## Cómo correrlo
 
 1. Abrir el proyecto con Unity **6000.5.7f1**.
-2. Abrir `Assets/Scenes/Game.unity` — **no** `SampleScene`, ver la deuda D1.
+2. Abrir `Assets/Scenes/Game.unity`. Es la única escena en Build Settings, así que también
+   es la que se compila en un build.
 3. Play. `Enter` arranca la partida, flechas o WASD mueven, `Escape` pausa, `Enter`
    reinicia después de perder.
 
@@ -33,9 +34,8 @@ node "C:/Users/julia/Desktop/GameDev-IA/scripts/unity-check.js" "C:/Users/julia/
 
 ```
 Assets/
-  Scenes/Game.unity          la escena jugable (la única que importa)
-  Scenes/SampleScene.unity   plantilla URP vacía, sin el bootstrap
-  _Recovery/0.unity          basura de una recuperación de Unity
+  Scenes/Game.unity          la escena jugable y la única en Build Settings
+  Scenes/SampleScene.unity   plantilla URP vacía, sin el bootstrap. Ya no se compila
   Scripts/Core/              C# puro, sin UnityEngine: las reglas del juego
   Scripts/Infrastructure/    el mundo real: input, tiempo, disco, cableado
   Scripts/Presentation/      el dibujo y el sonido
@@ -124,8 +124,8 @@ testeada aparte. **No hay input táctil**: hoy el juego se maneja solo con tecla
 
 | # | Deuda | Riesgo |
 |---|---|---|
-| **D1** | **Build Settings contiene solo `SampleScene.unity`.** `Game.unity` no está en la lista, así que **un build hoy no incluye el juego**: se compila la plantilla URP vacía. | 🔴 Alto — rompe cualquier export |
-| **D2** | `Assets/_Recovery/0.unity` es basura de una recuperación de Unity (copia de SampleScene, sin el bootstrap) y sigue versionada. | 🟡 Confunde y pesa |
+| ~~D1~~ | ~~Build Settings contenía solo `SampleScene.unity`, así que un build no incluía el juego.~~ **Resuelta en `8e2abcb`:** la única escena habilitada es `Game.unity`. | ✅ |
+| ~~D2~~ | ~~`Assets/_Recovery/0.unity`, basura de una recuperación de Unity, seguía versionada.~~ **Borrada en `8e2abcb`** (escena, su `.meta` y el `.meta` de la carpeta). | ✅ |
 | **D3** | `AsciiRenderer` (446 líneas) hace tres trabajos: armar el cuadro, escribir con color arrastrado y calcular el tamaño de fuente. Anda y es el camino caliente, pero es el archivo más difícil de tocar sin romper algo. | 🟡 Medio |
 | **D4** | `Vibora.Core.Tests` testea **tres** capas: Core, `InputSystemReader` y `JsonScoreRepository`. Separarlo obliga a mover tests que funcionan: es deuda elegida, no olvido. | 🟡 Bajo |
 | **D5** | `IConfirmReader` está implementado por `InputSystemReader`, pero el único consumidor (`GameBootstrap`) tiene el tipo concreto: hoy la interfaz no desacopla nada. | 🟡 Bajo |
@@ -141,15 +141,14 @@ ya no está en el disco). Lo verificable contra el código:
 - El bucle principal está **completo y jugable**: arrancar, mover, comer, acelerar, perder,
   ganar, récord, pausa, reinicio, sonido y efecto visual.
 - Falta todo lo que agregue **variedad**: obstáculos, niveles, power-ups.
-- Falta lo que haga **publicable** un build: D1, plataformas objetivo sin definir, y sin
-  input táctil no hay versión móvil jugable.
+- Para que un build sea **publicable** falta definir las plataformas objetivo, y sin input
+  táctil no hay versión móvil jugable.
 
 ## Preguntas abiertas
 
-1. **¿`Game.unity` entra a Build Settings y `SampleScene` se borra?** Es el arreglo de D1 y
-   son dos clics, pero no lo toco sin confirmar que `SampleScene` no sirve para algo.
-2. **¿Se borra `Assets/_Recovery/`?**
-3. **¿Qué plataformas son el objetivo?** `.gamedev/config.json` las tiene sin definir. En
+1. **¿`SampleScene.unity` se borra también?** Ya no se compila, pero sigue en el proyecto.
+   Es la plantilla de URP: no tiene nada propio adentro.
+2. **¿Qué plataformas son el objetivo?** `.gamedev/config.json` las tiene sin definir. En
    WebGL `Application.persistentDataPath` se comporta distinto (IndexedDB) y en móvil no hay
    teclado: las dos cosas afectan sistemas que hoy funcionan en PC.
-4. **¿El volumen tiene que ser configurable?** `SfxPlayer._volume` existe y nadie lo mueve.
+3. **¿El volumen tiene que ser configurable?** `SfxPlayer._volume` existe y nadie lo mueve.
