@@ -1,7 +1,8 @@
 # Mapa de ViboraASCII
 
 > Relevamiento del 2026-12-14. Unity 6000.5.7f1 · URP · 2D · Input System (nuevo).
-> Commit de referencia: `8e2abcb` en la rama `chore/tests-presentation`.
+> Commit de referencia: `1e38e66` en la rama `chore/tests-presentation`.
+> Plataformas objetivo: **PC y web** (`.gamedev/config.json`).
 
 ## Qué es el juego
 
@@ -112,7 +113,8 @@ qué cartel va y `OverlayText` qué línea toca en cada fila.
 Input System nuevo, con tres `InputActionReference` asignadas en el Inspector del
 `InputSystemReader`: mover, confirmar y pausar. Zona muerta de 0.5 y buffer de 2 giros.
 `TryToDirection` convierte el `Vector2` crudo a una de las cuatro direcciones y está
-testeada aparte. **No hay input táctil**: hoy el juego se maneja solo con teclado o gamepad.
+testeada aparte. No hay input táctil, y con PC y web como únicos objetivos no hace falta:
+teclado y gamepad alcanzan.
 
 ## Terceros (no tocar)
 
@@ -131,6 +133,7 @@ testeada aparte. **No hay input táctil**: hoy el juego se maneja solo con tecla
 | **D6** | Los valores por defecto de `AsciiPalette` en C# están desincronizados del `.asset`: el rayo es verde en el código y **magenta** en el asset. Cambiar el default no cambia el juego. | 🟡 Bajo, pero engaña |
 | **D7** | Nada medido en un build real: los números de rendimiento salen del Editor. | ⚪ A confirmar |
 | **D8** | `unity-check` marca `IRandom.cs:24` por "método `this`". Es **falso positivo**: es encadenamiento de constructores (`: this(...)`), no un método. No arreglarlo. | ⚪ Ruido |
+| **D9** | ⚠️ **El récord en web está sin verificar.** `JsonScoreRepository` escribe con `File.WriteAllText` sobre `Application.persistentDataPath`; en WebGL eso no es un disco sino un sistema de archivos virtual respaldado por IndexedDB. **No está confirmado** si Unity 6 lo persiste solo o si hace falta forzar un sync: si no persiste, el récord se pierde al cerrar la pestaña. Confirmar contra la documentación y después probarlo en un build de WebGL real. | 🟡 Medio, solo en web |
 
 ## Qué falta para terminar
 
@@ -140,12 +143,13 @@ ya no está en el disco). Lo verificable contra el código:
 - El bucle principal está **completo y jugable**: arrancar, mover, comer, acelerar, perder,
   ganar, récord, pausa, reinicio, sonido y efecto visual.
 - Falta todo lo que agregue **variedad**: obstáculos, niveles, power-ups.
-- Para que un build sea **publicable** falta definir las plataformas objetivo, y sin input
-  táctil no hay versión móvil jugable.
+- Para que un build de **web** sea publicable falta resolver D9 (el récord puede no
+  sobrevivir al cierre de la pestaña). El de PC no tiene nada pendiente.
+- Falta que el **volumen sea configurable**: decidido, sin diseñar todavía.
 
 ## Preguntas abiertas
 
-1. **¿Qué plataformas son el objetivo?** `.gamedev/config.json` las tiene sin definir. En
-   WebGL `Application.persistentDataPath` se comporta distinto (IndexedDB) y en móvil no hay
-   teclado: las dos cosas afectan sistemas que hoy funcionan en PC.
-2. **¿El volumen tiene que ser configurable?** `SfxPlayer._volume` existe y nadie lo mueve.
+1. **¿Dónde vive el control de volumen?** Está decidido que sea configurable, pero el juego
+   no tiene capa de UI: el menú y la pausa son texto dibujado sobre el mismo tablero. Hay que
+   decidir si el control va en una pantalla de opciones en ASCII o en teclas directas, y si
+   el valor se guarda junto al récord o aparte.
