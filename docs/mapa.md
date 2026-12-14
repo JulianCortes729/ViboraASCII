@@ -133,7 +133,7 @@ teclado y gamepad alcanzan.
 | **D6** | Los valores por defecto de `AsciiPalette` en C# están desincronizados del `.asset`: el rayo es verde en el código y **magenta** en el asset. Cambiar el default no cambia el juego. | 🟡 Bajo, pero engaña |
 | **D7** | Nada medido en un build real: los números de rendimiento salen del Editor. | ⚪ A confirmar |
 | **D8** | `unity-check` marca `IRandom.cs:24` por "método `this`". Es **falso positivo**: es encadenamiento de constructores (`: this(...)`), no un método. No arreglarlo. | ⚪ Ruido |
-| **D9** | ⚠️ **El récord en web está sin verificar.** `JsonScoreRepository` escribe con `File.WriteAllText` sobre `Application.persistentDataPath`; en WebGL eso no es un disco sino un sistema de archivos virtual respaldado por IndexedDB. **No está confirmado** si Unity 6 lo persiste solo o si hace falta forzar un sync: si no persiste, el récord se pierde al cerrar la pestaña. Confirmar contra la documentación y después probarlo en un build de WebGL real. | 🟡 Medio, solo en web |
+| **D9** | **En web el récord no se persiste.** `JsonScoreRepository` escribe con `File.WriteAllText` sobre `Application.persistentDataPath`, que en web es un sistema de archivos virtual sobre IndexedDB. El manual de 6000.5 dice que si `autoSyncPersistentDataPath` no está en `true` en la config del template, hay que llamar a mano a `JS_FileSystem_Sync()`; el template por defecto lo trae comentado. Hoy no se hace ninguna de las dos cosas, así que el récord se pierde al cerrar la pestaña. Arreglo previsto: un template de web propio con esa opción en `true` (el bug UUM-87753 que la rompía está arreglado desde 6000.0.33f1). Falta confirmarlo en un build real. | 🟡 Medio, solo en web |
 
 ## Qué falta para terminar
 
