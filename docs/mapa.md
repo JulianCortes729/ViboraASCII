@@ -34,8 +34,7 @@ node "C:/Users/julia/Desktop/GameDev-IA/scripts/unity-check.js" "C:/Users/julia/
 
 ```
 Assets/
-  Scenes/Game.unity          la escena jugable y la única en Build Settings
-  Scenes/SampleScene.unity   plantilla URP vacía, sin el bootstrap. Ya no se compila
+  Scenes/Game.unity          la única escena del proyecto, y la única en Build Settings
   Scripts/Core/              C# puro, sin UnityEngine: las reglas del juego
   Scripts/Infrastructure/    el mundo real: input, tiempo, disco, cableado
   Scripts/Presentation/      el dibujo y el sonido
@@ -146,9 +145,7 @@ ya no está en el disco). Lo verificable contra el código:
 
 ## Preguntas abiertas
 
-1. **¿`SampleScene.unity` se borra también?** Ya no se compila, pero sigue en el proyecto.
-   Es la plantilla de URP: no tiene nada propio adentro.
-2. **¿Qué plataformas son el objetivo?** `.gamedev/config.json` las tiene sin definir. En
+1. **¿Qué plataformas son el objetivo?** `.gamedev/config.json` las tiene sin definir. En
    WebGL `Application.persistentDataPath` se comporta distinto (IndexedDB) y en móvil no hay
    teclado: las dos cosas afectan sistemas que hoy funcionan en PC.
-3. **¿El volumen tiene que ser configurable?** `SfxPlayer._volume` existe y nadie lo mueve.
+2. **¿El volumen tiene que ser configurable?** `SfxPlayer._volume` existe y nadie lo mueve.
