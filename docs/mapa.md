@@ -2,7 +2,7 @@
 
 > Relevamiento del 2026-12-14. Unity 6000.5.7f1 · URP · 2D · Input System (nuevo).
 > Commit de referencia: `1e38e66` en la rama `chore/tests-presentation`.
-> Plataformas objetivo: **PC y web** (`.gamedev/config.json`).
+> Plataforma objetivo: **solo PC** (`.gamedev/config.json`). Web y móvil quedaron descartadas.
 
 ## Qué es el juego
 
@@ -113,8 +113,8 @@ qué cartel va y `OverlayText` qué línea toca en cada fila.
 Input System nuevo, con tres `InputActionReference` asignadas en el Inspector del
 `InputSystemReader`: mover, confirmar y pausar. Zona muerta de 0.5 y buffer de 2 giros.
 `TryToDirection` convierte el `Vector2` crudo a una de las cuatro direcciones y está
-testeada aparte. No hay input táctil, y con PC y web como únicos objetivos no hace falta:
-teclado y gamepad alcanzan.
+testeada aparte. No hay input táctil, y siendo solo para PC no hace falta: teclado y
+gamepad alcanzan.
 
 ## Terceros (no tocar)
 
@@ -133,7 +133,7 @@ teclado y gamepad alcanzan.
 | **D6** | Los valores por defecto de `AsciiPalette` en C# están desincronizados del `.asset`: el rayo es verde en el código y **magenta** en el asset. Cambiar el default no cambia el juego. | 🟡 Bajo, pero engaña |
 | **D7** | Nada medido en un build real: los números de rendimiento salen del Editor. | ⚪ A confirmar |
 | **D8** | `unity-check` marca `IRandom.cs:24` por "método `this`". Es **falso positivo**: es encadenamiento de constructores (`: this(...)`), no un método. No arreglarlo. | ⚪ Ruido |
-| **D9** | **En web el récord no se persiste.** `JsonScoreRepository` escribe con `File.WriteAllText` sobre `Application.persistentDataPath`, que en web es un sistema de archivos virtual sobre IndexedDB. El manual de 6000.5 dice que si `autoSyncPersistentDataPath` no está en `true` en la config del template, hay que llamar a mano a `JS_FileSystem_Sync()`; el template por defecto lo trae comentado. Hoy no se hace ninguna de las dos cosas, así que el récord se pierde al cerrar la pestaña. Arreglo previsto: un template de web propio con esa opción en `true` (el bug UUM-87753 que la rompía está arreglado desde 6000.0.33f1). Falta confirmarlo en un build real. | 🟡 Medio, solo en web |
+| ~~D9~~ | **No aplica: web descartada.** Se deja el hallazgo por si web vuelve, para no investigarlo de nuevo. **En web el récord no se persiste.** `JsonScoreRepository` escribe con `File.WriteAllText` sobre `Application.persistentDataPath`, que en web es un sistema de archivos virtual sobre IndexedDB. El manual de 6000.5 dice que si `autoSyncPersistentDataPath` no está en `true` en la config del template, hay que llamar a mano a `JS_FileSystem_Sync()`; el template por defecto lo trae comentado. Hoy no se hace ninguna de las dos cosas, así que el récord se pierde al cerrar la pestaña. Arreglo si web vuelve: un template de web propio con esa opción en `true` (el bug UUM-87753 que la rompía está arreglado desde 6000.0.33f1). Falta confirmarlo en un build real. | ⚪ No aplica |
 
 ## Qué falta para terminar
 
@@ -143,8 +143,8 @@ ya no está en el disco). Lo verificable contra el código:
 - El bucle principal está **completo y jugable**: arrancar, mover, comer, acelerar, perder,
   ganar, récord, pausa, reinicio, sonido y efecto visual.
 - Falta todo lo que agregue **variedad**: obstáculos, niveles, power-ups.
-- Para que un build de **web** sea publicable falta resolver D9 (el récord puede no
-  sobrevivir al cierre de la pestaña). El de PC no tiene nada pendiente.
+- El build de **PC** no tiene nada pendiente para ser publicable (la escena de Build Settings
+  ya es la correcta).
 - Falta que el **volumen sea configurable**: decidido, sin diseñar todavía.
 
 ## Preguntas abiertas
