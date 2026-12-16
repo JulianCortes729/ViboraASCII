@@ -446,7 +446,7 @@ máquina aparte, `MenuFlow`, y `GameStateMachine` solo **suma** métodos: los 15
 
 ### Piezas
 
-**Core** (C# puro, `Assets/Scripts/Core/Menus/`, namespace `Vibora.Core`)
+**Core** (C# puro, `Assets/Scripts/Core/Menus/` y `Assets/Scripts/Core/Settings/` (volumen y configuración), namespace `Vibora.Core`)
 
 | Pieza | Responsabilidad |
 |---|---|
