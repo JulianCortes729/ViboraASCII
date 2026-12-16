@@ -706,7 +706,7 @@ Cada una de medio día o menos, en orden, y verificable.
 |---|---|
 | La refactorización del renderer cambia el dibujo de la partida | Volcado con semilla fija antes y después (tarea 5) |
 | El mouse queda corrido por cómo TMP mide las líneas | Marcador de depuración (tarea 12) antes de cablear el hover |
-| ⚠️ APIs sin confirmar en esta versión: `characterInfo[i].origin`, `lineInfo[i].ascender`, `InputAction.WasPressedThisFrame()`, `Is.Not.AllocatingGCMemory()` en EditMode, que `StringBuilder.Clear()` conserve la capacidad | Cada una se verifica en la tarea que la usa, antes de construir encima |
+| ⚠️ APIs sin confirmar en esta versión: `characterInfo[i].origin`, `lineInfo[i].ascender`, `InputAction.WasPressedThisFrame()` | Cada una se verifica en la tarea que la usa, antes de construir encima. **Confirmadas en la tarea 4:** `Is.Not.AllocatingGCMemory()` funciona en EditMode (es un método de extensión: requiere `using UnityEngine.TestTools.Constraints;`, y una mutación que reserva memoria lo hace fallar) y `StringBuilder.Clear()` conserva la capacidad |
 | Escape abre y cierra la pausa en el mismo cuadro | Modo del lector + limpieza al cambiar de modo; test + playtest de Escape repetido |
 | La intro cansa al tercer arranque | Playtest: si más de la mitad la saltea antes de los 2 s en el segundo arranque, achicar E1 y E2. La víbora que come y el rayo no se tocan |
 | Demasiados sonidos en la intro | Si alguien baja el volumen durante la intro, sacar primero el tic del marco (parámetro en 0) |
