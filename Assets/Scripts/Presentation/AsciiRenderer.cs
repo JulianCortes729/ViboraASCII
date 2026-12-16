@@ -1,59 +1,37 @@
-using System.Text;
 using TMPro;
+using Unity.Profiling;
 using UnityEngine;
 using Vibora.Core;
-using Unity.Profiling;
-using System;
-
 
 namespace Vibora.Presentation
 {
     /// <summary>
-    /// Dibuja el tablero como un único bloque de texto con tags de color,
-    /// con el score escrito sobre el marco de arriba.
+    /// Muestra el juego en un único TMP: le pide el cuadro a <see cref="AsciiFrame"/> y lo
+    /// copia al label. Además ajusta el tamaño de fuente para que el cuadro entre.
     /// </summary>
     /// <remarks>
     /// Solo LEE el estado del juego, por eso recibe <see cref="IBoardView"/> y no el
     /// GameLoop: desde acá es imposible hacer avanzar la partida. ⚠️SOLID
+    /// 📖 Hasta la tarea 5 este archivo armaba el string a mano (446 líneas). El dibujo
+    /// ahora vive en <see cref="BoardLayer"/>, el canvas y el serializer; acá queda solo
+    /// lo que necesita Unity: el TMP, el tiempo y el tamaño del rect.
     /// </remarks>
     [RequireComponent(typeof(TMP_Text))]
     [DisallowMultipleComponent]
     public sealed class AsciiRenderer : MonoBehaviour
     {
-        // 📖 Medido en Fase 0: un glifo de Cascadia Mono da una celda de relación
-        //    alto/ancho 1.98; dos glifos la dejan en 0.99, o sea cuadrada.
-        private const int CharsPerCell = 2;
-        private const string ScoreLabel = "SCORE ";
-        private const string BestScoreLabel = " BEST ";  
-        private const string LostLabel = "FIN";
-        private const string WonLabel = "GANASTE";
         [SerializeField] private AsciiPalette? _palette;
 
         [Tooltip("Marco alrededor del tablero. Va POR FUERA de la grilla jugable, y arriba lleva el score.")]
         [SerializeField] private bool _drawBorder = true;
 
         private TMP_Text _label = null!;
-        private StringBuilder _buffer = null!;
-        private GridModel? _grid;
-
-        // 📖 Estado del armado: qué color está abierto y si ya se escribió alguna fila.
-        //    Son campos y no parámetros para no arrastrarlos por seis métodos.
-        private string? _openHex;
-        private bool _anyRowWritten;
-
-        // 📖 Buffer fijo para pasar un int a dígitos sin crear strings. Un int no pasa
-        //    de 10 dígitos. Sin esto, cada tick generaría basura solo por dibujar el score. 🔴GC
-        private readonly char[] _digits = new char[10];
+        private AsciiFrame? _frame;
 
         private static readonly ProfilerMarker _setTextMarker = new ProfilerMarker("AsciiRenderer.SetText");
         private static readonly ProfilerMarker _buildMarker = new ProfilerMarker("AsciiRenderer.BuildFrame");
-        private readonly RayEffect _rayEffect = new RayEffect();
 
-        public bool HasActiveRayEffect => _rayEffect.IsActive;
-
-        private int TotalColumns => (_grid!.Width + (_drawBorder ? 2 : 0)) * CharsPerCell;
-
-        private int TotalRows => _grid!.Height + (_drawBorder ? 2 : 0);
+        public bool HasActiveRayEffect => _frame != null && _frame.Board.HasActiveRay;
 
         private void Awake()
         {
@@ -78,296 +56,53 @@ namespace Vibora.Presentation
         /// </summary>
         public void Initialize(GridModel grid)
         {
-            _grid = grid;
+            // 📖 Sin paleta no hay nada que dibujar. El error ya lo avisó Awake.
+            if (_palette == null)
+                return;
 
-            int estimated = (TotalColumns + 24) * TotalRows + 256;
-            _buffer = new StringBuilder(estimated);
-
-            FitFontSize();
+            _frame = new AsciiFrame(grid, _palette, _drawBorder);
+            FitFontSize(_frame.Canvas.Width, _frame.Canvas.Height);
         }
 
         /// <summary>Vuelca el estado actual del tablero a la pantalla.</summary>
         public void Render(IBoardView board, int highScore, GameState state)
         {
-            
+            if (_palette == null)
+                return;
 
-            if (_grid == null)
+            if (_frame == null)
             {
                 Debug.LogError($"[{nameof(AsciiRenderer)}] Render sin Initialize.", this);
                 return;
             }
 
-            if (_palette == null)
-                return;
-
-            _rayEffect.Advance(Time.deltaTime);
+            _frame.Board.AdvanceRay(Time.deltaTime);
 
             using (_buildMarker.Auto())
             {
-                BuildFrame(board, highScore, state);
+                _frame.Compose(board, highScore, state);
             }
-
 
             using (_setTextMarker.Auto())
             {
                 // ⚠️API Confirmá el overload SetText(StringBuilder) en tu TMP.
-                _label.SetText(_buffer);
+                _label.SetText(_frame.Text);
             }
         }
 
         public void TriggerRayEffect(GridPos origin)
         {
-            if (_grid == null)
+            if (_frame == null)
             {
                 Debug.LogError($"[{nameof(AsciiRenderer)}] TriggerRayEffect sin Initialize.", this);
                 return;
             }
 
-            // Distancia hasta los cuatro bordes en coordenadas de celda.
-            int distanceToLeft = origin.X; // hasta x = -border
-            int distanceToRight = (_grid.Width - 1 - origin.X) ; // hasta x = Width
-            int distanceToTop = origin.Y; // hasta y = -border
-            int distanceToBottom = (_grid.Height - 1 - origin.Y); // hasta y = Height
-
-            int maxHorizontal = Math.Max(distanceToLeft, distanceToRight);
-            int maxVertical = Math.Max(distanceToTop, distanceToBottom);
-
-            int distanceMax = Math.Max(maxHorizontal, maxVertical);
-
-            _rayEffect.Trigger(origin, distanceMax);
+            _frame.Board.TriggerRay(origin);
         }
 
-        // ---------------- armado del cuadro ----------------
-
-        private void BuildFrame(IBoardView board, int highScore, GameState state)
-        {
-            _buffer.Clear();
-            _openHex = null;
-            _anyRowWritten = false;
-
-            bool hasFood = board.TryGetFood(out GridPos food);
-            int border = _drawBorder ? 1 : 0;
-
-            if (_drawBorder)
-                AppendHudRow(board, highScore);
-
-
-            for (int y = 0; y < _grid!.Height; y++)
-            {
-                StartRow();
-                string? overlay = OverlayText.LineFor(y, state, _grid.Height);
-
-                if (overlay != null)
-                {
-                    AppendOverlayRow(overlay);
-                    continue;   // 📖 esta fila ya está completa: saltearse el loop de celdas
-                }
-
-                for (int x = -border; x < _grid.Width + border; x++)
-                    AppendCell(KindAt(new GridPos(x, y), board, hasFood, food));
-            }
-
-            if (_drawBorder)
-                AppendWallRow();
-
-            CloseColor();
-        }
-
-        /// <summary>El marco de arriba, con el score centrado encima.</summary>
-        private void AppendHudRow(IBoardView board, int highScore)
-        {
-            StartRow();
-
-            int labelWidth = HudWidth(board, highScore);
-            int left = (TotalColumns - labelWidth) / 2;
-
-            // 📖 Si el tablero fuera tan angosto que el texto no entra, se prioriza el
-            //    texto y el marco se pierde: mejor un score legible que un marco prolijo.
-            if (left < 0)
-                left = 0;
-
-            AppendWallRun(0, left);
-            AppendHudLabel(board, highScore);
-            AppendWallRun(left + labelWidth, TotalColumns);
-
-        }
-        private void AppendWallRow()
-        {
-            StartRow();
-            AppendWallRun(0, TotalColumns);
-        }
-
-        /// <summary>Escribe columnas de marco entre dos índices absolutos.</summary>
-        // 📖 El patrón depende de la columna ABSOLUTA, no de cuántas van escritas: así
-        //    el glifo del marco cae siempre en la misma mitad de cada celda y el borde
-        //    no se desfasa al lado del texto del score.
-        private void AppendWallRun(int fromColumn, int toColumn)
-        {
-            string hex = _palette!.HexOf(CellKind.Wall);
-            char glyph = _palette.GlyphOf(CellKind.Wall);
-
-            for (int column = fromColumn; column < toColumn; column++)
-                Write(hex, column % CharsPerCell == 0 ? glyph : ' ');
-        }
-
-        /// <summary>Cuántos caracteres ocupa el texto del score. Debe coincidir con lo que escribe <see cref="AppendHudLabel"/>.</summary>
-        private int HudWidth(IBoardView board, int highScore)
-        {
-            // Un espacio a cada lado para que el texto no toque el marco.
-            int width = 1 + ScoreLabel.Length + DigitCount(board.Score) + 1 + BestScoreLabel.Length + DigitCount(highScore) + 1;
-
-            if (board.IsOver)
-                width += 1 + (board.IsWon ? WonLabel.Length : LostLabel.Length);
-
-            return width;
-        }
-
-        private void AppendHudLabel(IBoardView board, int highScore)
-        {
-            string hex = _palette!.HexOf(CellKind.Hud);
-
-            Write(hex, ' ');
-            WriteText(hex, ScoreLabel);
-            WriteInt(hex, board.Score);
-
-            Write(hex, ' ');
-            WriteText(hex, BestScoreLabel);
-            WriteInt(hex, highScore);
-
-            if (board.IsOver)
-            {
-                Write(hex, ' ');
-                WriteText(hex, board.IsWon ? WonLabel : LostLabel);
-            }
-
-            Write(hex, ' ');
-        }
-
-        private void AppendCell(CellKind kind)
-        {
-            string hex = _palette!.HexOf(kind);
-
-            Write(hex, _palette.GlyphOf(kind));
-
-            // 📖 El relleno que hace la celda cuadrada: un espacio, del color que sea.
-            for (int pad = 1; pad < CharsPerCell; pad++)
-                Write(hex, ' ');
-        }
-
-        private CellKind KindAt(GridPos position, IBoardView board, bool hasFood, GridPos food)
-        {
-            // 📖 Fuera de la grilla = marco. La pared no ocupa celdas jugables, así que
-            //    la víbora no puede caminar sobre ella: choca al intentar salir.
-            if (!_grid!.Contains(position))
-                return CellKind.Wall;
-
-            if (board.SnakeOccupies(position))
-            {
-                // 📖 Toda la víbora cambia de color al perder. No es una decisión de juego:
-                //    el "está muerta" ya lo decidió el Core, acá solo se elige cómo se ve.
-                if (board.IsOver)
-                    return CellKind.SnakeDead;
-
-                return position == board.SnakeHead ? CellKind.SnakeHead : CellKind.SnakeBody;
-            }
-
-            if (hasFood && position == food)
-                return CellKind.Food;
-
-            if (_rayEffect.Covers(position))
-                return CellKind.Ray;
-
-            return CellKind.Empty;
-        }
-
-        // ---------------- escritura con color arrastrado ----------------
-
-        private void StartRow()
-        {
-            if (_anyRowWritten)
-                _buffer.Append('\n');
-
-            _anyRowWritten = true;
-        }
-
-        // 📖 El tag de color solo se emite cuando CAMBIA. Uno por celda serían ~23 KB
-        //    de string por tick, casi todo repetido. Así una fila de fondo cuesta un tag. 🟡PERF
-        private void Write(string hex, char character)
-        {
-            if (hex != _openHex)
-            {
-                CloseColor();
-                _buffer.Append("<color=").Append(hex).Append('>');
-                _openHex = hex;
-            }
-
-            _buffer.Append(character);
-        }
-
-        private void WriteText(string hex, string text)
-        {
-            for (int i = 0; i < text.Length; i++)
-                Write(hex, text[i]);
-        }
-
-        /// <summary>Escribe un entero dígito por dígito, sin crear ni un string.</summary>
-        private void WriteInt(string hex, int value)
-        {
-            if (value < 0)
-            {
-                Write(hex, '-');
-                value = -value;
-            }
-
-            if (value == 0)
-            {
-                Write(hex, '0');
-                return;
-            }
-
-            int count = 0;
-
-            // 📖 Los dígitos salen al revés (unidades primero), por eso se guardan y
-            //    después se escriben de atrás para adelante.
-            while (value > 0 && count < _digits.Length)
-            {
-                _digits[count++] = (char)('0' + (value % 10));
-                value /= 10;
-            }
-
-            for (int i = count - 1; i >= 0; i--)
-                Write(hex, _digits[i]);
-        }
-
-        private static int DigitCount(int value)
-        {
-            if (value < 0)
-                return 1 + DigitCount(-value);
-
-            int digits = 1;
-
-            while (value >= 10)
-            {
-                value /= 10;
-                digits++;
-            }
-
-            return digits;
-        }
-
-        private void CloseColor()
-        {
-            if (_openHex == null)
-                return;
-
-            _buffer.Append("</color>");
-            _openHex = null;
-        }
-
-        // ---------------- ajuste de tamaño ----------------
-
-        /// <summary>El fontSize más grande con el que el tablero entra completo en el rect.</summary>
-        private void FitFontSize()
+        /// <summary>El fontSize más grande con el que el cuadro entra completo en el rect.</summary>
+        private void FitFontSize(int columns, int rows)
         {
             TMP_FontAsset? font = _label.font;
 
@@ -388,58 +123,10 @@ namespace Vibora.Presentation
             float lineHeightRatio = font.faceInfo.lineHeight / pointSize;
 
             Rect rect = _label.rectTransform.rect;
-            float byWidth = rect.width / (TotalColumns * charWidthRatio);
-            float byHeight = rect.height / (TotalRows * lineHeightRatio);
+            float byWidth = rect.width / (columns * charWidthRatio);
+            float byHeight = rect.height / (rows * lineHeightRatio);
 
             _label.fontSize = Mathf.Min(byWidth, byHeight);
-        }
-        
-        /// <summary>Una fila entera de cartel: marco, fondo, y el texto centrado encima.</summary>
-        /// <remarks>
-        /// 📖 La única fila que se arma contando CARACTERES en vez de celdas. Una fila normal
-        /// recorre celdas y escribe CharsPerCell caracteres por cada una; acá se recorre de a
-        /// un carácter, porque una palabra como "PAUSA" mide 5 y no cae en un borde de celda.
-        /// El total sigue siendo TotalColumns, o la grilla de abajo se desfasa.
-        /// </remarks>
-        private void AppendOverlayRow(string text)
-        {
-            int left = (TotalColumns - text.Length) / 2;
-
-            // 📖 Con un texto más ancho que el tablero, left daría negativo y text[column - left]
-            //    se saldría del string. Mismo criterio que AppendHudRow: gana el texto.
-            if (left < 0)
-                left = 0;
-
-            int right = left + text.Length;
-
-            string wallHex = _palette!.HexOf(CellKind.Wall);
-            char wallGlyph = _palette.GlyphOf(CellKind.Wall);
-            string emptyHex = _palette.HexOf(CellKind.Empty);
-            char emptyGlyph = _palette.GlyphOf(CellKind.Empty);
-            string hudHex = _palette.HexOf(CellKind.Hud);
-
-            // 📖 El marco ocupa una celda entera de cada lado, o sea CharsPerCell columnas.
-            int borderColumns = _drawBorder ? CharsPerCell : 0;
-
-            for (int column = 0; column < TotalColumns; column++)
-            {
-                // 📖 El texto tapa lo que haya debajo. El - left traduce "columna de la
-                //    pantalla" a "índice dentro de la palabra".
-                if (column >= left && column < right)
-                {
-                    Write(hudHex, text[column - left]);
-                    continue;
-                }
-
-                bool isBorder = column < borderColumns || column >= TotalColumns - borderColumns;
-
-                string hex = isBorder ? wallHex : emptyHex;
-                char glyph = isBorder ? wallGlyph : emptyGlyph;
-
-                // 📖 El % reconstruye la mitad de celda que se perdió al contar caracteres:
-                //    columna par = primera mitad (ahí va el glifo), impar = relleno.
-                Write(hex, column % CharsPerCell == 0 ? glyph : ' ');
-            }
         }
     }
 }

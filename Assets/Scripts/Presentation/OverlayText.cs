@@ -45,5 +45,47 @@ namespace Vibora.Presentation
             //    de cartel en blanco — la del medio de los arrays de arriba.
             return index >= 0 && index < lines.Length ? lines[index] : null;
         }
+
+        /// <summary>
+        /// Pinta el cartel encima del tablero ya dibujado. Cada fila con cartel se rehace
+        /// entera: marco, piso vacío y el texto centrado.
+        /// </summary>
+        /// <remarks>
+        /// ⚠️ Capa provisoria (tarea 5): la reemplaza el <c>MenuLayer</c> en la tarea 10.
+        /// 📖 La fila tapa a la víbora y a la manzana a propósito: así se veía antes del
+        /// canvas, y el volcado tiene que salir idéntico.
+        /// </remarks>
+        /// <param name="border">Celdas de marco de cada lado (<see cref="BoardLayer.Border"/>).</param>
+        public static void Draw(AsciiCanvas canvas, GameState state, int gridHeight, int border, AsciiPalette palette)
+        {
+            // 📖 El marco ocupa una celda entera de cada lado, o sea CharsPerCell columnas.
+            int borderColumns = border * BoardLayer.CharsPerCell;
+            char wallGlyph = palette.GlyphOf(CellKind.Wall);
+            char emptyGlyph = palette.GlyphOf(CellKind.Empty);
+
+            for (int y = 0; y < gridHeight; y++)
+            {
+                string? text = LineFor(y, state, gridHeight);
+
+                if (text == null)
+                    continue;
+
+                int row = y + border;
+
+                for (int column = 0; column < canvas.Width; column++)
+                {
+                    bool isBorder = column < borderColumns || column >= canvas.Width - borderColumns;
+                    CellKind kind = isBorder ? CellKind.Wall : CellKind.Empty;
+                    char glyph = isBorder ? wallGlyph : emptyGlyph;
+
+                    // 📖 Columna par = primera mitad de la celda (ahí va el glifo), impar = relleno.
+                    canvas.Put(column, row, column % BoardLayer.CharsPerCell == 0 ? glyph : ' ', kind);
+                }
+
+                // 📖 Con un texto más ancho que el tablero, gana el texto y lo que sobra se recorta.
+                int left = (canvas.Width - text.Length) / 2;
+                canvas.PutText(left < 0 ? 0 : left, row, text, CellKind.Hud);
+            }
+        }
     }
 }

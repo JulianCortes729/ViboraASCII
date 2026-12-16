@@ -475,8 +475,9 @@ máquina aparte, `MenuFlow`, y `GameStateMachine` solo **suma** métodos: los 15
 
 | Pieza | Cambio |
 |---|---|
-| `AsciiRenderer` | **Se adelgaza** de 446 a unas 150 líneas: dueño del TMP, del canvas, del serializer y de las capas; ajuste de fuente; geometría para el mouse. Paga la deuda D3 |
-| `BoardLayer` | **Se extrae** de `AsciiRenderer`: tablero, HUD y rayo, escribiendo en el canvas |
+| `AsciiRenderer` | **Se adelgaza** de 446 a 132 líneas (tarea 5): dueño del TMP y del `AsciiFrame`; le pasa `Time.deltaTime` al rayo, ajusta la fuente y, más adelante, la geometría para el mouse. Paga la deuda D3 |
+| `AsciiFrame` | Nueva en la tarea 5, C# puro: dueña del canvas, del `StringBuilder` y de las capas. `Compose(board, best, state)` arma el cuadro entero sin alocar; es lo que mide el marcador `BuildFrame`. Existe para que el cuadro completo se pueda testear en EditMode |
+| `BoardLayer` | **Se extrae** de `AsciiRenderer` (tarea 5), C# puro: tablero, marco, HUD y rayo (`TriggerRay`, `AdvanceRay`), escribiendo en el canvas |
 | `MenuLayer` | Nueva: dibuja `IMenuView` en el canvas |
 | `AsciiPalette` | Se agrega `CellKind.MenuText` (#FFFFFF). `KindCount` pasa a calcularse desde el enum |
 | `MenuConfig` | ScriptableObject nuevo con los parámetros; se lee una vez a un struct `MenuTimings` |
@@ -495,12 +496,17 @@ máquina aparte, `MenuFlow`, y `GameStateMachine` solo **suma** métodos: los 15
 ### Composición del cuadro
 
 ```
+// AsciiFrame.Compose
 canvas.Fill(' ', Empty)
 si no hay menú, o el menú muestra el tablero:  BoardLayer.Draw(canvas, board, best)
 si hay menú visible:                           MenuLayer.Draw(canvas, menu)   // pisa celdas
 AsciiSerializer.Write(canvas, paleta, buffer)
+// AsciiRenderer.Render
 _label.SetText(buffer)
 ```
+
+Hasta la tarea 10, en lugar del `MenuLayer` está la capa provisoria `OverlayText.Draw`, que reproduce los
+carteles viejos de menú y pausa.
 
 - **Menú principal y su intro:** marco, piso y panel, sin víbora ni manzana.
 - **Pausa, y Opciones o cartel abiertos desde la pausa:** panel encima del tablero congelado. El
@@ -672,7 +678,11 @@ Cada una de medio día o menos, en orden, y verificable.
 4. **`AsciiCanvas` + `AsciiSerializer`** puros, con tests. Sin cablear todavía.
 5. **Adelgazar `AsciiRenderer`**: extraer `BoardLayer`, usar canvas y serializer, `OverlayText` como capa
    provisoria. *Verifica:* volcado idéntico con semilla fija (criterio 22) y 0 B en el marcador
-   `BuildFrame`.
+   `BuildFrame`. **Hecho:** el criterio 22 quedó como test permanente (`AsciiFrameGoldenTests`: 6756
+   cuadros con semilla 12345 contra huellas que generó el renderer viejo, en `Golden/frames-golden.txt`),
+   y los 0 B como `AsciiFrameTests.Compose_NoAlocaMemoria`. Diferencia aceptada: si el score no entra en
+   un tablero muy angosto (ancho 8 con números de 2 cifras), el canvas recorta la fila en vez de alargarla.
+   En la tarea 10 hay que sacar del guion los cuadros de menú y pausa, no regenerar el golden.
 6. **Datos**: `CellKind.MenuText` (revisar el `.asset` en el Inspector), `MenuConfig` y `MenuTimings`.
    *Verifica:* compila y el asset muestra los campos con los valores iniciales.
 7. **`MenuFlow`** con los tests completos de sus tablas.

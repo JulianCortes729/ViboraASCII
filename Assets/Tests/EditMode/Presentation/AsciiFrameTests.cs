@@ -1,0 +1,82 @@
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools.Constraints;
+using Vibora.Core;
+using Is = UnityEngine.TestTools.Constraints.Is;
+
+namespace Vibora.Presentation.Tests
+{
+    [TestFixture]
+    public sealed class AsciiFrameTests
+    {
+        private AsciiPalette _palette = null!;
+        private GridModel _grid = null!;
+        private GameLoop _loop = null!;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _palette = ScriptableObject.CreateInstance<AsciiPalette>();
+            _grid = new GridModel(40, 25);
+            var snake = new SnakeModel(_grid, new GridPos(20, 12), Direction.Right, 3);
+            _loop = new GameLoop(snake, new NoInput(), new FoodSpawner(_grid, new SystemRandom(1)));
+        }
+
+        [TearDown]
+        public void TearDown() => Object.DestroyImmediate(_palette);
+
+        [Test]
+        public void ElTableroReal_DaUnCuadroDe84Por27()
+        {
+            var frame = new AsciiFrame(_grid, _palette, drawBorder: true);
+
+            Assert.AreEqual(84, frame.Canvas.Width);
+            Assert.AreEqual(27, frame.Canvas.Height);
+        }
+
+        [Test]
+        public void ElTextoTieneUnaLineaPorFila()
+        {
+            var frame = new AsciiFrame(_grid, _palette, drawBorder: true);
+
+            frame.Compose(_loop, 0, GameState.Playing);
+
+            Assert.AreEqual(27, frame.Text.ToString().Split('\n').Length);
+        }
+
+        // 📖 Es la versión automática de "0 B en el marcador BuildFrame" del profiler:
+        //    Compose es exactamente lo que mide ese marcador.
+        [TestCase(GameState.Playing)]
+        [TestCase(GameState.Paused)]
+        [TestCase(GameState.MainMenu)]
+        [TestCase(GameState.GameOver)]
+        public void Compose_NoAlocaMemoria(GameState state)
+        {
+            var frame = new AsciiFrame(_grid, _palette, drawBorder: true);
+            frame.Board.TriggerRay(_loop.SnakeHead);
+
+            // Una pasada de calentamiento: la primera llamada puede armar caches de Unity.
+            frame.Compose(_loop, 12345, state);
+
+            Assert.That(() => frame.Compose(_loop, 12345, state), Is.Not.AllocatingGCMemory());
+        }
+
+        [Test]
+        public void SinTableroOSinPaleta_Lanza()
+        {
+            Assert.Throws<System.ArgumentNullException>(() => new AsciiFrame(null!, _palette, true));
+            Assert.Throws<System.ArgumentNullException>(() => new AsciiFrame(_grid, null!, true));
+        }
+
+        private sealed class NoInput : IInputReader
+        {
+            public bool TryConsumeDirection(out Direction direction)
+            {
+                direction = default;
+                return false;
+            }
+
+            public void Clear() { }
+        }
+    }
+}
