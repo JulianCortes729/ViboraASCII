@@ -18,7 +18,10 @@ namespace Vibora.Presentation
         /// <summary>El texto del score escrito sobre el marco.</summary>
         Hud = 6,
 
-        Ray = 7
+        Ray = 7,
+
+        /// <summary>El texto de los menús que no está elegido. El elegido usa <see cref="Hud"/>.</summary>
+        MenuText = 8
     }
 
     /// <summary>Un carácter y su color.</summary>
@@ -60,7 +63,13 @@ namespace Vibora.Presentation
         [SerializeField] private GlyphStyle _hud = new GlyphStyle(" ", new Color(1.00f, 0.90f, 0.40f));
         [SerializeField] private GlyphStyle _ray = new GlyphStyle(".", new Color(0.60f, 1.00f, 0.60f));
 
-        private const int KindCount = 8;
+        // 📖 El glifo no se usa: las letras salen de los textos del menú. Solo importa el color.
+        [SerializeField] private GlyphStyle _menuText = new GlyphStyle(" ", Color.white);
+
+        /// <summary>Cuántos <see cref="CellKind"/> hay. Sirve para dimensionar tablas indexadas por tipo.</summary>
+        // 📖 Se calcula del enum y no se escribe a mano: antes era un 8 fijo, y agregar un
+        //    tipo sin actualizarlo rompía el cache. Ahora no hay número que olvidarse.
+        public static readonly int KindCount = Enum.GetValues(typeof(CellKind)).Length;
 
         // 📖 Los strings de color se calculan UNA vez y se guardan. ColorUtility genera
         //    un string nuevo en cada llamada: hacerlo por celda serían 1000 strings por
@@ -90,6 +99,7 @@ namespace Vibora.Presentation
             CellKind.SnakeDead => _snakeDead,
             CellKind.Hud => _hud,
             CellKind.Ray => _ray,
+            CellKind.MenuText => _menuText,
             _ => _empty
         };
 

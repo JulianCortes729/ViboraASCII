@@ -480,7 +480,8 @@ máquina aparte, `MenuFlow`, y `GameStateMachine` solo **suma** métodos: los 15
 | `BoardLayer` | **Se extrae** de `AsciiRenderer` (tarea 5), C# puro: tablero, marco, HUD y rayo (`TriggerRay`, `AdvanceRay`), escribiendo en el canvas |
 | `MenuLayer` | Nueva: dibuja `IMenuView` en el canvas |
 | `AsciiPalette` | Se agrega `CellKind.MenuText` (#FFFFFF). `KindCount` pasa a calcularse desde el enum |
-| `MenuConfig` | ScriptableObject nuevo con los parámetros; se lee una vez a un struct `MenuTimings` |
+| `MenuConfig` | ScriptableObject nuevo con los parámetros (tiempos en ms en el Inspector); se lee una vez a un struct `MenuTimings` con `ToTimings()`. Hecho en la tarea 6, en `Presentation/Menu/` |
+| `MenuTimings` | Struct puro con los mismos valores, tiempos en **segundos**. Los tests lo arman con `new MenuTimings { ... }`: lo que no ponen queda en 0, apagado. Los valores iniciales viven solo en `MenuConfig` |
 | `SfxPlayer` | `SetVolume(gain)` y los sonidos nuevos. Los clips se generan una vez en `Awake`, incluidos los 10 blips del título |
 
 **Infrastructure**

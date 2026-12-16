@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e8bc1175a5d2f943aac8b222e5bfc08, type: 3}
+  m_Name: MenuConfig
+  m_EditorClassIdentifier: Vibora.Presentation::Vibora.Presentation.MenuConfig
+  _blackMs: 200
+  _anticipationBlinks: 2
+  _anticipationBlinkMs: 80
+  _builderSpeed: 84
+  _builderEaseStart: 0.6
+  _builderEaseEnd: 1.4
+  _builderLength: 4
+  _cornerBrakeMs: 40
+  _frameTickEvery: 4
+  _frameCloseFlashMs: 80
+  _floorSweepMs: 400
+  _floorSweepThickness: 2
+  _panelLineMs: 150
+  _panelOpenMs: 200
+  _pause1Ms: 150
+  _pause2Ms: 100
+  _pause3Ms: 100
+  _pause4Ms: 200
+  _titleLetterMs: 60
+  _noiseGlyphsPerLetter: 2
+  _noiseGlyphMs: 20
+  _titleGlitches: 1
+  _glitchMs: 40
+  _titleSnakeStepMs: 45
+  _menuRaySpeed: 50
+  _menuRayThickness: 10
+  _revealItem1Ms: 40
+  _revealItem2Ms: 80
+  _revealItem3Ms: 120
+  _revealCursorMs: 160
+  _revealHudMs: 200
+  _revealHelpMs: 320
+  _revealFlashMs: 60
+  _shortIntroMs: 600
+  _confirmLockAfterSkipMs: 150
+  _cursorStepMs: 25
+  _confirmFlashMs: 60
+  _confirmDelayMs: 100
+  _pauseOpenMs: 120
+  _pauseCloseMs: 100
+  _screenChangeMs: 150
+  _resumeGraceMs: 300
+  _headBlinkPeriodMs: 1000
+  _headBlinkOnPercent: 70
+  _escapeIgnoreAfterSubpanelMs: 200
+  _escapeIgnoreAfterDeathMs: 300
+  _sameSoundMinIntervalMs: 35
+  _volumeTestMinIntervalMs: 60

@@ -31,7 +31,7 @@ namespace Vibora.Presentation
             Board = new BoardLayer(grid, palette, drawBorder);
             Canvas = new AsciiCanvas(Board.Columns, Board.Rows);
             Text = new StringBuilder(AsciiSerializer.WorstCaseLength(Canvas.Width, Canvas.Height));
-            _hexByKind = new string[Enum.GetValues(typeof(CellKind)).Length];
+            _hexByKind = new string[AsciiPalette.KindCount];
         }
 
         public BoardLayer Board { get; }
