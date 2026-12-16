@@ -40,6 +40,13 @@ namespace Vibora.Infrastructure
         [SerializeField] private bool _useFixedSeed;
         [SerializeField] private int _seed = 12345;
 
+        [Header("Sonido")]
+        [Tooltip("Volumen de los efectos si el jugador nunca lo cambió (0-10).")]
+        [SerializeField, Range(SfxVolume.MinLevel, SfxVolume.MaxLevel)] private int _defaultSfxVolume = 7;
+
+        [Tooltip("Curva del volumen: 1 = recta, 2 = los niveles bajos suenan más bajo.")]
+        [SerializeField, Range(1f, 3f)] private float _sfxVolumeExponent = 2f;
+
         [Header("Piezas de la escena")]
         [SerializeField] private TickDriver? _tickDriver;
         [SerializeField] private InputSystemReader? _inputReader;
@@ -50,8 +57,10 @@ namespace Vibora.Infrastructure
         private SpeedCurve? _speed;
         private GridModel? _grid;
         private HighScoreTracker? _highScoreTracker;
+        private SfxVolume? _sfxVolume;
         private bool _needsRedraw;
         private const string ScoreFileName = "highscore.json";
+        private const string SettingsFileName = "settings.json";
         private readonly GameStateMachine _states = new GameStateMachine();
 
 
@@ -94,6 +103,12 @@ namespace Vibora.Infrastructure
 
             string scorePath = Path.Combine(Application.persistentDataPath, ScoreFileName);
             _highScoreTracker = new HighScoreTracker(new JsonScoreRepository(scorePath));
+
+            // 📖 Antes de cualquier sonido: la intro del menú ya tiene que sonar al volumen guardado.
+            string settingsPath = Path.Combine(Application.persistentDataPath, SettingsFileName);
+            _sfxVolume = new SfxVolume(new JsonSettingsRepository(settingsPath), _defaultSfxVolume, _sfxVolumeExponent);
+            _sfx?.SetVolume(_sfxVolume.Gain);
+            Debug.Log($"[{nameof(GameBootstrap)}] Volumen de efectos: {_sfxVolume.Level}/{SfxVolume.MaxLevel} (ganancia {_sfxVolume.Gain:0.00}).");
 
             BuildNewGame();
             _tickDriver.Pause();

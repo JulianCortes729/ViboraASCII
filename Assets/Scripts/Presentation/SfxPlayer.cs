@@ -29,9 +29,9 @@ namespace Vibora.Presentation
         private AudioClip _clipRecord = null!;
         private AudioClip _clipDead = null!;
 
-        [Header("Volume")]
-        [Range(0f, 1f)]
-        [SerializeField] private float _volume = 1f;
+        // 📖 No es [SerializeField]: el volumen lo elige el jugador en Opciones y llega por
+        //    SetVolume desde el bootstrap. Un valor en el Inspector se pisaría en Start.
+        private float _volume = 1f;
 
         private void Awake()
         {
@@ -41,6 +41,12 @@ namespace Vibora.Presentation
             _clipEat = CrearTono("Eat", _frequencyClipEat, _durationClipEat);
             _clipRecord = CrearTono("Record", _frequencyClipRecord, _durationClipRecord);
             _clipDead = CrearTono("Dead", _frequencyClipDead, _durationClipDead);
+        }
+
+        /// <summary>Ganancia de 0 a 1 para todos los efectos. Afecta a los que suenen desde ahora.</summary>
+        public void SetVolume(float gain)
+        {
+            _volume = Mathf.Clamp01(gain);
         }
 
         [ContextMenu("Play Eat")]

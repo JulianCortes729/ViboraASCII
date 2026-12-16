@@ -360,7 +360,7 @@ se indica. "0" apaga el efecto donde tiene sentido.
 | Intervalo mínimo entre dos veces el mismo sonido | 35 | 20-80 | ms | `MenuConfig` |
 | Prueba de volumen: intervalo mínimo | 60 | 30-200 | ms | `MenuConfig` |
 | Volumen por defecto | 7 | 0-10 | nivel | `[SerializeField]` en `GameBootstrap` |
-| Exponente de la curva de volumen | 2 | 1-3 | — | `MenuConfig` |
+| Exponente de la curva de volumen | 2 | 1-3 | — | `[SerializeField]` en `GameBootstrap` |
 | Frecuencias y duraciones de los sonidos | ver Feedback | — | Hz / s | `[SerializeField]` en `SfxPlayer` |
 
 ## Controles
