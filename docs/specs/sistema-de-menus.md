@@ -452,7 +452,7 @@ máquina aparte, `MenuFlow`, y `GameStateMachine` solo **suma** métodos: los 15
 |---|---|
 | `GameStateMachine` (se agrega) | `StartGame()`, `Resume()`, `Restart()` (devuelve `GameStarted`, **nunca** `Ended`: así abandonar no envía el récord por construcción), `QuitToMainMenu()` (desde Paused y GameOver). `StateChange.ReturnedToMenu` nuevo |
 | `MenuScreen`, `MenuItem`, `MenuCommand` | Vocabulario de pantallas, ítems y efectos |
-| `MenuFlow` | Pantalla actual, ítem elegido, a dónde vuelve Opciones, cartel de confirmación. `Navigate`, `SelectAt`, `Submit`, `Cancel` devuelven un `MenuCommand` que nombra el efecto, igual que `StateChange` |
+| `MenuFlow` | Pantalla actual, ítem elegido, a dónde vuelve Opciones, cartel de confirmación. `Navigate`, `SelectAt`, `Submit`, `Cancel` devuelven un `MenuCommand` que nombra el efecto, igual que `StateChange`. Hecho en la tarea 7: recibe el `SfxVolume` por constructor y cambia el nivel él mismo (`VolumeChanged` / `VolumeAtLimit`); el cartel son dos pantallas, `ConfirmRestart` y `ConfirmQuitToMenu`; las acciones de partida (`StartGame`, `Resume`, `Restart`, `QuitToMainMenu`, `Quit`) no cierran el menú: lo cierra `Apply` con `Close()` |
 | `SfxVolume` | Nivel 0-10 con clamp, `Gain = (Level/10)^exponente`, `Step(delta)` guarda solo si cambió. Calca `HighScoreTracker` |
 | `ISettingsRepository`, `GameSettings` | Puerto de configuración: `GameSettings { int SfxVolume; }` |
 
