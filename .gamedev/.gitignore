@@ -1,0 +1,4 @@
+# Generado por el plugin gamedev: solo config.json va al repositorio.
+*
+!.gitignore
+!config.json
