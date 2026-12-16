@@ -61,9 +61,10 @@ valores por defecto en C#, que están desincronizados: deuda D6).
 - Cuadro fijo de **84 columnas × 27 filas**. Cada celda del tablero son 2 caracteres: glifo en columna
   par, relleno en la impar. El panel respeta esa grilla: sus bordes caen en columnas pares.
 - Títulos con letras separadas por espacios, como el `V I B O R A S C I I` actual.
-- **La fuente solo tiene los caracteres 32 a 126** (atlas estático de Cascadia Mono, verificado: 95
-  caracteres). Ningún texto lleva tildes, Ñ, `¿` ni `¡`, y no se usan caracteres de caja (`┌─┐`).
-  Se escribe `MENU`, `SI`, `RECORD`.
+- **Fuente: Cascadia Mono con los caracteres 32-126 y 160-255** (ASCII + Latin-1). Hoy el atlas solo
+  tiene 32-126; la tarea 9 lo regenera para que entren tildes, Ñ, `¿` y `¡` (`MENÚ`, `SÍ`,
+  `RÉCORD`, `¿ABANDONAR LA PARTIDA?`). Los glifos del juego y los bordes siguen siendo ASCII: no se
+  usan caracteres de caja (`┌─┐`).
 - **No se usa `<` en ningún texto**: TMP tiene rich text activado y podría leerlo como el inicio de un
   tag. Por eso las flechas de volumen son `-` y `+`.
 - La selección se marca **por forma** (el cursor-víbora), no solo por color: blanco y amarillo tienen
@@ -139,7 +140,7 @@ Cursor: `o` en 30 y 32, `@` en 34.
 # . . . . . . . . . . . . #                             # . . . . . . . . . . . . #
 # . . . . . . . . . . . . #         OPCIONES            # . . . . . . . . . . . . #
 # . . . . . . . . . . . . #                             # . . . . . . . . . . . . #
-# . . . . . . . . . . . . #         VOLVER AL MENU      # . . . . . . . . . . . . #
+# . . . . . . . . . . . . #         VOLVER AL MENÚ      # . . . . . . . . . . . . #
 # . . . . . . . . . . . . #                             # . . . . . . . . . . . . #
 # . . . . . . . . . . . . # # # # # # # # # # # # # # # # . . . . . . . . . . . . #
 # . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . #
@@ -208,12 +209,12 @@ el tablero es la `@` de la víbora real, que parpadea lento.
 # . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . #
 # . . . . . . . . . . . . x x x x x x x x x x x x x x x x . . . . . . . . . . . . #
 # . . . . . . . . . . . . x                             x . . . . . . . . . . . . #
-# . . . . . . . . . . . . x    ABANDONAR LA PARTIDA?    x . . . . . . . . . . . . #
+# . . . . . . . . . . . . x   ¿ABANDONAR LA PARTIDA?    x . . . . . . . . . . . . #
 # . . . . . . . . . . . . x     SE PIERDEN 5 PUNTOS     x . . . . . . . . . . . . #
 # . . . . . . . . . . . . x                             x . . . . . . . . . . . . #
 # . . . . . . . . . . . . x   o o @ NO, SEGUIR          x . . . . . . . . . . . . #
 # . . . . . . . . . . . . x                             x . . . . . . . . . . . . #
-# . . . . . . . . . . . . x         SI, REINICIAR       x . . . . . . . . . . . . #
+# . . . . . . . . . . . . x         SÍ, REINICIAR       x . . . . . . . . . . . . #
 # . . . . . . . . . . . . x                             x . . . . . . . . . . . . #
 # . . . . . . . . . . . . x x x x x x x x x x x x x x x x . . . . . . . . . . . . #
 # . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . #
@@ -227,9 +228,9 @@ el tablero es la `@` de la víbora real, que parpadea lento.
 ```
 
 - Borde de `x` #8C2424 (víbora muerta). Texto en amarillo. NO viene elegido.
-- Abierto desde "Volver al menú", la opción de abajo dice `SI, IR AL MENU`.
+- Abierto desde "Volver al menú", la opción de abajo dice `SÍ, IR AL MENÚ`.
 - Segunda línea según el puntaje: `SE PIERDE 1 PUNTO`, `SE PIERDEN n PUNTOS`, o
-  `SE PIERDE TU RECORD: n` si el puntaje actual supera al BEST.
+  `SE PIERDE TU RÉCORD: n` si el puntaje actual supera al BEST.
 
 ## Intro
 
@@ -279,14 +280,14 @@ El input está activo desde los 450 ms. Sin otro sonido que el de confirmar que 
 1. Al abrir el juego se reproduce la intro completa. Es la única vez.
 2. Al volver al menú principal desde la pausa o desde el fin de partida se reproduce la intro corta.
 3. Menú principal: JUGAR, OPCIONES, SALIR. Arranca con JUGAR elegido.
-4. Pausa: CONTINUAR, REINICIAR PARTIDA, OPCIONES, VOLVER AL MENU. Arranca con CONTINUAR elegido.
+4. Pausa: CONTINUAR, REINICIAR PARTIDA, OPCIONES, VOLVER AL MENÚ. Arranca con CONTINUAR elegido.
 5. Opciones: VOLUMEN y VOLVER. Arranca con VOLUMEN elegido. VOLVER regresa a la pantalla que la abrió,
    con el cursor en OPCIONES.
 6. Arriba y abajo mueven la selección de a un ítem; en los extremos da la vuelta. En las 4 pantallas.
 7. En VOLUMEN, izquierda y derecha cambian el nivel de a 1, de 0 a 10, sin dar la vuelta.
 8. Enter, Espacio o click confirman el ítem elegido.
-9. REINICIAR PARTIDA y VOLVER AL MENU abren el cartel de abandonar, con NO elegido.
-10. En el cartel, izquierda/derecha y arriba/abajo alternan entre NO y SI.
+9. REINICIAR PARTIDA y VOLVER AL MENÚ abren el cartel de abandonar, con NO elegido.
+10. En el cartel, izquierda/derecha y arriba/abajo alternan entre NO y SÍ.
 11. **Abandonar no cuenta como récord**: ni Reiniciar ni Volver al menú envían el puntaje. Solo morir o
     ganar lo hacen.
 12. Escape según la pantalla:
@@ -307,7 +308,7 @@ El input está activo desde los 450 ms. Sin otro sonido que el de confirmar que 
     velocidad, ni el récord. Al continuar, la partida sigue exactamente donde quedó.
 16. Al continuar, después de cerrar el panel hay una **gracia** de 300 ms antes del primer tick, con la
     cabeza parpadeando 2 veces. Un giro apretado durante la gracia se aplica en el primer tick.
-17. Al empezar una partida (JUGAR o SI, REINICIAR) también hay 300 ms de gracia antes del primer tick.
+17. Al empezar una partida (JUGAR o SÍ, REINICIAR) también hay 300 ms de gracia antes del primer tick.
 18. Mientras haya un menú abierto, las flechas no encolan giros de la víbora.
 19. El rayo que estaba vivo al pausar termina su recorrido aunque el juego esté congelado (decisión
     vigente del proyecto).
@@ -397,7 +398,7 @@ Remapear desde el juego queda fuera de alcance.
 - **Spam de Enter tras la intro o tras saltear:** la tecla que saltea se consume, hay 150 ms de bloqueo
   y después la ventana de 100 ms de la confirmación. Una sola acción.
 - **Spam de Enter sobre REINICIAR:** el cartel abre con NO elegido, así que el segundo Enter vuelve a la
-  pausa. Para abandonar hay que moverse hasta SI.
+  pausa. Para abandonar hay que moverse hasta SÍ.
 - **Spam de flechas:** cada tecla mueve exactamente un ítem; la animación del cursor se reinicia sin
   encolarse. El sonido se limita a uno cada 35 ms.
 - **Saltear en medio de cualquier etapa:** salta al estado final completo.
@@ -427,12 +428,11 @@ Remapear desde el juego queda fuera de alcance.
 - Remapear teclas desde el juego (la pausa se configura en el Inspector).
 - Repetición automática al mantener una tecla apretada.
 - Rueda del mouse, click derecho como Volver, arrastrar para cancelar, ocultar el puntero quieto.
-- Pausa automática al perder el foco (Alt+Tab).
+- Pausa automática al perder el foco (Alt+Tab) (decisión de Julián).
 - Más opciones: pantalla completa, controles, música.
-- Tildes, Ñ, `¿` y `¡`: requieren regenerar el atlas de la fuente con Latin-1.
 - Víbora que se materializa segmento a segmento al empezar la partida (solo hay gracia).
 - Borrado animado de la pantalla al salir.
-- Saltear el cartel de abandonar con puntaje 0 (ver Preguntas abiertas).
+- Saltear el cartel de abandonar con puntaje 0: se pide confirmación siempre (decisión de Julián).
 - Localización.
 
 ## Diseño técnico
@@ -598,14 +598,14 @@ Solo PC (Windows). Nada específico de web ni móvil.
    largo, puntaje y velocidad, y el primer tick llega después de la gracia. (playtest)
 9. Dada la pausa, cuando se navega con las flechas y se continúa, entonces la víbora no gira por esas
    flechas. (playtest + test del modo del lector)
-10. Dada la pausa con más puntos que el récord, cuando se elige REINICIAR PARTIDA y después SI, entonces
+10. Dada la pausa con más puntos que el récord, cuando se elige REINICIAR PARTIDA y después SÍ, entonces
     el récord no cambia y empieza una partida nueva. (test de `GameStateMachine`: `Restart` nunca
     devuelve `Ended`)
 11. Dado el cartel de abandonar, cuando se aprieta Enter sin moverse, entonces se vuelve a la pausa.
     (test de `MenuFlow`)
 12. Dado el cartel de abandonar con puntaje mayor al récord, cuando se abre, entonces dice
-    `SE PIERDE TU RECORD: n`. (test de `MenuLayout`/`MenuLayer`)
-13. Dada la pausa, cuando se elige VOLVER AL MENU y SI, entonces se ve la intro corta y el menú
+    `SE PIERDE TU RÉCORD: n`. (test de `MenuLayout`/`MenuLayer`)
+13. Dada la pausa, cuando se elige VOLVER AL MENÚ y SÍ, entonces se ve la intro corta y el menú
     principal es usable a los 450 ms. (test de `IntroTimeline` + playtest)
 14. Dadas las Opciones, cuando se aprieta derecha en volumen 10, entonces el nivel sigue en 10, no se
     guarda nada y la flecha `+` se ve #8C2424. (test de `SfxVolume` y `MenuFlow`)
@@ -620,8 +620,8 @@ Solo PC (Windows). Nada específico de web ni móvil.
     a la pausa y la pausa sigue abierta. (test de `MenuDirector`)
 19. Dado el fin de partida, cuando se aprieta Escape después de 300 ms, entonces se vuelve al menú
     principal con la intro corta y el récord queda guardado. (playtest)
-20. Dado cualquier texto de los menús, entonces todos sus caracteres están entre 32 y 126 y ninguno es
-    `<`. (test de `MenuLayout`)
+20. Dado cualquier texto de los menús, entonces todos sus caracteres están entre 32-126 o 160-255 y
+    ninguno es `<`. (test de `MenuLayout`)
 21. Dado el juego en cualquier pantalla de menú quieta, entonces el GC propio por frame es 0 B y la intro
     redibuja 25 veces por segundo o menos. (Profiler en build)
 22. Dado el renderer adelgazado, con semilla fija, entonces el texto de una partida es idéntico
@@ -646,7 +646,7 @@ Solo PC (Windows). Nada específico de web ni móvil.
   corta dura 600 ms o menos).
 - `PanelTransitionTests`, `ResumeGraceTests`.
 - `MenuLayoutTests`: zonas de impacto sin solapes, grilla chica no explota (migrado de `OverlayText`),
-  literales ASCII sin `<`.
+  literales dentro de 32-126 y 160-255, sin `<`.
 - `MenuDirectorTests`: la tecla que saltea no confirma, Escape tras volver de un subpanel, mouse quieto no
   pisa al teclado, click fuera no hace nada, mapeo de sonidos.
 - `AsciiNoise` determinista; `BoardLayer` sobre una grilla de 3×3.
@@ -679,22 +679,25 @@ Cada una de medio día o menos, en orden, y verificable.
 8. **Input**: acciones nuevas en el asset, modo juego/menú, Navigate por flanco, Cancel, Skip, Point,
    Click. `[DefaultExecutionOrder]` en `TickDriver`. *Verifica:* en modo menú las flechas no suben
    `PendingCount`; tests de `TryNavigateEdge`.
-9. **`MenuLayout` + `MenuLayer` estático + `MenuDirector` v0** (sin animaciones ni mouse) + cableado del
+9. **Fuente con Latin-1**: regenerar `CASCADIAMONO SDF.asset` desde `CASCADIAMONO.TTF` con el Font
+   Asset Creator de TMP (rangos 32-126 y 160-255, mismo tamaño de muestreo y padding). *Verifica:*
+   `ÁÉÍÓÚÑ¿¡` se ven en Play Mode y el tablero se dibuja igual que antes (volcado de la tarea 5).
+10. **`MenuLayout` + `MenuLayer` estático + `MenuDirector` v0** (sin animaciones ni mouse) + cableado del
    bootstrap. Se borra `OverlayText`. *Verifica:* playtest con teclado del flujo completo, incluido Salir
    en build y Volver al menú sin récord.
-10. **`ResumeGrace`** y parpadeo de la cabeza en pausa. *Verifica:* tests + playtest (criterio 8).
-11. **Mouse**: geometría desde `textInfo`, `TryGetCellAt` y un marcador de depuración que dibuja `+` en la
+11. **`ResumeGrace`** y parpadeo de la cabeza en pausa. *Verifica:* tests + playtest (criterio 8).
+12. **Mouse**: geometría desde `textInfo`, `TryGetCellAt` y un marcador de depuración que dibuja `+` en la
     celda bajo el puntero. *Verifica:* alineación en dos resoluciones.
-12. **Mouse en el director**: hover, click y barra de volumen, con tests.
-13. **Sonidos y feedback**: clips nuevos, cursor que sale de la pared, destello y rayo al confirmar,
+13. **Mouse en el director**: hover, click y barra de volumen, con tests.
+14. **Sonidos y feedback**: clips nuevos, cursor que sale de la pared, destello y rayo al confirmar,
     tope de volumen. *Verifica:* tests de mapeo + oído.
-14. **`PanelTransition`** y cambios de pantalla dentro del panel. *Verifica:* tests + Escape repetido.
-15. **Intro completa, parte 1**: `IntroTimeline` con negro, anticipación, marco y piso, + `AsciiNoise`.
+15. **`PanelTransition`** y cambios de pantalla dentro del panel. *Verifica:* tests + Escape repetido.
+16. **Intro completa, parte 1**: `IntroTimeline` con negro, anticipación, marco y piso, + `AsciiNoise`.
     *Verifica:* tests de tiempos + verla.
-16. **Intro completa, parte 2**: panel, título con interferencia y glitch, víbora que come y revelado por
+17. **Intro completa, parte 2**: panel, título con interferencia y glitch, víbora que come y revelado por
     el rayo, + salteo. *Verifica:* criterios 1-3 + Profiler (25 redibujos/s o menos).
-17. **Intro corta**. *Verifica:* criterio 13.
-18. **Build de PC y cierre**: persistencia del volumen, Salir, GC en build; actualizar `docs/mapa.md`
+18. **Intro corta**. *Verifica:* criterio 13.
+19. **Build de PC y cierre**: persistencia del volumen, Salir, GC en build; actualizar `docs/mapa.md`
     (sistemas nuevos, D3 resuelta, `OverlayText` borrado).
 
 ## Riesgos
@@ -702,20 +705,21 @@ Cada una de medio día o menos, en orden, y verificable.
 | Riesgo | Cómo se detecta temprano |
 |---|---|
 | La refactorización del renderer cambia el dibujo de la partida | Volcado con semilla fija antes y después (tarea 5) |
-| El mouse queda corrido por cómo TMP mide las líneas | Marcador de depuración (tarea 11) antes de cablear el hover |
+| El mouse queda corrido por cómo TMP mide las líneas | Marcador de depuración (tarea 12) antes de cablear el hover |
 | ⚠️ APIs sin confirmar en esta versión: `characterInfo[i].origin`, `lineInfo[i].ascender`, `InputAction.WasPressedThisFrame()`, `Is.Not.AllocatingGCMemory()` en EditMode, que `StringBuilder.Clear()` conserve la capacidad | Cada una se verifica en la tarea que la usa, antes de construir encima |
 | Escape abre y cierra la pausa en el mismo cuadro | Modo del lector + limpieza al cambiar de modo; test + playtest de Escape repetido |
 | La intro cansa al tercer arranque | Playtest: si más de la mitad la saltea antes de los 2 s en el segundo arranque, achicar E1 y E2. La víbora que come y el rayo no se tocan |
 | Demasiados sonidos en la intro | Si alguien baja el volumen durante la intro, sacar primero el tic del marco (parámetro en 0) |
 | El cursor-víbora se confunde con la víbora real en la pausa | Playtest de la pregunta "¿qué opción estaba elegida?" |
-| La intro densa dispara el GC o el tiempo de `SetText` | Profiler en la tarea 16; bajar la densidad de interferencia en `MenuConfig` |
+| La intro densa dispara el GC o el tiempo de `SetText` | Profiler en la tarea 17; bajar la densidad de interferencia en `MenuConfig` |
 | `MenuFlow` y `GameStateMachine` se desincronizan | Chequeo en el editor en `LateUpdate` |
+
+## Decisiones tomadas
+
+1. **Cartel de abandonar con puntaje 0:** se muestra igual. Siempre se pide confirmación.
+2. **Tildes:** sí. Se regenera la fuente con Latin-1 (tarea 9) y los textos llevan tildes.
+3. **Pausa al perder el foco:** no. Queda fuera de alcance.
 
 ## Preguntas abiertas
 
-1. **¿Saltear el cartel de abandonar con puntaje 0?** El diseñador lo propone para no frenar a quien
-   reinicia apenas arrancó, pero contradice la decisión de pedir siempre confirmación. Decide Julián.
-2. **¿Regenerar la fuente con tildes?** Con el atlas actual se escribe `SI` y `MENU`. Regenerarlo con
-   Latin-1 permite `SÍ` y `MENÚ`. Decide Julián; si sí, es una tarea aparte antes de la 9.
-3. **¿Pausa automática al perder el foco (Alt+Tab)?** Queda fuera de alcance; decide Julián si entra en
-   una versión siguiente.
+Ninguna por ahora.
