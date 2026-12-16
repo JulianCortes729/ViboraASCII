@@ -16,6 +16,7 @@ namespace Vibora.Core
         GameStarted, // arrancar partida nueva y soltar el metrónomo
         Paused,      // frenar el metrónomo
         Resumed,     // soltarlo sin tocar la partida
-        Ended        // frenar, guardar récord, sonido
+        Ended,       // frenar, guardar récord, sonido
+        ReturnedToMenu // abandonar hacia el menú principal: NO guarda récord
     }
 }
