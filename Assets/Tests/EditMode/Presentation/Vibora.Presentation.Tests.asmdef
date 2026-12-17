@@ -4,6 +4,7 @@
     "references": [
         "Vibora.Core",
         "Vibora.Presentation",
+        "Unity.TextMeshPro",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

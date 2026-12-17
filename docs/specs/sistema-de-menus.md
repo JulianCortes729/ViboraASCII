@@ -692,7 +692,10 @@ Cada una de medio día o menos, en orden, y verificable.
    `PendingCount`; tests de `TryNavigateEdge`.
 9. **Fuente con Latin-1**: regenerar `CASCADIAMONO SDF.asset` desde `CASCADIAMONO.TTF` con el Font
    Asset Creator de TMP (rangos 32-126 y 160-255, mismo tamaño de muestreo y padding). *Verifica:*
-   `ÁÉÍÓÚÑ¿¡` se ven en Play Mode y el tablero se dibuja igual que antes (volcado de la tarea 5).
+   `ÁÉÍÓÚÑ¿¡` se ven en Play Mode y el tablero se dibuja igual que antes (volcado de la tarea 5). **Hecho:** se regeneró en el mismo
+   archivo (mismo GUID) con la API de TMP: 191 caracteres, 69 pt, padding 5, SDFAA, atlas de **1024×1024**
+   (a 69 pt los 95 viejos ya llenaban el de 512). Métricas de `FitFontSize` idénticas. `FontAssetTests`
+   falla si alguien la regenera sin Latin-1.
 10. **`MenuLayout` + `MenuLayer` estático + `MenuDirector` v0** (sin animaciones ni mouse) + cableado del
    bootstrap. Se borra `OverlayText`. *Verifica:* playtest con teclado del flujo completo, incluido Salir
    en build y Volver al menú sin récord.
