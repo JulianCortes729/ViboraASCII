@@ -488,7 +488,7 @@ máquina aparte, `MenuFlow`, y `GameStateMachine` solo **suma** métodos: los 15
 
 | Pieza | Cambio |
 |---|---|
-| `InputSystemReader` | Modo juego/menú, Navigate por flanco, Cancel, Skip, Point, Click. `TryNavigateEdge` público y estático, testeable como `TryToDirection` |
+| `InputSystemReader` | Modo juego/menú, Navigate por flanco, Cancel, Skip, Point, Click. `TryNavigateEdge` público y estático, testeable como `TryToDirection`. Hecho en la tarea 8: `SetMode(InputMode)`, `TryConsumeNavigate`, `ConsumeCancel`, `ConsumeSkip`, `ReadPointer` (con `PointerMotion`: la primera lectura no cuenta) y `ClickPressedThisFrame`/`ClickReleasedThisFrame`. La pausa pasó de `UI/Cancel` a `Player/Pause` |
 | `JsonSettingsRepository` | Nueva: `settings.json` en `persistentDataPath`, con las mismas tolerancias que el de récord |
 | `GameBootstrap` | Cableado, ruteo por modo, `Apply` extendido, `ApplyMenu(MenuStep)`, `Application.Quit`, puntero visible u oculto |
 | `TickDriver` | `[DefaultExecutionOrder]` para correr **después** de `GameBootstrap` (regla "gana la pausa") |
@@ -717,7 +717,7 @@ Cada una de medio día o menos, en orden, y verificable.
 |---|---|
 | La refactorización del renderer cambia el dibujo de la partida | Volcado con semilla fija antes y después (tarea 5) |
 | El mouse queda corrido por cómo TMP mide las líneas | Marcador de depuración (tarea 12) antes de cablear el hover |
-| ⚠️ APIs sin confirmar en esta versión: `characterInfo[i].origin`, `lineInfo[i].ascender`, `InputAction.WasPressedThisFrame()` | Cada una se verifica en la tarea que la usa, antes de construir encima. **Confirmadas en la tarea 4:** `Is.Not.AllocatingGCMemory()` funciona en EditMode (es un método de extensión: requiere `using UnityEngine.TestTools.Constraints;`, y una mutación que reserva memoria lo hace fallar) y `StringBuilder.Clear()` conserva la capacidad |
+| ⚠️ APIs sin confirmar en esta versión: `characterInfo[i].origin`, `lineInfo[i].ascender`, `InputAction.WasPressedThisFrame()` | Cada una se verifica en la tarea que la usa, antes de construir encima. **Confirmadas en la tarea 4:** `Is.Not.AllocatingGCMemory()` funciona en EditMode (es un método de extensión: requiere `using UnityEngine.TestTools.Constraints;`, y una mutación que reserva memoria lo hace fallar) y `StringBuilder.Clear()` conserva la capacidad. **Confirmadas en la tarea 8:** `InputAction.WasPressedThisFrame()` y `WasReleasedThisFrame()` existen en Input System 1.20; las acciones PassThrough (Navigate) disparan `performed` también al volver a cero, así que el flanco se sigue solo con `performed` |
 | Escape abre y cierra la pausa en el mismo cuadro | Modo del lector + limpieza al cambiar de modo; test + playtest de Escape repetido |
 | La intro cansa al tercer arranque | Playtest: si más de la mitad la saltea antes de los 2 s en el segundo arranque, achicar E1 y E2. La víbora que come y el rayo no se tocan |
 | Demasiados sonidos en la intro | Si alguien baja el volumen durante la intro, sacar primero el tic del marco (parámetro en 0) |

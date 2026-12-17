@@ -262,6 +262,8 @@ MonoBehaviour:
   _maxTicksPerSecond: 18
   _useFixedSeed: 0
   _seed: 12345
+  _defaultSfxVolume: 7
+  _sfxVolumeExponent: 2
   _tickDriver: {fileID: 575101420}
   _inputReader: {fileID: 575101419}
   _renderer: {fileID: 1261318479}
@@ -279,10 +281,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Vibora.Infrastructure::Vibora.Infrastructure.InputSystemReader
   _moveAction: {fileID: -1680190386980627800, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
+  _pauseAction: {fileID: -7860301670477710540, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
   _confirmAction: {fileID: 392368643174621059, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
-  _pauseAction: {fileID: 7727032971491509709, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
+  _navigateAction: {fileID: -8784545083839296357, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
+  _cancelAction: {fileID: 7727032971491509709, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
+  _skipAction: {fileID: 5331124828027884152, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
+  _pointAction: {fileID: -1654692200621890270, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
+  _clickAction: {fileID: 3001919216989983466, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
   _bufferCapacity: 2
   _deadZone: 0.5
+  _mode: 0
 --- !u!114 &575101420
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -485,7 +493,6 @@ MonoBehaviour:
   _durationClipEat: 0.06
   _durationClipRecord: 0.25
   _durationClipDead: 0.4
-  _volume: 1
 --- !u!82 &1143531593
 AudioSource:
   m_ObjectHideFlags: 0
