@@ -25,29 +25,61 @@ namespace Vibora.Presentation
         [Tooltip("Marco alrededor del tablero. Va POR FUERA de la grilla jugable, y arriba lleva el score.")]
         [SerializeField] private bool _drawBorder = true;
 
+        [Header("Depuración")]
+        [Tooltip("Dibuja un + en el carácter que está bajo el puntero, para comprobar que el mouse queda alineado con el texto.")]
+        [SerializeField] private bool _showPointerCell;
+
         private TMP_Text _label = null!;
         private AsciiFrame? _frame;
+
+        // 📖 Dónde quedó la grilla dentro del rect. Solo cambia con el tamaño de fuente o
+        //    del rect, no con el texto (la fuente es monoespaciada): se lee una vez y se
+        //    vuelve a leer cuando cambia el tamaño de la ventana.
+        private AsciiGridGeometry _geometry;
+        private bool _geometryDirty = true;
 
         private static readonly ProfilerMarker _setTextMarker = new ProfilerMarker("AsciiRenderer.SetText");
         private static readonly ProfilerMarker _buildMarker = new ProfilerMarker("AsciiRenderer.BuildFrame");
 
         public bool HasActiveRayEffect => _frame != null && _frame.Board.HasActiveRay;
 
+        /// <summary>Si está prendido el marcador de depuración del puntero (Inspector).</summary>
+        public bool ShowPointerCell => _showPointerCell;
+
         private void Awake()
         {
             _label = GetComponent<TMP_Text>();
-
-            // ⚠️API En TMP de Unity 6 el no-wrap es 'textWrappingMode'. En versiones
-            //       viejas era enableWordWrapping = false.
-            _label.textWrappingMode = TextWrappingModes.NoWrap;
-            _label.richText = true;
-            _label.enableAutoSizing = false;
-            _label.lineSpacing = 0f;
-            _label.characterSpacing = 0f;
-            _label.alignment = TextAlignmentOptions.Center;
+            ConfigureLabel(_label);
 
             if (_palette == null)
                 Debug.LogError($"[{nameof(AsciiRenderer)}] Falta la paleta en el Inspector.", this);
+        }
+
+        /// <summary>
+        /// La configuración del TMP que necesita el cuadro ASCII. Pública para que los tests
+        /// de la geometría usen exactamente la misma.
+        /// </summary>
+        public static void ConfigureLabel(TMP_Text label)
+        {
+            // ⚠️API En TMP de Unity 6 el no-wrap es 'textWrappingMode'. En versiones
+            //       viejas era enableWordWrapping = false.
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.richText = true;
+            label.enableAutoSizing = false;
+            label.lineSpacing = 0f;
+            label.characterSpacing = 0f;
+            label.alignment = TextAlignmentOptions.Center;
+        }
+
+        // 📖 Unity lo llama cuando cambia el tamaño del rect (por ejemplo, al cambiar la
+        //    resolución o el tamaño de la ventana). Puede llegar antes de Initialize.
+        private void OnRectTransformDimensionsChange()
+        {
+            if (_frame == null || _label == null)
+                return;
+
+            FitFontSize(_frame.Canvas.Width, _frame.Canvas.Height);
+            _geometryDirty = true;
         }
 
         /// <summary>
@@ -62,6 +94,60 @@ namespace Vibora.Presentation
 
             _frame = new AsciiFrame(grid, _palette, _drawBorder);
             FitFontSize(_frame.Canvas.Width, _frame.Canvas.Height);
+            _geometryDirty = true;
+        }
+
+        /// <summary>El carácter del cuadro que está bajo un punto de la pantalla.</summary>
+        /// <param name="screenPosition">En píxeles de pantalla, como lo da el Input System.</param>
+        /// <returns>false si el punto cae fuera del cuadro o todavía no se dibujó nada.</returns>
+        public bool TryGetCellAt(Vector2 screenPosition, out int row, out int column)
+        {
+            row = -1;
+            column = -1;
+
+            if (_frame == null)
+                return false;
+
+            if (_geometryDirty)
+                RefreshGeometry(_frame);
+
+            if (!_geometry.IsValid)
+                return false;
+
+            // 📖 Con un canvas Overlay no hay cámara: se pasa null. Con Screen Space -
+            //    Camera hay que pasar la del canvas, o el punto queda corrido.
+            Canvas? canvas = _label.canvas;
+            Camera? eventCamera = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_label.rectTransform, screenPosition, eventCamera, out Vector2 local))
+                return false;
+
+            return _geometry.TryHit(local.x, local.y, out row, out column);
+        }
+
+        /// <summary>
+        /// Mueve el marcador de depuración a la celda bajo el puntero, o lo saca si
+        /// <paramref name="show"/> es false o el puntero está fuera del cuadro.
+        /// </summary>
+        /// <returns>true si el marcador cambió (hay que redibujar).</returns>
+        public bool SetPointerMarker(bool show, Vector2 screenPosition)
+        {
+            if (_frame == null)
+                return false;
+
+            if (show && TryGetCellAt(screenPosition, out int row, out int column))
+                return _frame.SetMarker(row, column);
+
+            return _frame.SetMarker(-1, -1);
+        }
+
+        private void RefreshGeometry(AsciiFrame frame)
+        {
+            // 📖 textInfo se completa cuando TMP genera la malla, que normalmente pasa al
+            //    final del cuadro. Se fuerza acá para medir ya. Pasa solo al arrancar y al
+            //    cambiar el tamaño de la ventana, no en cada cuadro.
+            _label.ForceMeshUpdate();
+            _geometryDirty = !TmpGridGeometry.TryRead(_label.textInfo, frame.Canvas.Width, frame.Canvas.Height, out _geometry);
         }
 
         /// <summary>Vuelca el estado actual del tablero, y el menú si hay uno abierto, a la pantalla.</summary>

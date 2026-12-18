@@ -721,6 +721,17 @@ Cada una de medio día o menos, en orden, y verificable.
     (conectado en `Game.unity`); sin él, no hay gracia ni parpadeo y se avisa en el log.
 12. **Mouse**: geometría desde `textInfo`, `TryGetCellAt` y un marcador de depuración que dibuja `+` en la
     celda bajo el puntero. *Verifica:* alineación en dos resoluciones.
+    **Hecho (código y tests; falta ver la alineación en dos resoluciones):** `AsciiGridGeometry` (C# puro:
+    borde, ancho de columna, alto de fila y `TryHit`) y `TmpGridGeometry.TryRead`, que la saca de
+    `textInfo`: ancho por el largo de la línea 0, alto por la distancia entre líneas base y cada fila
+    centrada en la caja de sus letras. `AsciiRenderer.TryGetCellAt(pantalla)` convierte con
+    `ScreenPointToLocalPointInRectangle` y cachea la geometría; la vuelve a medir (y reajusta la fuente)
+    cuando cambia el tamaño del rect. Marcador de depuración: `_showPointerCell` en el `AsciiRenderer`
+    dibuja un `+` amarillo en el carácter bajo el puntero, en cualquier pantalla. `TmpGridGeometryTests`
+    usa TMP real con la fuente del juego en tres tamaños y comprueba los 2268 caracteres de un cuadro de
+    pausa. Con esta fuente, ascendente + descendente mide igual que la distancia entre líneas, así que el
+    centrado de la fila coincide con "la fila empieza en la ascendente"; se dejó el centrado igual, por si
+    cambia la fuente.
 13. **Mouse en el director**: hover, click y barra de volumen, con tests.
 14. **Sonidos y feedback**: clips nuevos, cursor que sale de la pared, destello y rayo al confirmar,
     tope de volumen. *Verifica:* tests de mapeo + oído.

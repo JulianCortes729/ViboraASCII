@@ -141,6 +141,8 @@ namespace Vibora.Infrastructure
             if (_inputReader == null || _menu == null)
                 return;
 
+            UpdatePointerMarker();
+
             switch (_states.Current)
             {
                 case GameState.Playing:
@@ -173,6 +175,25 @@ namespace Vibora.Infrastructure
                     ApplyMenu(_menu.Update(frame, Time.unscaledDeltaTime));
                     break;
             }
+        }
+
+        /// <summary>
+        /// Marcador de depuración del renderer: un '+' en el carácter bajo el puntero, en
+        /// cualquier pantalla. Solo lee el puntero si el marcador está prendido.
+        /// </summary>
+        private void UpdatePointerMarker()
+        {
+            if (_renderer == null || _inputReader == null)
+                return;
+
+            bool show = _renderer.ShowPointerCell;
+            Vector2 pointer = Vector2.zero;
+
+            if (show)
+                _inputReader.ReadPointer(out pointer);
+
+            if (_renderer.SetPointerMarker(show, pointer))
+                _needsRedraw = true;
         }
 
         /// <summary>

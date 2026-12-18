@@ -64,6 +64,52 @@ namespace Vibora.Presentation.Tests
             Assert.That(() => frame.Compose(_loop, 12345, menu, headVisible: true), Is.Not.AllocatingGCMemory());
         }
 
+        // ---------------- marcador de depuración del puntero ----------------
+
+        [Test]
+        public void ElMarcador_VaEncimaDeTodoEnSuCelda()
+        {
+            var frame = new AsciiFrame(_grid, _palette, drawBorder: true);
+
+            Assert.IsTrue(frame.SetMarker(12, 40));
+            frame.Compose(_loop, 0, new StubMenuView(MenuScreen.Pause), headVisible: true);
+
+            Assert.AreEqual(AsciiFrame.MarkerGlyph, frame.Canvas.GlyphAt(40, 12), "encima del panel de la pausa");
+            Assert.AreEqual(CellKind.Hud, frame.Canvas.KindAt(40, 12));
+        }
+
+        [Test]
+        public void ElMarcador_SoloAvisaCuandoCambia()
+        {
+            var frame = new AsciiFrame(_grid, _palette, drawBorder: true);
+
+            Assert.IsTrue(frame.SetMarker(3, 4));
+            Assert.IsFalse(frame.SetMarker(3, 4), "misma celda: no hay que redibujar");
+            Assert.IsTrue(frame.SetMarker(-1, -1));
+            Assert.IsFalse(frame.SetMarker(-1, 7), "cualquier negativo es 'sin marcador'");
+        }
+
+        [Test]
+        public void SinMarcador_NoHayNingunMas()
+        {
+            var frame = new AsciiFrame(_grid, _palette, drawBorder: true);
+            frame.SetMarker(5, 5);
+            frame.SetMarker(-1, -1);
+
+            frame.Compose(_loop, 0, null, headVisible: true);
+
+            StringAssert.DoesNotContain(AsciiFrame.MarkerGlyph.ToString(), frame.Text.ToString());
+        }
+
+        [Test]
+        public void ElMarcadorFueraDelCuadro_NoRompeNada()
+        {
+            var frame = new AsciiFrame(_grid, _palette, drawBorder: true);
+            frame.SetMarker(500, 500);
+
+            Assert.DoesNotThrow(() => frame.Compose(_loop, 0, null, headVisible: true));
+        }
+
         [Test]
         public void SinTableroOSinPaleta_Lanza()
         {
