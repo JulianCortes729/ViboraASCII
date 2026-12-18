@@ -111,14 +111,50 @@ namespace Vibora.Presentation.Tests
             }
         }
 
+        // 📖 "o o @ JUGAR" en la fila 12: cursor de la 30 a la 34, texto de la 36 a la 40.
+        //    Regresión del playtest de la tarea 13: el vacío a la derecha no es de JUGAR.
+        [TestCase(27, false)]   // interior del panel, antes del cursor
+        [TestCase(29, false)]
+        [TestCase(30, true)]    // donde empieza el cursor
+        [TestCase(35, true)]    // entre el cursor y el texto
+        [TestCase(40, true)]    // la última letra
+        [TestCase(41, false)]   // justo después
+        [TestCase(55, false)]   // el vacío de la derecha
         [TestCase(26, false)]   // borde izquierdo
-        [TestCase(27, true)]    // primera columna del interior
-        [TestCase(55, true)]    // última columna del interior
-        [TestCase(56, false)]   // borde derecho
         [TestCase(10, false)]   // afuera del panel
-        public void LaZona_EsElInteriorDelPanel(int column, bool expected)
+        public void LaZona_VaDelCursorALaUltimaLetra(int column, bool expected)
         {
             Assert.AreEqual(expected, _layout.TryItemAt(MenuScreen.Main, 12, column, out _));
+        }
+
+        [Test]
+        public void LaZonaDeCadaItem_TerminaEnSuUltimaLetra()
+        {
+            foreach (MenuScreen screen in Screens)
+            {
+                for (int i = 0; i < MenuFlow.ItemCountOf(screen); i++)
+                {
+                    MenuItem item = MenuFlow.ItemAt(screen, i);
+                    if (item == MenuItem.Volume)
+                        continue;
+
+                    int row = _layout.ItemRow(screen, i);
+                    int last = MenuLayout.ItemTextColumn + MenuLayout.LabelOf(screen, item).Length - 1;
+
+                    Assert.IsTrue(_layout.TryItemAt(screen, row, last, out _), $"{screen} {item}: última letra");
+                    Assert.IsFalse(_layout.TryItemAt(screen, row, last + 1, out _), $"{screen} {item}: después de la última letra");
+                }
+            }
+        }
+
+        // 📖 En VOLUMEN la zona sigue hasta el número, que termina en la columna 52.
+        [TestCase(42, true)]    // la última letra de VOLUMEN
+        [TestCase(46, true)]    // entre el texto y el número
+        [TestCase(52, true)]    // el número
+        [TestCase(53, false)]
+        public void LaZonaDeVolumen_LlegaHastaElNumero(int column, bool expected)
+        {
+            Assert.AreEqual(expected, _layout.TryItemAt(MenuScreen.Options, 12, column, out _));
         }
 
         // 📖 La barra en la fila 13: "- o o o o o o @ . . . +" desde la columna 30. Cada

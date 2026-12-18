@@ -319,6 +319,27 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(0, _director.Selected);
         }
 
+        // 📖 Regresión del playtest de la tarea 13: el vacío del panel a la derecha de un ítem
+        //    (misma fila) no es del ítem. Antes un click ahí empezaba la partida.
+        [TestCase(50)]
+        [TestCase(28)]
+        public void UnClickEnElVacioDeLaFilaDeUnItem_NoHaceNada(int column)
+        {
+            _director.OpenMain();
+
+            Assert.AreEqual(MenuCommand.None, Click(12, column));
+            Assert.AreEqual(MenuScreen.Main, _director.Screen);
+        }
+
+        [Test]
+        public void ElPunteroEnElVacioDeLaFilaDeUnItem_NoLoElige()
+        {
+            _director.OpenMain();
+
+            Assert.AreEqual(MenuCommand.None, Step(Move(16, 50)).Command);
+            Assert.AreEqual(0, _director.Selected);
+        }
+
         [Test]
         public void ElPunteroFueraDelCuadro_NoElige()
         {

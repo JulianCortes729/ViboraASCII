@@ -746,6 +746,10 @@ Cada una de medio día o menos, en orden, y verificable.
     (`MenuFlow.SetVolume`), y cualquiera de ellos elige VOLUMEN. `GameBootstrap` lee el puntero una sola
     vez por cuadro (lo usan el menú y el marcador de depuración) y el director usa el mismo `MenuLayout`
     con el que se dibuja.
+    **Cambio por el playtest:** la zona de un ítem ya no es la fila entera de borde a borde del panel (un
+    click en el vacío a la derecha de JUGAR empezaba la partida). Ahora va del cursor-víbora (columna 30)
+    a la última letra del texto; en VOLUMEN, hasta el número (columna 52). Vale para el hover y para el
+    click (`MenuLayout.TryItemAt`, `ItemLastColumn`).
 14. **Sonidos y feedback**: clips nuevos, cursor que sale de la pared, destello y rayo al confirmar,
     tope de volumen. *Verifica:* tests de mapeo + oído.
 15. **`PanelTransition`** y cambios de pantalla dentro del panel. *Verifica:* tests + Escape repetido.

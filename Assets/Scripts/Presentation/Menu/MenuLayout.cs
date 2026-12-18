@@ -205,16 +205,18 @@ namespace Vibora.Presentation
         };
 
         /// <summary>
-        /// ¿Qué ítem hay en esa fila y columna del cuadro? La zona de cada ítem es su fila,
-        /// a lo ancho del interior del panel. Las filas vacías entre ítems no son de nadie.
+        /// ¿Qué ítem hay en esa fila y columna del cuadro? La zona de cada ítem es lo que se
+        /// ve de él: desde donde aparece el cursor-víbora hasta la última letra del texto (en
+        /// VOLUMEN, hasta el número). Los espacios vacíos del panel y las filas entre ítems
+        /// no son de nadie.
         /// </summary>
+        /// <remarks>
+        /// 📖 Hasta el playtest de la tarea 13 la zona era la fila entera, de borde a borde del
+        /// panel. Se sentía mal: un click en el vacío a la derecha de JUGAR empezaba la partida.
+        /// </remarks>
         public bool TryItemAt(MenuScreen screen, int row, int column, out int index)
         {
             index = -1;
-
-            // 📖 Interior del panel: sin los bordes. Un click en el borde o afuera no elige nada.
-            if (column <= PanelLeftColumn || column >= PanelRightColumn)
-                return false;
 
             int[] rows = RowsOf(screen);
 
@@ -223,11 +225,23 @@ namespace Vibora.Presentation
                 if (rows[i] + OffsetY != row)
                     continue;
 
+                if (column < CursorColumnShifted || column > ItemLastColumn(screen, i))
+                    return false;
+
                 index = i;
                 return true;
             }
 
             return false;
+        }
+
+        /// <summary>La última columna que ocupa el ítem: su última letra, o el número en VOLUMEN.</summary>
+        public int ItemLastColumn(MenuScreen screen, int index)
+        {
+            MenuItem item = MenuFlow.ItemAt(screen, index);
+            int lastLetter = ItemTextColumnShifted + LabelOf(screen, item).Length - 1;
+
+            return item == MenuItem.Volume ? Math.Max(lastLetter, VolumeNumberRightColumn + OffsetX) : lastLetter;
         }
 
         // ---------------- volumen ----------------
