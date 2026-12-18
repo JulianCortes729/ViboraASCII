@@ -81,7 +81,7 @@ namespace Vibora.Presentation.Tests
 
             public string Render(IBoardView board, int highScore)
             {
-                _frame.Compose(board, highScore, null);
+                _frame.Compose(board, highScore, null, headVisible: true);
                 return _frame.Text.ToString();
             }
         }

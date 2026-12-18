@@ -39,7 +39,7 @@ namespace Vibora.Presentation.Tests
         {
             var frame = new AsciiFrame(_grid, _palette, drawBorder: true);
 
-            frame.Compose(_loop, 0, null);
+            frame.Compose(_loop, 0, null, headVisible: true);
 
             Assert.AreEqual(27, frame.Text.ToString().Split('\n').Length);
         }
@@ -59,9 +59,9 @@ namespace Vibora.Presentation.Tests
             IMenuView? menu = screen == MenuScreen.None ? null : new StubMenuView(screen) { VolumeLevel = 7 };
 
             // Una pasada de calentamiento: la primera llamada puede armar caches de Unity.
-            frame.Compose(_loop, 12345, menu);
+            frame.Compose(_loop, 12345, menu, headVisible: true);
 
-            Assert.That(() => frame.Compose(_loop, 12345, menu), Is.Not.AllocatingGCMemory());
+            Assert.That(() => frame.Compose(_loop, 12345, menu, headVisible: true), Is.Not.AllocatingGCMemory());
         }
 
         [Test]

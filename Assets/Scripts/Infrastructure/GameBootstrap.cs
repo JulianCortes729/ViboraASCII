@@ -47,6 +47,10 @@ namespace Vibora.Infrastructure
         [Tooltip("Curva del volumen: 1 = recta, 2 = los niveles bajos suenan más bajo.")]
         [SerializeField, Range(1f, 3f)] private float _sfxVolumeExponent = 2f;
 
+        [Header("Menús")]
+        [Tooltip("Tiempos de los menús, de la gracia al continuar y del parpadeo de la cabeza.")]
+        [SerializeField] private MenuConfig? _menuConfig;
+
         [Header("Piezas de la escena")]
         [SerializeField] private TickDriver? _tickDriver;
         [SerializeField] private InputSystemReader? _inputReader;
@@ -59,6 +63,8 @@ namespace Vibora.Infrastructure
         private HighScoreTracker? _highScoreTracker;
         private SfxVolume? _sfxVolume;
         private MenuDirector? _menu;
+        private MenuTimings _menuTimings;
+        private readonly ResumeGrace _grace = new ResumeGrace();
         private bool _needsRedraw;
         private bool _reportedMenuMismatch;
         private const string ScoreFileName = "highscore.json";
@@ -112,7 +118,13 @@ namespace Vibora.Infrastructure
             _sfx?.SetVolume(_sfxVolume.Gain);
             Debug.Log($"[{nameof(GameBootstrap)}] Volumen de efectos: {_sfxVolume.Level}/{SfxVolume.MaxLevel} (ganancia {_sfxVolume.Gain:0.00}).");
 
-            _menu = new MenuDirector(new MenuFlow(_sfxVolume));
+            // 📖 Sin MenuConfig todo queda en 0: sin gracia y sin parpadeo. El juego anda igual.
+            if (_menuConfig != null)
+                _menuTimings = _menuConfig.ToTimings();
+            else
+                Debug.LogWarning($"[{nameof(GameBootstrap)}] Falta el MenuConfig en el Inspector: menús sin gracia ni parpadeo.", this);
+
+            _menu = new MenuDirector(new MenuFlow(_sfxVolume), _menuTimings);
 
             BuildNewGame();
             _tickDriver.Pause();
@@ -138,6 +150,8 @@ namespace Vibora.Infrastructure
 
                     if (_inputReader.ConsumePause())
                         Apply(_states.TogglePause());
+                    else
+                        AdvanceGrace(Time.unscaledDeltaTime);
                     break;
 
                 case GameState.GameOver:
@@ -157,6 +171,35 @@ namespace Vibora.Infrastructure
 
                     var frame = new MenuInputFrame(hasDirection, direction, submit, back);
                     ApplyMenu(_menu.Update(frame, Time.unscaledDeltaTime));
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Arranca la gracia: la víbora espera quieta con la cabeza parpadeando y el primer
+        /// tick llega cuando termina (reglas 16 y 17 de la spec).
+        /// </summary>
+        private void BeginGrace()
+        {
+            // 📖 El metrónomo ya viene frenado (menú o fin de partida); se frena igual para
+            //    que ningún tick se cuele durante la gracia, venga de donde venga.
+            _tickDriver?.Pause();
+            _needsRedraw = true;
+
+            if (!_grace.Begin(_menuTimings.ResumeGrace))
+                _tickDriver?.Resume();
+        }
+
+        private void AdvanceGrace(float deltaTime)
+        {
+            switch (_grace.Advance(deltaTime))
+            {
+                case GraceChange.HeadChanged:
+                    _needsRedraw = true;
+                    break;
+                case GraceChange.Ended:
+                    _needsRedraw = true;
+                    _tickDriver?.Resume();
                     break;
             }
         }
@@ -283,12 +326,17 @@ namespace Vibora.Infrastructure
         /// </summary>
         private void Apply(StateChange change)
         {
+            // 📖 Cualquier cambio de estado corta la gracia que estuviera corriendo. Si no, pausar
+            //    durante la gracia dejaría que su final reanude el metrónomo con la pausa abierta.
+            if (change != StateChange.None)
+                _grace.Stop();
+
             switch (change)
             {
                 case StateChange.GameStarted:
                     BuildNewGame();
                     CloseMenu();
-                    _tickDriver?.Resume();
+                    BeginGrace();
                     break;
                 case StateChange.Paused:
                     _tickDriver?.Pause();
@@ -297,8 +345,9 @@ namespace Vibora.Infrastructure
                 case StateChange.Resumed:
                     // 📖 CloseMenu pasa el lector a modo juego, y eso descarta lo pendiente: las
                     //    flechas usadas para navegar la pausa no giran la víbora al continuar.
+                    //    Las que se aprieten durante la gracia sí cuentan, a propósito.
                     CloseMenu();
-                    _tickDriver?.Resume();
+                    BeginGrace();
                     break;
                 case StateChange.Ended:
                     _tickDriver?.Pause();
@@ -358,7 +407,11 @@ namespace Vibora.Infrastructure
                 return;
 
             IMenuView? menu = _menu != null && _menu.IsOpen ? _menu : null;
-            _renderer.Render(_loop, _highScoreTracker.Best, menu);
+
+            // 📖 La cabeza parpadea en la pausa (lo cuenta el director) y en la gracia.
+            bool headVisible = menu != null ? _menu!.HeadVisible : _grace.HeadVisible;
+
+            _renderer.Render(_loop, _highScoreTracker.Best, menu, headVisible);
         }
 
         /// <summary>

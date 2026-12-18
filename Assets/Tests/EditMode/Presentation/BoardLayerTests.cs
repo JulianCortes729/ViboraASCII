@@ -78,7 +78,7 @@ namespace Vibora.Presentation.Tests
         {
             var layer = new BoardLayer(_grid, _palette, drawBorder);
             var canvas = new AsciiCanvas(layer.Columns, layer.Rows);
-            layer.Draw(canvas, _board, highScore);
+            layer.Draw(canvas, _board, highScore, headVisible: true);
             return (layer, canvas);
         }
 
@@ -164,7 +164,7 @@ namespace Vibora.Presentation.Tests
             var layer = new BoardLayer(wide, _palette, drawBorder: true);
             var canvas = new AsciiCanvas(layer.Columns, layer.Rows);
 
-            layer.Draw(canvas, _board, highScore: 5);
+            layer.Draw(canvas, _board, highScore: 5, headVisible: true);
 
             // 28 columnas, " SCORE 0  BEST 5 " mide 17: (28 - 17) / 2 = 5.
             Assert.AreEqual("# # # SCORE 0  BEST 5 # # # ", RowText(canvas, 0));
@@ -183,7 +183,7 @@ namespace Vibora.Presentation.Tests
             var layer = new BoardLayer(wide, _palette, drawBorder: true);
             var canvas = new AsciiCanvas(layer.Columns, layer.Rows);
 
-            layer.Draw(canvas, _board, highScore: 0);
+            layer.Draw(canvas, _board, highScore: 0, headVisible: true);
 
             StringAssert.Contains(" FIN ", RowText(canvas, 0));
             Assert.AreEqual(CellKind.SnakeDead, canvas.KindAt(2, 2));
@@ -199,7 +199,7 @@ namespace Vibora.Presentation.Tests
             var layer = new BoardLayer(wide, _palette, drawBorder: true);
             var canvas = new AsciiCanvas(layer.Columns, layer.Rows);
 
-            layer.Draw(canvas, _board, highScore: 0);
+            layer.Draw(canvas, _board, highScore: 0, headVisible: true);
 
             StringAssert.Contains(" GANASTE ", RowText(canvas, 0));
         }
@@ -213,7 +213,7 @@ namespace Vibora.Presentation.Tests
             // Desde (2,0): el frente avanza 50 celdas/s, a los 0,05 s va por la distancia 2.5.
             layer.TriggerRay(new GridPos(2, 0));
             layer.AdvanceRay(0.05f);
-            layer.Draw(canvas, _board, 0);
+            layer.Draw(canvas, _board, 0, headVisible: true);
 
             Assert.AreEqual(CellKind.Ray, canvas.KindAt(4, 1), "(2,1) está en la columna del rayo");
             Assert.AreEqual(CellKind.Ray, canvas.KindAt(4, 0), "el origen también");
@@ -234,6 +234,35 @@ namespace Vibora.Presentation.Tests
             layer.AdvanceRay(0.3f);
 
             Assert.IsFalse(layer.HasActiveRay);
+        }
+
+        // 📖 El parpadeo de la pausa y de la gracia: la cabeza apagada se ve como piso, y el
+        //    resto de la víbora queda igual.
+        [Test]
+        public void ConLaCabezaApagada_SeVeElPisoEnSuLugar()
+        {
+            var layer = new BoardLayer(_grid, _palette, drawBorder: false);
+            var canvas = new AsciiCanvas(layer.Columns, layer.Rows);
+
+            layer.Draw(canvas, _board, 0, headVisible: false);
+
+            Assert.AreEqual('.', canvas.GlyphAt(2, 0));
+            Assert.AreEqual(CellKind.Empty, canvas.KindAt(2, 0));
+            Assert.AreEqual(CellKind.Empty, canvas.KindAt(3, 0), "el relleno también");
+            Assert.AreEqual('o', canvas.GlyphAt(0, 0), "el cuerpo no parpadea");
+        }
+
+        [Test]
+        public void TableroVacio_SoloMarcoYPiso()
+        {
+            var layer = new BoardLayer(_grid, _palette, drawBorder: true);
+            var canvas = new AsciiCanvas(layer.Columns, layer.Rows);
+
+            layer.DrawEmpty(canvas);
+
+            Assert.AreEqual("# # # # # ", RowText(canvas, 0), "sin score arriba");
+            Assert.AreEqual("# . . . # ", RowText(canvas, 1), "sin víbora");
+            Assert.AreEqual("# . . . # ", RowText(canvas, 3), "sin manzana");
         }
 
         [Test]

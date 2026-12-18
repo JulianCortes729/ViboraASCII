@@ -46,14 +46,15 @@ namespace Vibora.Presentation
         public StringBuilder Text { get; }
 
         /// <param name="menu">El menú a dibujar encima, o null si no hay (jugando o fin de partida).</param>
-        public void Compose(IBoardView board, int highScore, IMenuView? menu)
+        /// <param name="headVisible">false = la cabeza de la víbora está apagada en su parpadeo.</param>
+        public void Compose(IBoardView board, int highScore, IMenuView? menu, bool headVisible)
         {
             Canvas.Fill(' ', CellKind.Empty);
 
             // 📖 En el menú principal todavía no hay partida: marco y piso, sin víbora ni
             //    manzana. En la pausa se ve la partida congelada detrás del panel.
             if (menu == null || MenuLayout.ShowsBoard(menu))
-                Board.Draw(Canvas, board, highScore);
+                Board.Draw(Canvas, board, highScore, headVisible);
             else
                 Board.DrawEmpty(Canvas);
 

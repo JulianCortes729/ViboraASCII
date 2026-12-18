@@ -36,14 +36,18 @@ namespace Vibora.Presentation
     /// <summary>Qué pasó en el menú en este cuadro.</summary>
     public readonly struct MenuStep
     {
-        public MenuStep(MenuCommand command)
+        /// <param name="visualChanged">Algo cambió a la vista sin que haya comando (por ejemplo, el parpadeo de la cabeza).</param>
+        public MenuStep(MenuCommand command, bool visualChanged = false)
         {
             Command = command;
+            _visualChanged = visualChanged;
         }
+
+        private readonly bool _visualChanged;
 
         public MenuCommand Command { get; }
 
         /// <summary>Si hay que volver a dibujar el cuadro.</summary>
-        public bool NeedsRedraw => Command != MenuCommand.None;
+        public bool NeedsRedraw => Command != MenuCommand.None || _visualChanged;
     }
 }

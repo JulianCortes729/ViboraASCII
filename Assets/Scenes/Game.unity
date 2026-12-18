@@ -264,6 +264,7 @@ MonoBehaviour:
   _seed: 12345
   _defaultSfxVolume: 7
   _sfxVolumeExponent: 2
+  _menuConfig: {fileID: 11400000, guid: 80c28d3e413d59b4aae5b13a233b4057, type: 2}
   _tickDriver: {fileID: 575101420}
   _inputReader: {fileID: 575101419}
   _renderer: {fileID: 1261318479}

@@ -710,6 +710,15 @@ Cada una de medio día o menos, en orden, y verificable.
    con el efecto de comer. El cartel de abandonar usa el centrado de las tablas (el mockup estaba
    corrido una columna).
 11. **`ResumeGrace`** y parpadeo de la cabeza en pausa. *Verifica:* tests + playtest (criterio 8).
+    **Hecho (código y tests; falta el playtest):** `ResumeGrace` cuenta la gracia y la parte en 2
+    parpadeos (cada uno: mitad apagada, mitad prendida; termina prendida) y devuelve `GraceChange`
+    (`HeadChanged` / `Ended`). `GameBootstrap.BeginGrace` frena el metrónomo y lo reanuda recién con
+    `Ended`; cualquier cambio de estado corta la gracia (si no, pausar durante la gracia dejaba que su
+    final reanudara el metrónomo con la pausa abierta). El parpadeo de la pausa lo cuenta el
+    `MenuDirector` (`HeadVisible`, `IsHeadOn`), también en Opciones y en el cartel abiertos desde la
+    pausa, y pide redibujar solo cuando cambia: 2 veces por segundo. La cabeza apagada se dibuja como
+    piso (`BoardLayer.Draw(..., headVisible)`). `GameBootstrap` recibe el `MenuConfig` por Inspector
+    (conectado en `Game.unity`); sin él, no hay gracia ni parpadeo y se avisa en el log.
 12. **Mouse**: geometría desde `textInfo`, `TryGetCellAt` y un marcador de depuración que dibuja `+` en la
     celda bajo el puntero. *Verifica:* alineación en dos resoluciones.
 13. **Mouse en el director**: hover, click y barra de volumen, con tests.

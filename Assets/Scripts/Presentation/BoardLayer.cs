@@ -60,9 +60,13 @@ namespace Vibora.Presentation
         public void AdvanceRay(float deltaTime) => _rayEffect.Advance(deltaTime);
 
         /// <summary>Pinta el tablero entero en el canvas, empezando en la esquina (0,0).</summary>
-        public void Draw(AsciiCanvas canvas, IBoardView board, int highScore)
+        /// <param name="headVisible">
+        /// false = la cabeza se dibuja como piso. Es el parpadeo de la pausa y de la gracia
+        /// al continuar: la cabeza es lo único del tablero que se mueve con el juego frenado.
+        /// </param>
+        public void Draw(AsciiCanvas canvas, IBoardView board, int highScore, bool headVisible)
         {
-            DrawCells(canvas, board);
+            DrawCells(canvas, board, headVisible);
 
             if (Border > 0)
                 DrawHud(canvas, board, highScore);
@@ -72,10 +76,10 @@ namespace Vibora.Presentation
         /// Solo el marco y el piso: sin víbora, manzana, rayo ni score. Es el fondo del menú
         /// principal, donde todavía no hay partida.
         /// </summary>
-        public void DrawEmpty(AsciiCanvas canvas) => DrawCells(canvas, null);
+        public void DrawEmpty(AsciiCanvas canvas) => DrawCells(canvas, null, headVisible: true);
 
         /// <param name="board">null = tablero vacío (solo marco y piso).</param>
-        private void DrawCells(AsciiCanvas canvas, IBoardView? board)
+        private void DrawCells(AsciiCanvas canvas, IBoardView? board, bool headVisible)
         {
             GridPos food = default;
             bool hasFood = board != null && board.TryGetFood(out food);
@@ -88,7 +92,7 @@ namespace Vibora.Presentation
                 {
                     var position = new GridPos(x, y);
                     CellKind kind = board != null
-                        ? KindAt(position, board, hasFood, food)
+                        ? KindAt(position, board, hasFood, food, headVisible)
                         : _grid.Contains(position) ? CellKind.Empty : CellKind.Wall;
 
                     int column = (x + Border) * CharsPerCell;
@@ -140,7 +144,7 @@ namespace Vibora.Presentation
             return width;
         }
 
-        private CellKind KindAt(GridPos position, IBoardView board, bool hasFood, GridPos food)
+        private CellKind KindAt(GridPos position, IBoardView board, bool hasFood, GridPos food, bool headVisible)
         {
             // 📖 Fuera de la grilla = marco. La pared no ocupa celdas jugables, así que
             //    la víbora no puede caminar sobre ella: choca al intentar salir.
@@ -154,7 +158,12 @@ namespace Vibora.Presentation
                 if (board.IsOver)
                     return CellKind.SnakeDead;
 
-                return position == board.SnakeHead ? CellKind.SnakeHead : CellKind.SnakeBody;
+                if (position != board.SnakeHead)
+                    return CellKind.SnakeBody;
+
+                // 📖 Apagada se ve el piso, no un hueco: así se lee como un parpadeo y no
+                //    como que a la víbora le falta la cabeza.
+                return headVisible ? CellKind.SnakeHead : CellKind.Empty;
             }
 
             if (hasFood && position == food)
