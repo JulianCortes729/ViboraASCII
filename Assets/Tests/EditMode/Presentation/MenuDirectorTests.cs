@@ -557,5 +557,411 @@ namespace Vibora.Presentation.Tests
             Assert.IsFalse(_director.IsOpen);
             Assert.AreEqual(MenuScreen.None, _director.Screen);
         }
+
+        // ---------------- mapeo de sonidos (tarea 14) ----------------
+        // 📖 Con los tiempos en 0 (el SetUp) la confirmación se ejecuta en el mismo cuadro y
+        //    no hay límite de repetición: cada test ve un solo cuadro.
+
+        [Test]
+        public void SinEntrada_NoSuenaNada()
+        {
+            _director.OpenMain();
+
+            Assert.AreEqual(MenuSound.None, Step(Frame()).Sound);
+        }
+
+        [Test]
+        public void MoverLaSeleccion_SuenaElTic()
+        {
+            _director.OpenMain();
+
+            Assert.AreEqual(MenuSound.Move, Step(Arrow(Direction.Down)).Sound);
+        }
+
+        [Test]
+        public void ElegirConElMouse_SuenaElTic()
+        {
+            _director.OpenMain();
+
+            Assert.AreEqual(MenuSound.Move, Step(Move(14)).Sound);
+        }
+
+        [Test]
+        public void ConfirmarJugar_SuenaElDeComer()
+        {
+            _director.OpenMain();
+
+            MenuStep step = Step(Frame(submit: true));
+
+            Assert.AreEqual(MenuCommand.StartGame, step.Command);
+            Assert.AreEqual(MenuSound.Confirm, step.Sound);
+        }
+
+        [Test]
+        public void ConfirmarConUnClick_SuenaElDeComer()
+        {
+            _director.OpenMain();
+            Step(Press(14));
+
+            Assert.AreEqual(MenuSound.Confirm, Step(Release(14)).Sound);
+        }
+
+        [Test]
+        public void AbrirElCartel_SuenaElDelCartel()
+        {
+            _director.OpenPause();
+            _director.Update(Arrow(Direction.Down), 0f);
+
+            MenuStep step = Step(Frame(submit: true));
+
+            Assert.AreEqual(MenuCommand.OpenedConfirm, step.Command);
+            Assert.AreEqual(MenuSound.OpenConfirm, step.Sound);
+        }
+
+        [Test]
+        public void EscapeDesdeOpciones_SuenaElDeVolver()
+        {
+            OpenOptions();
+
+            Assert.AreEqual(MenuSound.Back, Step(Frame(back: true)).Sound);
+        }
+
+        [Test]
+        public void VolverConEnter_SuenaElDeComerNoElDeVolver()
+        {
+            OpenOptions();
+            _director.Update(Arrow(Direction.Down), 0f);   // VOLVER
+
+            MenuStep step = Step(Frame(submit: true));
+
+            Assert.AreEqual(MenuCommand.WentBack, step.Command);
+            Assert.AreEqual(MenuSound.Confirm, step.Sound);
+        }
+
+        // 📖 Cerrar la pausa no tiene sonido (tabla "Feedback").
+        [Test]
+        public void EscapeEnLaPausa_ContinuaSinSonido()
+        {
+            _director.OpenPause();
+
+            MenuStep step = Step(Frame(back: true));
+
+            Assert.AreEqual(MenuCommand.Resume, step.Command);
+            Assert.AreEqual(MenuSound.None, step.Sound);
+        }
+
+        [Test]
+        public void EscapeEnElMenuPrincipal_LlevaASalirConElTic()
+        {
+            _director.OpenMain();
+
+            Assert.AreEqual(MenuSound.Move, Step(Frame(back: true)).Sound);
+        }
+
+        [Test]
+        public void CambiarElVolumen_HaceLaPrueba()
+        {
+            OpenOptions();
+
+            Assert.AreEqual(MenuSound.VolumeTest, Step(Arrow(Direction.Right)).Sound);
+        }
+
+        [Test]
+        public void ClickEnUnaRanura_HaceLaPrueba()
+        {
+            OpenOptions();
+
+            Step(Press(13, 36));
+
+            Assert.AreEqual(MenuSound.VolumeTest, Step(Release(13, 36)).Sound);
+        }
+
+        [Test]
+        public void ChocarConElTope_SuenaElDelTope()
+        {
+            OpenOptions();
+            Click(13, 50);   // nivel 10
+
+            Assert.AreEqual(MenuSound.VolumeLimit, Step(Arrow(Direction.Right)).Sound);
+        }
+
+        [Test]
+        public void EnterSobreVolumen_NoSuenaNada()
+        {
+            OpenOptions();
+
+            MenuStep step = Step(Frame(submit: true));
+
+            Assert.AreEqual(MenuCommand.None, step.Command);
+            Assert.AreEqual(MenuSound.None, step.Sound);
+            Assert.IsFalse(_director.ConfirmFlashing);
+        }
+
+        [Test]
+        public void ConfirmarSalir_SuenaElDeMorirYLaViboraMuere()
+        {
+            _director.OpenMain();
+            _director.Update(Arrow(Direction.Up), 0f);   // SALIR
+
+            MenuStep step = Step(Frame(submit: true));
+
+            Assert.AreEqual(MenuCommand.Quit, step.Command);
+            Assert.AreEqual(MenuSound.Quit, step.Sound);
+            Assert.IsTrue(_director.TitleSnakeDead);
+        }
+
+        // ---------------- feedback con los tiempos del MenuConfig ----------------
+
+        // 📖 Los valores iniciales de la spec. El rayo va a 50 celdas por segundo.
+        private static readonly MenuTimings FeedbackTimings = new MenuTimings
+        {
+            CursorStep = 0.025f,
+            ConfirmFlash = 0.06f,
+            ConfirmDelay = 0.1f,
+            MenuRaySpeed = 50f,
+            MenuRayThickness = 10,
+            VolumeLimitFlash = 0.12f,
+            SameSoundMinInterval = 0.035f,
+            VolumeTestMinInterval = 0.06f,
+        };
+
+        private static MenuDirector FeedbackDirector(int volume = 7)
+            => new MenuDirector(new MenuFlow(new SfxVolume(new MemorySettingsRepository(), volume)), FeedbackTimings,
+                new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows));
+
+        [Test]
+        public void Confirmar_DestelloYSonidoYa_LaAccionCienMsDespues()
+        {
+            MenuDirector director = FeedbackDirector();
+            director.OpenMain();
+
+            MenuStep confirm = director.Update(Frame(submit: true), 0.016f);
+
+            Assert.AreEqual(MenuCommand.None, confirm.Command, "la acción todavía no");
+            Assert.AreEqual(MenuSound.Confirm, confirm.Sound);
+            Assert.IsTrue(confirm.NeedsRedraw);
+            Assert.IsTrue(director.ConfirmFlashing);
+            Assert.IsTrue(director.IsConfirming);
+
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(), 0.05f).Command, "a los 50 ms tampoco");
+
+            MenuStep action = director.Update(Frame(), 0.05f);
+
+            Assert.AreEqual(MenuCommand.StartGame, action.Command, "a los 100 ms sí");
+            Assert.AreEqual(MenuSound.None, action.Sound, "el de comer ya sonó");
+            Assert.IsFalse(director.IsConfirming);
+        }
+
+        [Test]
+        public void ElDestelloDeConfirmar_DuraSesentaMs()
+        {
+            MenuDirector director = FeedbackDirector();
+            director.OpenMain();
+            director.Update(Frame(submit: true), 0.016f);
+
+            director.Update(Frame(), 0.05f);
+            Assert.IsTrue(director.ConfirmFlashing, "a los 50 ms sigue");
+
+            Assert.IsTrue(director.Update(Frame(), 0.02f).NeedsRedraw);
+            Assert.IsFalse(director.ConfirmFlashing, "a los 70 ms ya no");
+        }
+
+        // 📖 Caso límite "Spam de Enter": durante la espera, nada más cuenta.
+        [Test]
+        public void MientrasEsperaLaAccion_IgnoraLaEntrada()
+        {
+            MenuDirector director = FeedbackDirector();
+            director.OpenMain();
+            director.Update(Frame(submit: true), 0.016f);
+
+            MenuStep arrow = director.Update(Arrow(Direction.Down), 0.03f);
+            MenuStep escape = director.Update(Frame(back: true), 0.03f);
+
+            Assert.AreEqual(MenuSound.None, arrow.Sound);
+            Assert.AreEqual(MenuSound.None, escape.Sound);
+            Assert.AreEqual(0, director.Selected, "la flecha no movió el cursor");
+
+            Assert.AreEqual(MenuCommand.StartGame, director.Update(Frame(submit: true), 0.05f).Command, "se ejecuta lo primero que se confirmó");
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(), 0.2f).Command, "y una sola vez");
+        }
+
+        [Test]
+        public void CerrarConUnaConfirmacionAMedias_LaDescarta()
+        {
+            MenuDirector director = FeedbackDirector();
+            director.OpenPause();
+            director.Update(Frame(submit: true), 0.016f);
+
+            director.Close();
+            director.OpenPause();
+
+            Assert.IsFalse(director.IsConfirming);
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(), 0.2f).Command);
+        }
+
+        // 📖 JUGAR está en la fila 12 y la '@' del cursor en la columna 34.
+        [Test]
+        public void AlConfirmar_SaleElRayoDesdeLaCabezaDelCursor()
+        {
+            MenuDirector director = FeedbackDirector();
+            director.OpenMain();
+            director.Update(Frame(submit: true), 0.016f);
+
+            director.Update(Frame(), 0.084f);   // a los 84 ms del disparo el frente va por la celda 4,2
+
+            Assert.IsTrue(director.RayCovers(12, 34 + 2 * 3), "por la fila, a 3 celdas");
+            Assert.IsTrue(director.RayCovers(12 - 4, 34), "por la columna, a 4 filas");
+            Assert.IsFalse(director.RayCovers(12 + 2, 34 + 2 * 2), "fuera de la cruz");
+            Assert.IsFalse(director.RayCovers(12, 34 + 1), "nunca la columna de relleno");
+        }
+
+        [Test]
+        public void MientrasElRayoViaja_PideRedibujarCadaCuadro()
+        {
+            MenuDirector director = FeedbackDirector();
+            director.OpenPause();
+            director.Update(Frame(submit: true), 0.016f);
+            director.Update(Frame(), 0.1f);   // CONTINUAR se ejecuta; el menú sigue abierto en este test
+
+            Assert.IsTrue(director.Update(Frame(), 0.016f).NeedsRedraw);
+
+            // 📖 Del cursor al borde más lejano hay 24 celdas; con el grosor, ~0,7 s de rayo.
+            for (int frame = 0; frame < 60; frame++)
+                director.Update(Frame(), 0.016f);
+
+            Assert.IsFalse(director.Update(Frame(), 0.016f).NeedsRedraw, "el rayo se apagó solo");
+        }
+
+        [Test]
+        public void ElCursor_SaleDeLaParedEnTresPasos()
+        {
+            MenuDirector director = FeedbackDirector();
+            director.OpenMain();
+            director.Update(Frame(), 0.1f);
+            Assert.AreEqual(3, director.CursorParts, "al abrir también sale, y a los 100 ms ya está entero");
+
+            Assert.IsTrue(director.Update(Arrow(Direction.Down), 0.016f).NeedsRedraw);
+            Assert.AreEqual(1, director.CursorParts, "en el ítem nuevo arranca con la cabeza sola");
+
+            Assert.IsTrue(director.Update(Frame(), 0.026f).NeedsRedraw);
+            Assert.AreEqual(2, director.CursorParts);
+
+            Assert.IsTrue(director.Update(Frame(), 0.025f).NeedsRedraw);
+            Assert.AreEqual(3, director.CursorParts);
+
+            Assert.IsFalse(director.Update(Frame(), 0.5f).NeedsRedraw, "quieto, no redibuja más");
+        }
+
+        // 📖 Caso límite "Spam de flechas": la animación se reinicia sin encolarse.
+        [Test]
+        public void OtraFlechaAntesDeQueTermine_ReiniciaElCursor()
+        {
+            MenuDirector director = FeedbackDirector();
+            director.OpenMain();
+            director.Update(Arrow(Direction.Down), 0.1f);
+            director.Update(Frame(), 0.03f);
+            Assert.AreEqual(2, director.CursorParts);
+
+            director.Update(Arrow(Direction.Down), 0.01f);
+
+            Assert.AreEqual(1, director.CursorParts);
+            Assert.AreEqual(2, director.Selected);
+        }
+
+        [TestCase(10, Direction.Right, VolumeControl.Plus)]
+        [TestCase(0, Direction.Left, VolumeControl.Minus)]
+        public void ElTopeDeVolumen_DestellaLaFlechaDeEseLado(int level, Direction direction, VolumeControl side)
+        {
+            MenuDirector director = FeedbackDirector(level);
+            director.OpenMain();
+            director.Update(Arrow(Direction.Down), 0.1f);
+            director.Update(Frame(submit: true), 0.016f);
+            director.Update(Frame(), 0.1f);
+            Assert.AreEqual(MenuScreen.Options, director.Screen);
+
+            MenuStep step = director.Update(Arrow(direction), 0.1f);
+
+            Assert.AreEqual(MenuCommand.VolumeAtLimit, step.Command);
+            Assert.AreEqual(side, director.VolumeLimitFlash);
+
+            director.Update(Frame(), 0.1f);
+            Assert.AreEqual(side, director.VolumeLimitFlash, "a los 100 ms sigue");
+
+            Assert.IsTrue(director.Update(Frame(), 0.03f).NeedsRedraw);
+            Assert.AreEqual(VolumeControl.None, director.VolumeLimitFlash, "a los 130 ms ya no");
+        }
+
+        [Test]
+        public void ElMismoSonidoMuySeguido_SuenaUnaSolaVez()
+        {
+            MenuDirector director = FeedbackDirector();
+            director.OpenMain();
+            director.Update(Frame(), 0.1f);
+
+            Assert.AreEqual(MenuSound.Move, director.Update(Arrow(Direction.Down), 0.016f).Sound);
+
+            MenuStep second = director.Update(Arrow(Direction.Down), 0.016f);
+            Assert.AreEqual(MenuSound.None, second.Sound, "a los 16 ms no repite");
+            Assert.AreEqual(2, director.Selected, "pero el cursor sí se movió");
+
+            Assert.AreEqual(MenuSound.Move, director.Update(Arrow(Direction.Down), 0.02f).Sound, "a los 36 ms sí");
+        }
+
+        [Test]
+        public void LaPruebaDeVolumen_TieneSuPropioIntervalo()
+        {
+            MenuDirector director = FeedbackDirector();
+            director.OpenMain();
+            director.Update(Arrow(Direction.Down), 0.1f);
+            director.Update(Frame(submit: true), 0.016f);
+            director.Update(Frame(), 0.1f);
+
+            Assert.AreEqual(MenuSound.VolumeTest, director.Update(Arrow(Direction.Right), 0.1f).Sound);
+            Assert.AreEqual(MenuSound.None, director.Update(Arrow(Direction.Left), 0.04f).Sound, "a los 40 ms no");
+            Assert.AreEqual(7, director.VolumeLevel, "el nivel cambió igual");
+            Assert.AreEqual(MenuSound.VolumeTest, director.Update(Arrow(Direction.Right), 0.03f).Sound, "a los 70 ms sí");
+        }
+
+        [Test]
+        public void SaliendoDelJuego_ElMenuNoResponde()
+        {
+            MenuDirector director = FeedbackDirector();
+            director.OpenMain();
+            director.Update(Arrow(Direction.Up), 0.1f);   // SALIR
+            director.Update(Frame(submit: true), 0.016f);
+
+            Assert.AreEqual(MenuCommand.Quit, director.Update(Frame(), 0.1f).Command);
+
+            MenuStep arrow = director.Update(Arrow(Direction.Up), 0.1f);
+            Assert.AreEqual(MenuCommand.None, arrow.Command);
+            Assert.AreEqual(2, director.Selected);
+            Assert.IsTrue(director.TitleSnakeDead);
+        }
+
+        [Test]
+        public void AbrirElMenuDeNuevo_LaViboraDelTituloRevive()
+        {
+            _director.OpenMain();
+            _director.Update(Arrow(Direction.Up), 0f);
+            Step(Frame(submit: true));
+
+            _director.OpenMain();
+
+            Assert.IsFalse(_director.TitleSnakeDead);
+            Assert.AreEqual(MenuCommand.SelectionChanged, Step(Arrow(Direction.Down)).Command);
+        }
+
+        [Test]
+        public void ConElRayoYElCursorAnimandose_UpdateNoAlocaMemoria()
+        {
+            MenuDirector director = FeedbackDirector();
+            director.OpenPause();
+            director.Update(Frame(submit: true), 0.016f);
+            var frame = Arrow(Direction.Down);
+
+            TestDelegate update = () => director.Update(frame, 0.016f);
+
+            Assert.That(update, Is.Not.AllocatingGCMemory());
+        }
     }
 }

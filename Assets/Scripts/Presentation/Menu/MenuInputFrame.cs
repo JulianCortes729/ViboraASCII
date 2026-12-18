@@ -82,15 +82,20 @@ namespace Vibora.Presentation
     public readonly struct MenuStep
     {
         /// <param name="visualChanged">Algo cambió a la vista sin que haya comando (por ejemplo, el parpadeo de la cabeza).</param>
-        public MenuStep(MenuCommand command, bool visualChanged = false)
+        /// <param name="sound">Lo que tiene que sonar en este cuadro.</param>
+        public MenuStep(MenuCommand command, bool visualChanged = false, MenuSound sound = MenuSound.None)
         {
             Command = command;
+            Sound = sound;
             _visualChanged = visualChanged;
         }
 
         private readonly bool _visualChanged;
 
         public MenuCommand Command { get; }
+
+        /// <summary>El sonido de este cuadro, ya filtrado (no repite el mismo sonido muy seguido).</summary>
+        public MenuSound Sound { get; }
 
         /// <summary>Si hay que volver a dibujar el cuadro.</summary>
         public bool NeedsRedraw => Command != MenuCommand.None || _visualChanged;

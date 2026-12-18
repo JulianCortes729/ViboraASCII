@@ -351,6 +351,7 @@ se indica. "0" apaga el efecto donde tiene sentido.
 | Paso del cursor-víbora | 25 | 0-60 | ms | `MenuConfig` |
 | Destello al confirmar | 60 | 30-150 | ms | `MenuConfig` |
 | Demora de la acción tras confirmar | 100 | 0-200 | ms | `MenuConfig` |
+| Flecha roja al chocar con el tope de volumen | 120 | 0-300 | ms | `MenuConfig` |
 | Abrir pausa / cerrar pausa | 120 / 100 | 0-150 | ms | `MenuConfig` |
 | Cambio de pantalla dentro del panel | 150 | 0-250 | ms | `MenuConfig` |
 | Gracia al continuar o empezar | 300 | 0-800 | ms | `MenuConfig` |
@@ -752,6 +753,19 @@ Cada una de medio día o menos, en orden, y verificable.
     click (`MenuLayout.TryItemAt`, `ItemLastColumn`).
 14. **Sonidos y feedback**: clips nuevos, cursor que sale de la pared, destello y rayo al confirmar,
     tope de volumen. *Verifica:* tests de mapeo + oído.
+    **Hecho (código y tests; falta el oído):** el director decide el sonido de cada cuadro
+    (`MenuStep.Sound`, enum `MenuSound`) y el `SfxPlayer` lo toca (`Play(MenuSound)`, tonos
+    editables con `SfxTone`). Confirmar ya no ejecuta en el acto: destello magenta, rayo desde la
+    `@` del cursor (`RayEffect` con velocidad y grosor del `MenuConfig`; solo pinta celdas vacías y
+    columnas de glifo) y el de comer; `MenuFlow.Submit` se llama 100 ms después, y mientras tanto la
+    entrada se descarta. Sonidos: flecha, hover y Escape en el menú principal → tic; Escape que
+    vuelve → 440 Hz; Escape en la pausa → nada; Enter en VOLVER o NO → el de comer (es una
+    confirmación); abrir el cartel → 260 Hz (pisa al de comer); abrir la pausa → 330 Hz (lo toca el
+    bootstrap). El mismo sonido no se repite antes de 35 ms; la prueba de volumen, antes de 60 ms, y
+    suena en una `AudioSource` propia para que una prueba corte a la anterior. El cursor sale de la
+    pared también al abrir un menú y al cambiar de pantalla. SALIR: la víbora del título pasa a `x`,
+    suena el de morir, el menú deja de responder y la app se cierra cuando termina el sonido (en el
+    editor, el menú vuelve a la vida). Nuevo parámetro: la flecha roja del tope dura 120 ms.
 15. **`PanelTransition`** y cambios de pantalla dentro del panel. *Verifica:* tests + Escape repetido.
 16. **Intro completa, parte 1**: `IntroTimeline` con negro, anticipación, marco y piso, + `AsciiNoise`.
     *Verifica:* tests de tiempos + verla.

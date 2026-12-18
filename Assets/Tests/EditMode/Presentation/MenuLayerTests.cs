@@ -262,5 +262,73 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual('#', canvas.GlyphAt(26 + 8, 7 + 2));
             Assert.AreEqual('@', canvas.GlyphAt(34 + 8, 12 + 2));
         }
+
+        // ---------------- feedback (tarea 14) ----------------
+
+        // 📖 El cursor sale de la pared: primero la cabeza pegada a la pared, después el cuerpo.
+        [TestCase(1, "@     JUGAR")]
+        [TestCase(2, "o @   JUGAR")]
+        [TestCase(3, "o o @ JUGAR")]
+        public void ElCursor_SaleDeLaParedDeAUnaParte(int parts, string expected)
+        {
+            Draw(new StubMenuView(MenuScreen.Main) { CursorParts = parts });
+
+            Assert.AreEqual(expected, Text(30, 12, 11));
+            Assert.AreEqual(CellKind.SnakeHead, _canvas.KindAt(30 + (parts - 1) * 2, 12));
+        }
+
+        [Test]
+        public void AlConfirmar_ElTextoElegidoSeVeMagenta()
+        {
+            Draw(new StubMenuView(MenuScreen.Main) { Selected = 1, ConfirmFlashing = true });
+
+            Assert.AreEqual(CellKind.Ray, _canvas.KindAt(36, 14), "OPCIONES, el elegido");
+            Assert.AreEqual(CellKind.MenuText, _canvas.KindAt(36, 12), "JUGAR sigue blanco");
+            Assert.AreEqual(CellKind.SnakeHead, _canvas.KindAt(34, 14), "el cursor no cambia");
+        }
+
+        [TestCase(VolumeControl.Minus, 30, 52)]
+        [TestCase(VolumeControl.Plus, 52, 30)]
+        public void ElTopeDeVolumen_PoneRojaLaFlechaDeEseLado(VolumeControl side, int redColumn, int otherColumn)
+        {
+            Draw(new StubMenuView(MenuScreen.Options) { VolumeLevel = 10, VolumeLimitFlash = side });
+
+            Assert.AreEqual(CellKind.SnakeDead, _canvas.KindAt(redColumn, 13));
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(otherColumn, 13), "la otra sigue amarilla (VOLUMEN elegido)");
+            Assert.AreEqual("- o o o o o o o o o @ +", Text(30, 13, 23), "los glifos no cambian");
+        }
+
+        [Test]
+        public void AlSalir_LaViboraDelTituloMuere()
+        {
+            Draw(new StubMenuView(MenuScreen.Main) { TitleSnakeDead = true });
+
+            Assert.AreEqual("x x x x x x x x x x", Text(32, 10, 19));
+            Assert.AreEqual(CellKind.SnakeDead, _canvas.KindAt(50, 10));
+        }
+
+        // 📖 El rayo cubre la fila 12 entera y la columna 34 entera: solo pinta lo vacío.
+        [Test]
+        public void ElRayo_SoloPintaCeldasVacias()
+        {
+            Draw(new StubMenuView(MenuScreen.Main) { Ray = (row, column) => row == 12 || column == 34 });
+
+            Assert.AreEqual(CellKind.Ray, _canvas.KindAt(44, 12), "el interior vacío del panel, a la derecha de JUGAR");
+            Assert.AreEqual(CellKind.Ray, _canvas.KindAt(10, 12), "el piso de afuera");
+            Assert.AreEqual(CellKind.Ray, _canvas.KindAt(34, 3), "el piso de arriba, por la columna");
+            Assert.AreEqual(CellKind.Wall, _canvas.KindAt(26, 12), "el borde del panel no");
+            Assert.AreEqual(CellKind.MenuText, _canvas.KindAt(36, 14), "el texto no");
+            Assert.AreEqual(CellKind.SnakeHead, _canvas.KindAt(34, 12), "el cursor no");
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(36, 9), "el título no");
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(34, 26), "la ayuda no");
+        }
+
+        [Test]
+        public void ElRayo_NoPintaLasColumnasDeRelleno()
+        {
+            Draw(new StubMenuView(MenuScreen.Main) { Ray = (row, column) => row == 12 });
+
+            Assert.AreEqual(CellKind.Empty, _canvas.KindAt(41, 12));
+        }
     }
 }

@@ -113,6 +113,9 @@ namespace Vibora.Presentation
         [Tooltip("Espera entre el destello de confirmar y la acción.")]
         [SerializeField, Range(0, 200)] private int _confirmDelayMs = 100;
 
+        [Tooltip("La flecha del volumen se ve en rojo oscuro al chocar con el 0 o el 10.")]
+        [SerializeField, Range(0, 300)] private int _volumeLimitFlashMs = 120;
+
         [Header("Pausa y transiciones (ms)")]
         [SerializeField, Range(0, 150)] private int _pauseOpenMs = 120;
 
@@ -189,6 +192,7 @@ namespace Vibora.Presentation
             CursorStep = _cursorStepMs * MsToSeconds,
             ConfirmFlash = _confirmFlashMs * MsToSeconds,
             ConfirmDelay = _confirmDelayMs * MsToSeconds,
+            VolumeLimitFlash = _volumeLimitFlashMs * MsToSeconds,
 
             PauseOpen = _pauseOpenMs * MsToSeconds,
             PauseClose = _pauseCloseMs * MsToSeconds,

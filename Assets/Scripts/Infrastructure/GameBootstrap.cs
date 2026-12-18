@@ -67,6 +67,9 @@ namespace Vibora.Infrastructure
         private readonly ResumeGrace _grace = new ResumeGrace();
         private bool _needsRedraw;
         private bool _reportedMenuMismatch;
+
+        // 📖 SALIR espera a que termine el sonido de morir. -1 = no se está saliendo.
+        private float _quitAt = -1f;
         private const string ScoreFileName = "highscore.json";
         private const string SettingsFileName = "settings.json";
         private readonly GameStateMachine _states = new GameStateMachine();
@@ -143,6 +146,12 @@ namespace Vibora.Infrastructure
         {
             if (_inputReader == null || _menu == null)
                 return;
+
+            if (_quitAt >= 0f && Time.unscaledTime >= _quitAt)
+            {
+                _quitAt = -1f;
+                QuitGame();
+            }
 
             // 📖 El puntero se lee una sola vez por cuadro: "se movió" se calcula comparando con
             //    la lectura anterior, y una segunda lectura en el mismo cuadro daría siempre false.
@@ -317,6 +326,12 @@ namespace Vibora.Infrastructure
         /// <summary>Lo que pidió el menú: casi todo pasa por la máquina de estados y termina en <see cref="Apply"/>.</summary>
         private void ApplyMenu(MenuStep step)
         {
+            // 📖 El volumen nuevo se aplica ANTES de sonar: la prueba tiene que oírse al nivel nuevo.
+            if (step.Command == MenuCommand.VolumeChanged && _sfxVolume != null)
+                _sfx?.SetVolume(_sfxVolume.Gain);
+
+            _sfx?.Play(step.Sound);
+
             switch (step.Command)
             {
                 case MenuCommand.StartGame:
@@ -333,14 +348,8 @@ namespace Vibora.Infrastructure
                     Apply(_states.QuitToMainMenu());
                     break;
                 case MenuCommand.Quit:
-                    QuitGame();
-                    break;
-                case MenuCommand.VolumeChanged:
-                    // 📖 El nivel ya quedó guardado (lo cambió MenuFlow). Acá se aplica al
-                    //    sonido y se reproduce una prueba al volumen nuevo.
-                    if (_sfxVolume != null)
-                        _sfx?.SetVolume(_sfxVolume.Gain);
-                    _sfx?.PlayEat();
+                    // 📖 Ya está sonando el de morir (step.Sound): la app se cierra cuando termina.
+                    _quitAt = Time.unscaledTime + (_sfx != null ? _sfx.QuitSoundDuration : 0f);
                     break;
             }
 
@@ -369,6 +378,7 @@ namespace Vibora.Infrastructure
                 case StateChange.Paused:
                     _tickDriver?.Pause();
                     OpenMenu(MenuScreen.Pause);
+                    _sfx?.Play(MenuSound.OpenPause);
                     break;
                 case StateChange.Resumed:
                     // 📖 CloseMenu pasa el lector a modo juego, y eso descarta lo pendiente: las
@@ -416,6 +426,11 @@ namespace Vibora.Infrastructure
         {
             Debug.Log($"[{nameof(GameBootstrap)}] Salir.");
             Application.Quit();
+
+#if UNITY_EDITOR
+            // 📖 En el editor la app no se cierra: el menú vuelve a estar vivo para seguir probando.
+            OpenMenu(MenuScreen.Main);
+#endif
         }
 
         private void LateUpdate()

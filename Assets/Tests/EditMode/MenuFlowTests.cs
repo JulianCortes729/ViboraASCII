@@ -518,5 +518,35 @@ namespace Vibora.Core.Tests
             Assert.AreEqual(MenuCommand.None, _flow.SetVolume(2));
             Assert.AreEqual(7, _flow.Volume.Level);
         }
+
+        // ---------------- CanSubmit ----------------
+
+        [TestCase(MenuScreen.Main, 0)]
+        [TestCase(MenuScreen.Main, 2)]
+        [TestCase(MenuScreen.Pause, 3)]
+        [TestCase(MenuScreen.Options, 1)]           // VOLVER
+        [TestCase(MenuScreen.ConfirmRestart, 0)]    // NO
+        public void CanSubmit_ConUnItemQueHaceAlgo_EsTrue(MenuScreen screen, int index)
+        {
+            GoTo(screen);
+            _flow.SelectAt(index);
+
+            Assert.IsTrue(_flow.CanSubmit);
+        }
+
+        [Test]
+        public void CanSubmit_ConVolumenElegido_EsFalse()
+        {
+            GoTo(MenuScreen.Options);
+
+            Assert.IsFalse(_flow.CanSubmit);
+            Assert.AreEqual(MenuCommand.None, _flow.Submit(), "coincide con lo que hace Submit");
+        }
+
+        [Test]
+        public void CanSubmit_ConElMenuCerrado_EsFalse()
+        {
+            Assert.IsFalse(_flow.CanSubmit);
+        }
     }
 }

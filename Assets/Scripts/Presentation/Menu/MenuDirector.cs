@@ -5,19 +5,29 @@ namespace Vibora.Presentation
 {
     /// <summary>
     /// Orquesta el menú: recibe la entrada de cada cuadro, se la pasa a <see cref="MenuFlow"/>
-    /// y devuelve un <see cref="MenuStep"/> que dice qué pasó. También es la vista que
-    /// usa el <see cref="MenuLayer"/> para dibujar.
+    /// y devuelve un <see cref="MenuStep"/> que dice qué pasó y qué suena. También es la
+    /// vista que usa el <see cref="MenuLayer"/> para dibujar.
     /// </summary>
     /// <remarks>
     /// 📖 Tarea 10: navegación con teclado. Tarea 11: parpadeo de la cabeza en la pausa.
-    /// Tarea 13: mouse (hover, click y barra de volumen). Las tareas 14 a 18 le van sumando cosas sin cambiar su forma: entra un
+    /// Tarea 13: mouse (hover, click y barra de volumen). Tarea 14: sonidos y feedback
+    /// (cursor que sale de la pared, destello y rayo al confirmar, tope de volumen, SALIR).
+    /// Las tareas 15 a 18 le van sumando cosas sin cambiar su forma: entra un
     /// <see cref="MenuInputFrame"/> y el tiempo, sale un <see cref="MenuStep"/>.
+    /// 🔴GC Todo lo que usa se crea en el constructor: <see cref="Update"/> no aloca.
     /// </remarks>
     public sealed class MenuDirector : IMenuView
     {
+        private const int CursorPartCount = MenuLayout.CursorSegments + 1;
+
+        private static readonly int SoundCount = Enum.GetValues(typeof(MenuSound)).Length;
+
         private readonly MenuFlow _flow;
         private readonly MenuTimings _timings;
         private readonly MenuLayout _layout;
+
+        // 📖 null si el MenuConfig apaga el rayo (velocidad o grosor en 0).
+        private readonly RayEffect? _ray;
 
         // 📖 Tiempo desde que se abrió la pausa. Sigue corriendo en Opciones y en el cartel
         //    abiertos desde la pausa: la partida se sigue viendo detrás.
@@ -28,12 +38,39 @@ namespace Vibora.Presentation
         private PointerTarget _pressed;
         private MenuScreen _pressedScreen;
 
+        // 📖 El cursor sale de la pared cada vez que cambia el ítem (o la pantalla).
+        private float _cursorElapsed;
+        private MenuScreen _cursorScreen;
+        private int _cursorSelected;
+
+        // 📖 Confirmar es comer: destello, rayo y sonido YA, y la acción un rato después.
+        private bool _confirmPending;
+        private float _confirmElapsed;
+        private float _confirmFlashLeft;
+
+        private VolumeControl _limitFlash;
+        private float _limitFlashLeft;
+
+        // 📖 Se eligió SALIR: la víbora del título muere y el menú ya no responde.
+        private bool _quitting;
+
+        // 📖 Reloj propio del director, en double: en float, después de muchas horas abierto,
+        //    sumar 16 ms dejaría de mover el número.
+        private double _clock;
+        private readonly double[] _lastSoundAt;
+
         /// <param name="layout">Las posiciones del menú en el cuadro: las mismas con las que se dibuja.</param>
         public MenuDirector(MenuFlow flow, MenuTimings timings, MenuLayout layout)
         {
             _flow = flow ?? throw new ArgumentNullException(nameof(flow));
             _timings = timings;
             _layout = layout ?? throw new ArgumentNullException(nameof(layout));
+
+            if (timings.MenuRaySpeed > 0f && timings.MenuRayThickness > 0)
+                _ray = new RayEffect(timings.MenuRaySpeed, timings.MenuRayThickness);
+
+            _lastSoundAt = new double[SoundCount];
+            Array.Fill(_lastSoundAt, double.NegativeInfinity);
         }
 
         public MenuScreen Screen => _flow.Screen;
@@ -52,18 +89,39 @@ namespace Vibora.Presentation
         /// </summary>
         public bool HeadVisible => !ShowsBoard || IsHeadOn(_pauseElapsed, _timings.HeadBlinkPeriod, _timings.HeadBlinkOnFraction);
 
+        public int CursorParts => CursorPartsAt(_cursorElapsed, _timings.CursorStep);
+
+        public bool ConfirmFlashing => _confirmFlashLeft > 0f;
+
+        public VolumeControl VolumeLimitFlash => _limitFlashLeft > 0f ? _limitFlash : VolumeControl.None;
+
+        public bool TitleSnakeDead => _quitting;
+
+        /// <summary>Si hay una confirmación esperando para ejecutarse.</summary>
+        public bool IsConfirming => _confirmPending;
+
+        public bool RayCovers(int row, int column)
+        {
+            // 📖 El rayo vive en celdas de 2 caracteres, como el del tablero: solo pinta la
+            //    columna del glifo (la par), nunca la de relleno.
+            if (_ray == null || !_ray.IsActive || column % BoardLayer.CharsPerCell != 0)
+                return false;
+
+            return _ray.Covers(new GridPos(column / BoardLayer.CharsPerCell, row));
+        }
+
         private bool ShowsBoard => _flow.IsOpen && MenuLayout.ShowsBoard(this);
 
         public void OpenMain()
         {
             _flow.OpenMain();
-            ForgetPress();
+            ResetFeedback();
         }
 
         public void OpenPause()
         {
             _flow.OpenPause();
-            ForgetPress();
+            ResetFeedback();
 
             // 📖 Arranca prendida: lo primero que se ve al pausar es la partida tal cual quedó.
             _pauseElapsed = 0f;
@@ -74,8 +132,8 @@ namespace Vibora.Presentation
             _flow.Close();
 
             // 📖 Un click que se apretó en un menú y se suelta en otro (por ejemplo, después
-            //    de jugar una partida) no tiene que activar nada.
-            ForgetPress();
+            //    de jugar una partida) no tiene que activar nada. Tampoco una confirmación a medias.
+            ResetFeedback();
         }
 
         /// <summary>Procesa la entrada de un cuadro.</summary>
@@ -85,8 +143,34 @@ namespace Vibora.Presentation
             if (!_flow.IsOpen)
                 return new MenuStep(MenuCommand.None);
 
-            bool headChanged = AdvanceHeadBlink(deltaTime);
+            deltaTime = Math.Max(0f, deltaTime);
+            _clock += deltaTime;
 
+            bool visualChanged = AdvanceHeadBlink(deltaTime);
+            visualChanged |= AdvanceFeedback(deltaTime);
+
+            MenuCommand command = MenuCommand.None;
+            MenuSound sound = MenuSound.None;
+
+            // 📖 Mientras se espera la acción de una confirmación (o la app se está cerrando),
+            //    la entrada se descarta: una sola acción por confirmación.
+            if (!_confirmPending && !_quitting)
+                command = HandleInput(input, ref sound, ref visualChanged);
+
+            if (_confirmPending && _confirmElapsed >= _timings.ConfirmDelay)
+                command = FinishConfirm(ref sound);
+
+            // 📖 Cambió el ítem o la pantalla: el cursor vuelve a salir de la pared.
+            if (_flow.IsOpen && (_flow.Screen != _cursorScreen || _flow.Selected != _cursorSelected))
+                RestartCursor();
+
+            return new MenuStep(command, visualChanged, Limit(sound));
+        }
+
+        // ---------------- entrada ----------------
+
+        private MenuCommand HandleInput(in MenuInputFrame input, ref MenuSound sound, ref bool visualChanged)
+        {
             MenuPointer pointer = input.Pointer;
             PointerTarget under = pointer.HasCell ? TargetAt(pointer.Row, pointer.Column) : PointerTarget.Nothing;
 
@@ -103,21 +187,204 @@ namespace Vibora.Presentation
             MenuCommand command = MenuCommand.None;
 
             if (input.Back)
-                command = _flow.Cancel();
+                command = Effect(_flow.Cancel(), ref sound);
             else if (input.Submit)
-                command = _flow.Submit();
+                BeginConfirm(ref sound, ref visualChanged);
             else if (input.HasDirection)
-                command = _flow.Navigate(input.Direction);
+                command = Effect(_flow.Navigate(input.Direction), ref sound);
             else if (pointer.Released)
-                command = Release(under);
+                command = Release(under, ref sound, ref visualChanged);
             else if (pointer.Moved)
-                command = Hover(under);
+                command = Effect(Hover(under), ref sound);
 
             // 📖 Al soltar, el click termina siempre, haya hecho algo o no.
             if (pointer.Released)
                 ForgetPress();
 
-            return new MenuStep(command, headChanged);
+            return command;
+        }
+
+        /// <summary>El sonido y el destello de un comando que se ejecuta en el acto (no es una confirmación).</summary>
+        private MenuCommand Effect(MenuCommand command, ref MenuSound sound)
+        {
+            switch (command)
+            {
+                case MenuCommand.SelectionChanged:
+                    sound = MenuSound.Move;
+                    break;
+                case MenuCommand.WentBack:
+                    sound = MenuSound.Back;
+                    break;
+                case MenuCommand.VolumeChanged:
+                    sound = MenuSound.VolumeTest;
+                    break;
+                case MenuCommand.VolumeAtLimit:
+                    sound = MenuSound.VolumeLimit;
+                    FlashVolumeLimit();
+                    break;
+
+                // 📖 Escape en la pausa continúa: cerrar la pausa no tiene sonido.
+            }
+
+            return command;
+        }
+
+        // ---------------- confirmar ----------------
+
+        /// <summary>
+        /// Enter o click sobre un ítem: destello magenta, rayo desde la '@' del cursor y el
+        /// sonido de comer. La acción se ejecuta en <see cref="FinishConfirm"/>, un rato después.
+        /// </summary>
+        /// <remarks>
+        /// 📖 Submit todavía no se llama: MenuFlow cambia de pantalla en el acto, y el
+        /// destello tiene que verse sobre el ítem que se eligió.
+        /// </remarks>
+        private void BeginConfirm(ref MenuSound sound, ref bool visualChanged)
+        {
+            // 📖 Enter sobre VOLUMEN no hace nada: ni destello ni sonido.
+            if (!_flow.CanSubmit)
+                return;
+
+            _confirmPending = true;
+            _confirmElapsed = 0f;
+            _confirmFlashLeft = _timings.ConfirmFlash;
+            ForgetPress();
+
+            if (_ray != null)
+                TriggerRay(_layout.ItemRow(_flow.Screen, _flow.Selected), _layout.CursorHeadColumnShifted);
+
+            sound = MenuSound.Confirm;
+            visualChanged = true;
+        }
+
+        /// <summary>Pasó la demora: ahora sí se ejecuta lo que se confirmó.</summary>
+        private MenuCommand FinishConfirm(ref MenuSound sound)
+        {
+            _confirmPending = false;
+            _confirmFlashLeft = 0f;
+
+            MenuCommand command = _flow.Submit();
+
+            switch (command)
+            {
+                case MenuCommand.OpenedConfirm:
+                    sound = MenuSound.OpenConfirm;
+                    break;
+                case MenuCommand.Quit:
+                    // 📖 La víbora del título muere y suena el de morir. La app la cierra el
+                    //    bootstrap cuando termina el sonido.
+                    _quitting = true;
+                    sound = MenuSound.Quit;
+                    break;
+            }
+
+            return command;
+        }
+
+        private void TriggerRay(int row, int column)
+        {
+            int cellColumn = column / BoardLayer.CharsPerCell;
+            int lastCellColumn = (_layout.Columns - 1) / BoardLayer.CharsPerCell;
+
+            // 📖 El rayo se apaga cuando su frente pasa el borde más lejano del cuadro.
+            int horizontal = Math.Max(cellColumn, lastCellColumn - cellColumn);
+            int vertical = Math.Max(row, _layout.Rows - 1 - row);
+
+            _ray!.Trigger(new GridPos(cellColumn, row), Math.Max(horizontal, vertical));
+        }
+
+        // ---------------- tiempo ----------------
+
+        /// <returns>true si algo cambió a la vista en este cuadro.</returns>
+        private bool AdvanceFeedback(float deltaTime)
+        {
+            int partsBefore = CursorParts;
+
+            // 📖 Se deja de sumar cuando el cursor ya salió entero: el número no crece para siempre.
+            if (partsBefore < CursorPartCount)
+                _cursorElapsed += deltaTime;
+
+            bool changed = CursorParts != partsBefore;
+
+            if (_confirmPending)
+                _confirmElapsed += deltaTime;
+
+            changed |= CountDown(ref _confirmFlashLeft, deltaTime);
+            changed |= CountDown(ref _limitFlashLeft, deltaTime);
+
+            // 📖 Mientras el rayo viaja, cada cuadro se ve distinto.
+            if (_ray != null && _ray.IsActive)
+            {
+                _ray.Advance(deltaTime);
+                changed = true;
+            }
+
+            return changed;
+        }
+
+        /// <returns>true si llegó a 0 en este cuadro (el destello se apagó).</returns>
+        private static bool CountDown(ref float timeLeft, float deltaTime)
+        {
+            if (timeLeft <= 0f)
+                return false;
+
+            timeLeft -= deltaTime;
+            return timeLeft <= 0f;
+        }
+
+        /// <summary>Cuántas partes del cursor se ven: una más cada paso, hasta las 3.</summary>
+        public static int CursorPartsAt(float elapsed, float step)
+        {
+            if (step <= 0f)
+                return CursorPartCount;
+
+            int parts = 1 + (int)(elapsed / step);
+            return Math.Min(CursorPartCount, parts);
+        }
+
+        private void RestartCursor()
+        {
+            _cursorScreen = _flow.Screen;
+            _cursorSelected = _flow.Selected;
+            _cursorElapsed = 0f;
+        }
+
+        private void FlashVolumeLimit()
+        {
+            _limitFlash = _flow.Volume.Level <= SfxVolume.MinLevel ? VolumeControl.Minus : VolumeControl.Plus;
+            _limitFlashLeft = _timings.VolumeLimitFlash;
+        }
+
+        /// <summary>Abrir o cerrar un menú olvida todo lo que estaba a medias.</summary>
+        private void ResetFeedback()
+        {
+            ForgetPress();
+            RestartCursor();
+            _confirmPending = false;
+            _confirmFlashLeft = 0f;
+            _limitFlashLeft = 0f;
+            _quitting = false;
+            _ray?.Stop();
+        }
+
+        // ---------------- sonido ----------------
+
+        /// <summary>
+        /// Descarta el sonido si el mismo sonó hace muy poco: spam de flechas, o el mouse
+        /// cruzando varios ítems. La prueba de volumen tiene su propio intervalo.
+        /// </summary>
+        private MenuSound Limit(MenuSound sound)
+        {
+            if (sound == MenuSound.None)
+                return MenuSound.None;
+
+            float interval = sound == MenuSound.VolumeTest ? _timings.VolumeTestMinInterval : _timings.SameSoundMinInterval;
+
+            if (_clock - _lastSoundAt[(int)sound] < interval)
+                return MenuSound.None;
+
+            _lastSoundAt[(int)sound] = _clock;
+            return sound;
         }
 
         // ---------------- mouse ----------------
@@ -134,21 +401,21 @@ namespace Vibora.Presentation
         };
 
         /// <summary>Se soltó el botón: si es sobre lo mismo que se apretó, se activa.</summary>
-        private MenuCommand Release(PointerTarget under)
+        private MenuCommand Release(PointerTarget under, ref MenuSound sound, ref bool visualChanged)
         {
             if (under.Kind == PointerTargetKind.None || !under.Equals(_pressed) || _pressedScreen != _flow.Screen)
                 return MenuCommand.None;
 
             if (under.Kind == PointerTargetKind.Item)
             {
-                MenuCommand selection = _flow.SelectAt(under.Index);
-                MenuCommand submit = _flow.Submit();
+                MenuCommand selection = Effect(_flow.SelectAt(under.Index), ref sound);
 
-                // 📖 Click en VOLUMEN: Submit no hace nada, pero el cursor sí pudo moverse.
-                return submit != MenuCommand.None ? submit : selection;
+                // 📖 Click en VOLUMEN: no hay nada que confirmar, pero el cursor sí pudo moverse.
+                BeginConfirm(ref sound, ref visualChanged);
+                return selection;
             }
 
-            MenuCommand selected = SelectVolumeItem();
+            MenuCommand selected = Effect(SelectVolumeItem(), ref sound);
             MenuCommand volume = under.Volume switch
             {
                 VolumeControl.Minus => _flow.Navigate(Direction.Left),
@@ -156,7 +423,7 @@ namespace Vibora.Presentation
                 _ => _flow.SetVolume(under.Index),
             };
 
-            return volume != MenuCommand.None ? volume : selected;
+            return volume != MenuCommand.None ? Effect(volume, ref sound) : selected;
         }
 
         /// <summary>La barra de volumen es parte de VOLUMEN: tocarla lo elige.</summary>
@@ -227,6 +494,8 @@ namespace Vibora.Presentation
 
             public override int GetHashCode() => ((int)Kind * 397) ^ (Index * 31) ^ (int)Volume;
         }
+
+        // ---------------- parpadeo de la cabeza ----------------
 
         /// <returns>true si la cabeza se prendió o se apagó en este cuadro.</returns>
         private bool AdvanceHeadBlink(float deltaTime)

@@ -54,6 +54,13 @@ namespace Vibora.Core
 
         public SfxVolume Volume => _volume;
 
+        /// <summary>
+        /// ¿<see cref="Submit"/> haría algo con el ítem elegido? Todo menos VOLUMEN (que se
+        /// cambia con izquierda y derecha). Sirve para saber si mostrar la confirmación
+        /// (destello, rayo, sonido) antes de ejecutarla.
+        /// </summary>
+        public bool CanSubmit => IsOpen && SelectedItem != MenuItem.Volume;
+
         /// <summary>Los ítems de una pantalla, en orden de arriba a abajo. Lo usa también quien dibuja.</summary>
         public static int ItemCountOf(MenuScreen screen) => ItemsOf(screen).Length;
 

@@ -41,6 +41,9 @@ namespace Vibora.Presentation
         public const int CursorColumn = 30;
         public const int ItemTextColumn = 36;
 
+        /// <summary>Segmentos del cursor-víbora sin contar la cabeza: "o o @".</summary>
+        public const int CursorSegments = 2;
+
         /// <summary>Volumen: '-' en 30, ranuras 1 a 10 en 32..50 (columnas pares), '+' en 52.</summary>
         public const int VolumeMinusColumn = 30;
         public const int VolumeFirstSlotColumn = 32;
@@ -186,6 +189,9 @@ namespace Vibora.Presentation
         public int ItemRow(MenuScreen screen, int index) => OffsetY + RowsOf(screen)[index];
 
         public int CursorColumnShifted => CursorColumn + OffsetX;
+
+        /// <summary>De dónde sale el rayo al confirmar: la '@' del cursor (columna 34).</summary>
+        public int CursorHeadColumnShifted => CursorColumnShifted + CursorSegments * 2;
 
         public int ItemTextColumnShifted => ItemTextColumn + OffsetX;
 

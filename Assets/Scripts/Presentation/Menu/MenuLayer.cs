@@ -12,12 +12,12 @@ namespace Vibora.Presentation
     /// amarillo (<see cref="CellKind.Hud"/>); ítems sin elegir en blanco
     /// (<see cref="CellKind.MenuText"/>); el cursor es una víbora; el borde del cartel de
     /// abandonar es la víbora muerta.
-    /// 📖 Versión estática (tarea 10): sin animaciones. 🔴GC No crea strings: los números
-    /// se escriben con <see cref="AsciiCanvas.PutInt"/>.
+    /// 📖 Tarea 10: el dibujo estático. Tarea 14: el feedback que cuenta el director (cursor
+    /// que sale de la pared, destello al confirmar, rayo, tope de volumen, víbora muerta).
+    /// 🔴GC No crea strings: los números se escriben con <see cref="AsciiCanvas.PutInt"/>.
     /// </remarks>
     public sealed class MenuLayer
     {
-        private const int CursorSegments = 2;
         private const int TitleSnakeSegments = 9;
 
         private readonly MenuLayout _layout;
@@ -48,7 +48,7 @@ namespace Vibora.Presentation
             DrawCentered(canvas, _layout.TitleRow(screen), MenuLayout.TitleOf(screen), padded: false);
 
             if (screen == MenuScreen.Main)
-                DrawTitleSnake(canvas);
+                DrawTitleSnake(canvas, menu.TitleSnakeDead);
 
             if (MenuLayout.IsConfirm(screen))
                 DrawLoss(canvas, board.Score, highScore);
@@ -57,6 +57,10 @@ namespace Vibora.Presentation
 
             if (screen == MenuScreen.Options)
                 DrawVolume(canvas, menu);
+
+            // 📖 Al final: el rayo solo pinta lo que quedó vacío (piso o interior del panel),
+            //    nunca texto ni bordes. Por eso todo lo demás tiene que estar dibujado antes.
+            DrawRay(canvas, menu);
         }
 
         // ---------------- partes ----------------
@@ -91,11 +95,22 @@ namespace Vibora.Presentation
         }
 
         /// <summary>La víbora del título: 9 segmentos y la cabeza, debajo de las letras.</summary>
-        private void DrawTitleSnake(AsciiCanvas canvas)
+        /// <param name="dead">Se eligió SALIR: toda la víbora es 'x' rojo oscuro, como al perder.</param>
+        private void DrawTitleSnake(AsciiCanvas canvas, bool dead)
         {
             int length = TitleSnakeSegments * 2 + 1;
             int column = _layout.CenteredColumn(length);
             int row = _layout.TitleRow(MenuScreen.Main) + 1;
+
+            if (dead)
+            {
+                char glyph = _palette.GlyphOf(CellKind.SnakeDead);
+
+                for (int i = 0; i <= TitleSnakeSegments; i++)
+                    canvas.Put(column + i * 2, row, glyph, CellKind.SnakeDead);
+
+                return;
+            }
 
             DrawSnake(canvas, column, row, TitleSnakeSegments);
         }
@@ -138,12 +153,16 @@ namespace Vibora.Presentation
                 bool selected = i == menu.Selected;
 
                 // 📖 La selección se marca por FORMA (el cursor-víbora) y además por color:
-                //    blanco y amarillo tienen casi la misma luminancia.
+                //    blanco y amarillo tienen casi la misma luminancia. El cursor sale de la
+                //    pared de a una parte: primero la cabeza contra la pared, después el cuerpo.
                 if (selected)
-                    DrawSnake(canvas, _layout.CursorColumnShifted, row, CursorSegments);
+                    DrawSnake(canvas, _layout.CursorColumnShifted, row, CursorSegmentsShown(menu));
+
+                // 📖 Recién confirmado: el texto se ve magenta, el color del rayo.
+                CellKind kind = selected && menu.ConfirmFlashing ? CellKind.Ray : ItemKind(selected);
 
                 string label = MenuLayout.LabelOf(screen, MenuFlow.ItemAt(screen, i));
-                canvas.PutText(_layout.ItemTextColumnShifted, row, label, ItemKind(selected));
+                canvas.PutText(_layout.ItemTextColumnShifted, row, label, kind);
             }
         }
 
@@ -156,9 +175,14 @@ namespace Vibora.Presentation
 
             canvas.PutInt(_layout.VolumeNumberColumn(level), _layout.ItemRow(MenuScreen.Options, 0), level, textKind);
 
+            // 📖 La flecha que chocó con el tope se ve un instante del color de la víbora muerta.
+            VolumeControl limit = menu.VolumeLimitFlash;
+            CellKind minusKind = limit == VolumeControl.Minus ? CellKind.SnakeDead : textKind;
+            CellKind plusKind = limit == VolumeControl.Plus ? CellKind.SnakeDead : textKind;
+
             int row = _layout.VolumeBarRow;
-            canvas.Put(_layout.VolumeMinusColumnShifted, row, '-', textKind);
-            canvas.Put(_layout.VolumePlusColumnShifted, row, '+', textKind);
+            canvas.Put(_layout.VolumeMinusColumnShifted, row, '-', minusKind);
+            canvas.Put(_layout.VolumePlusColumnShifted, row, '+', plusKind);
 
             for (int slot = 1; slot <= SfxVolume.MaxLevel; slot++)
             {
@@ -171,7 +195,30 @@ namespace Vibora.Presentation
             }
         }
 
+        /// <summary>
+        /// El rayo de confirmar: recorre la fila y la columna del cursor y pinta solo las
+        /// celdas vacías. Se pregunta por cada glifo del cuadro (~1100): sin rayo, cada
+        /// pregunta corta en la primera línea.
+        /// </summary>
+        private void DrawRay(AsciiCanvas canvas, IMenuView menu)
+        {
+            char glyph = _palette.GlyphOf(CellKind.Ray);
+
+            for (int row = 0; row < canvas.Height; row++)
+            {
+                for (int column = 0; column < canvas.Width; column += BoardLayer.CharsPerCell)
+                {
+                    if (canvas.KindAt(column, row) == CellKind.Empty && menu.RayCovers(row, column))
+                        canvas.Put(column, row, glyph, CellKind.Ray);
+                }
+            }
+        }
+
         // ---------------- ayudas ----------------
+
+        /// <summary>Segmentos del cursor sin la cabeza, según cuánto salió de la pared.</summary>
+        private static int CursorSegmentsShown(IMenuView menu)
+            => Math.Clamp(menu.CursorParts - 1, 0, MenuLayout.CursorSegments);
 
         /// <summary>Una víbora horizontal mirando a la derecha: segmentos y cabeza, separados por espacios.</summary>
         private void DrawSnake(AsciiCanvas canvas, int column, int row, int segments)

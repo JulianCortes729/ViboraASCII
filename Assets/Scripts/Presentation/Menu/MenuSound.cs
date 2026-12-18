@@ -1,0 +1,36 @@
+namespace Vibora.Presentation
+{
+    /// <summary>
+    /// Qué tiene que sonar en un cuadro del menú. Lo decide el <see cref="MenuDirector"/>
+    /// y lo reproduce el <see cref="SfxPlayer"/>. La tabla es la de "Feedback" en
+    /// docs/specs/sistema-de-menus.md.
+    /// </summary>
+    public enum MenuSound : byte
+    {
+        None,
+
+        /// <summary>Cambió el ítem elegido: un tic (660 Hz).</summary>
+        Move,
+
+        /// <summary>Se confirmó un ítem: el de comer (880 Hz). Elegir es comer.</summary>
+        Confirm,
+
+        /// <summary>Escape volvió a la pantalla anterior (440 Hz).</summary>
+        Back,
+
+        /// <summary>Se abrió la pausa (330 Hz). Lo reproduce el bootstrap, no el director.</summary>
+        OpenPause,
+
+        /// <summary>Se abrió el cartel de abandonar (260 Hz).</summary>
+        OpenConfirm,
+
+        /// <summary>Se quiso pasar del volumen 0 o 10 (220 Hz).</summary>
+        VolumeLimit,
+
+        /// <summary>Prueba de volumen: el de comer al volumen nuevo. Una prueba nueva corta la anterior.</summary>
+        VolumeTest,
+
+        /// <summary>SALIR: el de morir. La app se cierra cuando termina.</summary>
+        Quit,
+    }
+}

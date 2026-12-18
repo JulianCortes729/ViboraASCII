@@ -19,5 +19,25 @@ namespace Vibora.Presentation
 
         /// <summary>Nivel de volumen de efectos, de 0 a 10.</summary>
         int VolumeLevel { get; }
+
+        // ---------------- feedback (tarea 14) ----------------
+
+        /// <summary>
+        /// Cuántas partes del cursor-víbora se ven, de 1 a 3: sale de la pared de a una
+        /// ("@", "o @", "o o @") cada vez que cambia el ítem elegido.
+        /// </summary>
+        int CursorParts { get; }
+
+        /// <summary>El texto del ítem elegido se ve magenta: se acaba de confirmar.</summary>
+        bool ConfirmFlashing { get; }
+
+        /// <summary>La flecha del volumen que chocó con el tope (Minus o Plus), o None.</summary>
+        VolumeControl VolumeLimitFlash { get; }
+
+        /// <summary>La víbora del título está muerta: se eligió SALIR.</summary>
+        bool TitleSnakeDead { get; }
+
+        /// <summary>¿El rayo de confirmar pasa por este carácter del cuadro?</summary>
+        bool RayCovers(int row, int column);
     }
 }

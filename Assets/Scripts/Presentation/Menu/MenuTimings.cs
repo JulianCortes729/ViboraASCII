@@ -110,6 +110,9 @@ namespace Vibora.Presentation
 
         public float ConfirmDelay { get; set; }
 
+        /// <summary>Cuánto se ve en rojo oscuro la flecha del volumen al chocar con el tope.</summary>
+        public float VolumeLimitFlash { get; set; }
+
         // ---- Pausa y transiciones ----
 
         public float PauseOpen { get; set; }
