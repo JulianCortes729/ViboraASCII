@@ -21,6 +21,8 @@ namespace Vibora.Presentation.Tests
         private TextMeshProUGUI _label = null!;
         private AsciiPalette _palette = null!;
         private AsciiFrame _frame = null!;
+        private StubBoard _board = null!;
+        private StubMenuView _menu = null!;
 
         [SetUp]
         public void SetUp()
@@ -41,7 +43,7 @@ namespace Vibora.Presentation.Tests
             var grid = new GridModel(40, 25);
             _frame = new AsciiFrame(grid, _palette, drawBorder: true);
 
-            var board = new StubBoard(grid)
+            _board = new StubBoard(grid)
             {
                 Body = new[] { new GridPos(12, 3), new GridPos(11, 3), new GridPos(10, 3) },
                 SnakeHead = new GridPos(12, 3),
@@ -51,7 +53,8 @@ namespace Vibora.Presentation.Tests
             };
 
             // Pausa con VOLVER AL MENÚ: la 'Ú' no es ASCII, y tiene que medir lo mismo que las demás.
-            _frame.Compose(board, 57, new StubMenuView(MenuScreen.Pause) { Selected = 3 }, headVisible: true);
+            _menu = new StubMenuView(MenuScreen.Pause) { Selected = 3 };
+            _frame.Compose(_board, 57, _menu, headVisible: true);
         }
 
         [TearDown]
@@ -61,10 +64,11 @@ namespace Vibora.Presentation.Tests
             Object.DestroyImmediate(_palette);
         }
 
-        private AsciiGridGeometry Measure(float width, float height, float fontSize)
+        /// <summary>Ajusta el TMP a un rect de ese tamaño, como el juego, y mide.</summary>
+        private AsciiGridGeometry Measure(float width, float height)
         {
             _label.rectTransform.sizeDelta = new Vector2(width, height);
-            _label.fontSize = fontSize;
+            Assert.IsTrue(AsciiRenderer.FitToRect(_label, _frame.Canvas.Width, _frame.Canvas.Height));
             _label.SetText(_frame.Text);
             _label.ForceMeshUpdate();
 
@@ -73,14 +77,14 @@ namespace Vibora.Presentation.Tests
             return geometry;
         }
 
-        // 📖 Tamaños de fuente como los que calcula FitFontSize en 1920×1080 y en 1280×1024,
-        //    y uno raro, para que no dependa de números redondos.
-        [TestCase(1920f, 1080f, 32.2f)]
-        [TestCase(1280f, 1024f, 26.8f)]
-        [TestCase(1000f, 700f, 13.37f)]
-        public void CadaCaracter_CaeEnSuFilaYSuColumna(float width, float height, float fontSize)
+        // 📖 1920×1080 (sobra ancho), 1280×1024 (sobra alto) y uno raro, para que no dependa
+        //    de números redondos.
+        [TestCase(1920f, 1080f)]
+        [TestCase(1280f, 1024f)]
+        [TestCase(1000.5f, 700.3f)]
+        public void CadaCaracter_CaeEnSuFilaYSuColumna(float width, float height)
         {
-            AsciiGridGeometry geometry = Measure(width, height, fontSize);
+            AsciiGridGeometry geometry = Measure(width, height);
             TMP_TextInfo info = _label.textInfo;
 
             for (int line = 0; line < _frame.Canvas.Height; line++)
@@ -103,11 +107,11 @@ namespace Vibora.Presentation.Tests
         }
 
         // 📖 Lo que dibuja TMP (la caja de cada letra visible) tiene que caer en su celda.
-        [TestCase(1920f, 1080f, 32.2f)]
-        [TestCase(1000f, 700f, 13.37f)]
-        public void LaCajaDeCadaLetraVisible_CaeEnSuCelda(float width, float height, float fontSize)
+        [TestCase(1920f, 1080f)]
+        [TestCase(1000.5f, 700.3f)]
+        public void LaCajaDeCadaLetraVisible_CaeEnSuCelda(float width, float height)
         {
-            AsciiGridGeometry geometry = Measure(width, height, fontSize);
+            AsciiGridGeometry geometry = Measure(width, height);
             TMP_TextInfo info = _label.textInfo;
             int checkedLetters = 0;
 
@@ -128,6 +132,49 @@ namespace Vibora.Presentation.Tests
             Assert.Greater(checkedLetters, 500, "el cuadro tiene marco, piso y panel: muchas letras visibles");
         }
 
+        // 📖 Regresión (playtest de la tarea 12): todas las filas terminan en "# ", y TMP no
+        //    cuenta los espacios del final al centrar. Con el '+' del marcador en la última
+        //    columna, esa fila tenía un carácter visible más y TMP la corría medio carácter.
+        [TestCase(5, 83)]
+        [TestCase(0, 83)]
+        [TestCase(26, 83)]
+        public void UnaFilaConAlgoEnLaUltimaColumna_NoSeCorre(int row, int column)
+        {
+            _frame.SetMarker(row, column);
+            _frame.Compose(_board, 57, _menu, headVisible: true);
+
+            AsciiGridGeometry geometry = Measure(1920f, 1080f);
+            TMP_TextInfo info = _label.textInfo;
+
+            for (int line = 0; line < _frame.Canvas.Height; line++)
+            {
+                TMP_CharacterInfo first = info.characterInfo[info.lineInfo[line].firstCharacterIndex];
+                Assert.AreEqual(geometry.Left, first.origin, geometry.ColumnWidth * 0.01f, $"la fila {line} empieza en otro lado");
+            }
+
+            TMP_CharacterInfo marker = info.characterInfo[info.lineInfo[row].firstCharacterIndex + column];
+            Assert.AreEqual(AsciiFrame.MarkerGlyph, marker.character);
+            AssertHit(geometry, (marker.origin + marker.xAdvance) / 2f, (info.lineInfo[row].ascender + info.lineInfo[row].descender) / 2f,
+                row, column, marker.character, "marcador");
+        }
+
+        // 📖 Alineado a la izquierda, el centrado lo hace el margen de FitToRect: el bloque
+        //    tiene que quedar a la misma distancia de los dos bordes del rect.
+        [TestCase(1920f, 1080f)]
+        [TestCase(1280f, 1024f)]
+        [TestCase(1000.5f, 700.3f)]
+        public void ElBloque_QuedaCentradoEnElRect(float width, float height)
+        {
+            AsciiGridGeometry geometry = Measure(width, height);
+            Rect rect = _label.rectTransform.rect;
+
+            float leftGap = geometry.Left - rect.xMin;
+            float rightGap = rect.xMax - (geometry.Left + geometry.Columns * geometry.ColumnWidth);
+
+            Assert.GreaterOrEqual(leftGap, -0.01f, "el bloque se sale por la izquierda");
+            Assert.AreEqual(leftGap, rightGap, geometry.ColumnWidth * 0.05f, "no está centrado a lo ancho");
+        }
+
         [Test]
         public void SinTexto_NoHayGeometria()
         {
@@ -141,7 +188,7 @@ namespace Vibora.Presentation.Tests
         [Test]
         public void ConOtraCantidadDeLineas_NoHayGeometria()
         {
-            Measure(1920f, 1080f, 32.2f);
+            Measure(1920f, 1080f);
 
             Assert.IsFalse(TmpGridGeometry.TryRead(_label.textInfo, 84, 26, out _));
             Assert.IsFalse(TmpGridGeometry.TryRead(null, 84, 27, out _));

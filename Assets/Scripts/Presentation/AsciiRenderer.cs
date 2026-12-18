@@ -68,7 +68,13 @@ namespace Vibora.Presentation
             label.enableAutoSizing = false;
             label.lineSpacing = 0f;
             label.characterSpacing = 0f;
-            label.alignment = TextAlignmentOptions.Center;
+
+            // 📖 Alineado a la IZQUIERDA y centrado con el margen que pone FitToRect, no con
+            //    Center. Center centra cada línea por separado y no cuenta los espacios del
+            //    final: como todas las filas terminan en "# ", una fila con algo visible en la
+            //    última columna (el '+' del marcador, por ejemplo) quedaba medio carácter más
+            //    a la izquierda que las demás. Vertical sigue en el medio: son siempre 27 líneas.
+            label.alignment = TextAlignmentOptions.Left;
         }
 
         // 📖 Unity lo llama cuando cambia el tamaño del rect (por ejemplo, al cambiar la
@@ -78,7 +84,7 @@ namespace Vibora.Presentation
             if (_frame == null || _label == null)
                 return;
 
-            FitFontSize(_frame.Canvas.Width, _frame.Canvas.Height);
+            FitToRect(_label, _frame.Canvas.Width, _frame.Canvas.Height, this);
             _geometryDirty = true;
         }
 
@@ -93,7 +99,7 @@ namespace Vibora.Presentation
                 return;
 
             _frame = new AsciiFrame(grid, _palette, _drawBorder);
-            FitFontSize(_frame.Canvas.Width, _frame.Canvas.Height);
+            FitToRect(_label, _frame.Canvas.Width, _frame.Canvas.Height, this);
             _geometryDirty = true;
         }
 
@@ -189,32 +195,47 @@ namespace Vibora.Presentation
             _frame.Board.TriggerRay(origin);
         }
 
-        /// <summary>El fontSize más grande con el que el cuadro entra completo en el rect.</summary>
-        private void FitFontSize(int columns, int rows)
+        /// <summary>
+        /// Pone el fontSize más grande con el que el cuadro entra completo en el rect, y el
+        /// margen izquierdo que lo centra a lo ancho. Pública para que los tests de la
+        /// geometría midan con exactamente el mismo ajuste.
+        /// </summary>
+        /// <param name="context">Para los mensajes de error en la consola (opcional).</param>
+        /// <returns>false si la fuente no sirve (sin Font Asset o sin '#').</returns>
+        public static bool FitToRect(TMP_Text label, int columns, int rows, Object? context = null)
         {
-            TMP_FontAsset? font = _label.font;
+            TMP_FontAsset? font = label.font;
 
             if (font == null)
             {
-                Debug.LogError($"[{nameof(AsciiRenderer)}] El TMP no tiene Font Asset.", this);
-                return;
+                Debug.LogError($"[{nameof(AsciiRenderer)}] El TMP no tiene Font Asset.", context);
+                return false;
             }
 
             if (!font.characterLookupTable.TryGetValue('#', out TMP_Character sample) || sample.glyph == null)
             {
-                Debug.LogError($"[{nameof(AsciiRenderer)}] La fuente no tiene '#'. ¿Generaste el rango 32-126?", this);
-                return;
+                Debug.LogError($"[{nameof(AsciiRenderer)}] La fuente no tiene '#'. ¿Generaste el rango 32-126?", context);
+                return false;
             }
 
             float pointSize = font.faceInfo.pointSize;
             float charWidthRatio = sample.glyph.metrics.horizontalAdvance / pointSize;
             float lineHeightRatio = font.faceInfo.lineHeight / pointSize;
 
-            Rect rect = _label.rectTransform.rect;
+            Rect rect = label.rectTransform.rect;
             float byWidth = rect.width / (columns * charWidthRatio);
             float byHeight = rect.height / (rows * lineHeightRatio);
+            float fontSize = Mathf.Min(byWidth, byHeight);
 
-            _label.fontSize = Mathf.Min(byWidth, byHeight);
+            // 📖 Lo que sobra a lo ancho se reparte a los dos lados. Como el fontSize es el
+            //    mínimo de los dos, el bloque nunca es más ancho que el rect: el margen no
+            //    puede dar negativo.
+            float blockWidth = columns * charWidthRatio * fontSize;
+            float sideMargin = Mathf.Max(0f, (rect.width - blockWidth) / 2f);
+
+            label.fontSize = fontSize;
+            label.margin = new Vector4(sideMargin, 0f, 0f, 0f);
+            return true;
         }
     }
 }

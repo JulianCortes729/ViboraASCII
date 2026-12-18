@@ -732,6 +732,10 @@ Cada una de medio día o menos, en orden, y verificable.
     pausa. Con esta fuente, ascendente + descendente mide igual que la distancia entre líneas, así que el
     centrado de la fila coincide con "la fila empieza en la ascendente"; se dejó el centrado igual, por si
     cambia la fuente.
+    **Arreglo del playtest:** con el `+` sobre el `#` del borde derecho, la fila se corría medio carácter.
+    TMP con `Center` centra cada línea sin contar los espacios del final, y todas las filas terminan en
+    `"# "`. Ahora el texto va alineado a la izquierda y `AsciiRenderer.FitToRect` lo centra con un margen;
+    ninguna fila se puede correr por su contenido (`UnaFilaConAlgoEnLaUltimaColumna_NoSeCorre`).
 13. **Mouse en el director**: hover, click y barra de volumen, con tests.
 14. **Sonidos y feedback**: clips nuevos, cursor que sale de la pared, destello y rayo al confirmar,
     tope de volumen. *Verifica:* tests de mapeo + oído.
