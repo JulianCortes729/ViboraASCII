@@ -699,6 +699,16 @@ Cada una de medio día o menos, en orden, y verificable.
 10. **`MenuLayout` + `MenuLayer` estático + `MenuDirector` v0** (sin animaciones ni mouse) + cableado del
    bootstrap. Se borra `OverlayText`. *Verifica:* playtest con teclado del flujo completo, incluido Salir
    en build y Volver al menú sin récord.
+   **Hecho (código y tests; falta el playtest):** `MenuLayout` (posiciones de las tablas; corrimiento par
+   en cuadros más grandes), `MenuLayer` (panel, título, cursor-víbora, barra de volumen, cartel con
+   lo que se pierde), `MenuDirector` v0 (una acción por cuadro: Volver > Elegir > flecha),
+   `BoardLayer.DrawEmpty` (fondo del menú principal) y `AsciiFrame.Compose(board, best, IMenuView?)`.
+   Del golden se sacaron solo los 6 cuadros `*/menu` y `*/pausa` (quedan 6750); el guion sigue
+   avanzando el rayo en esos lugares para que el resto dé idéntico. `GameBootstrap` rutea el input
+   según el estado: jugando solo Pausa; en el fin de partida Enter reinicia y Escape vuelve al menú;
+   con menú, todo al director. Mientras no haya sonidos de menú (tarea 14), cambiar el volumen suena
+   con el efecto de comer. El cartel de abandonar usa el centrado de las tablas (el mockup estaba
+   corrido una columna).
 11. **`ResumeGrace`** y parpadeo de la cabeza en pausa. *Verifica:* tests + playtest (criterio 8).
 12. **Mouse**: geometría desde `textInfo`, `TryGetCellAt` y un marcador de depuración que dibuja `+` en la
     celda bajo el puntero. *Verifica:* alineación en dos resoluciones.

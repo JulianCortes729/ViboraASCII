@@ -1,0 +1,206 @@
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using Vibora.Core;
+
+namespace Vibora.Presentation.Tests
+{
+    [TestFixture]
+    public sealed class MenuLayoutTests
+    {
+        private static readonly MenuScreen[] Screens =
+            { MenuScreen.Main, MenuScreen.Pause, MenuScreen.Options, MenuScreen.ConfirmRestart, MenuScreen.ConfirmQuitToMenu };
+
+        private readonly MenuLayout _layout = new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows);
+
+        // ---------------- corrimiento ----------------
+
+        [Test]
+        public void ConElCuadroDeReferencia_NoSeCorreNada()
+        {
+            Assert.AreEqual(0, _layout.OffsetX);
+            Assert.AreEqual(0, _layout.OffsetY);
+            Assert.AreEqual(26, _layout.PanelLeftColumn);
+            Assert.AreEqual(56, _layout.PanelRightColumn);
+            Assert.AreEqual(26, _layout.HelpRow);
+        }
+
+        [TestCase(100, 31, 8, 2)]
+        [TestCase(88, 27, 2, 0)]
+        [TestCase(86, 28, 0, 0)]   // corrimiento impar (1): se redondea a par
+        [TestCase(90, 27, 2, 0)]   // corrimiento impar (3): se redondea a par
+        public void EnUnCuadroMasGrande_QuedaCentradoYEnColumnaPar(int columns, int rows, int offsetX, int offsetY)
+        {
+            var layout = new MenuLayout(columns, rows);
+
+            Assert.AreEqual(offsetX, layout.OffsetX);
+            Assert.AreEqual(offsetY, layout.OffsetY);
+            Assert.AreEqual(0, layout.PanelLeftColumn % 2, "el borde tiene que caer en columna par");
+        }
+
+        [Test]
+        public void SinTamano_Lanza()
+        {
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => new MenuLayout(0, 27));
+        }
+
+        // ---------------- posiciones de la spec ----------------
+
+        [TestCase(MenuScreen.Main, 7, 18)]
+        [TestCase(MenuScreen.Pause, 7, 19)]
+        [TestCase(MenuScreen.Options, 8, 17)]
+        [TestCase(MenuScreen.ConfirmRestart, 9, 18)]
+        [TestCase(MenuScreen.ConfirmQuitToMenu, 9, 18)]
+        public void ElPanelDeCadaPantalla(MenuScreen screen, int top, int bottom)
+        {
+            Assert.AreEqual((top, bottom), _layout.PanelRows(screen));
+        }
+
+        [TestCase(MenuScreen.Main, new[] { 12, 14, 16 })]
+        [TestCase(MenuScreen.Pause, new[] { 11, 13, 15, 17 })]
+        [TestCase(MenuScreen.Options, new[] { 12, 15 })]
+        [TestCase(MenuScreen.ConfirmRestart, new[] { 14, 16 })]
+        public void LasFilasDeLosItems(MenuScreen screen, int[] rows)
+        {
+            for (int i = 0; i < rows.Length; i++)
+                Assert.AreEqual(rows[i], _layout.ItemRow(screen, i), $"ítem {i}");
+        }
+
+        [Test]
+        public void ElVolumen_RanurasEnColumnasPares32a50()
+        {
+            Assert.AreEqual(13, _layout.VolumeBarRow);
+            Assert.AreEqual(32, _layout.VolumeSlotColumn(1));
+            Assert.AreEqual(50, _layout.VolumeSlotColumn(10));
+            Assert.AreEqual(52, _layout.VolumeNumberColumn(7));
+            Assert.AreEqual(51, _layout.VolumeNumberColumn(10), "el 10 ocupa 51-52");
+        }
+
+        // ---------------- zonas del mouse ----------------
+
+        [Test]
+        public void CadaItem_SeEncuentraEnSuFila()
+        {
+            foreach (MenuScreen screen in Screens)
+            {
+                for (int i = 0; i < MenuFlow.ItemCountOf(screen); i++)
+                {
+                    Assert.IsTrue(_layout.TryItemAt(screen, _layout.ItemRow(screen, i), 40, out int index), $"{screen} ítem {i}");
+                    Assert.AreEqual(i, index);
+                }
+            }
+        }
+
+        // 📖 "Sin solapes": cada casilla del cuadro es de un ítem o de ninguno, y las filas
+        //    vacías entre ítems no son de nadie.
+        [Test]
+        public void LasZonas_NoSeSolapanYLasFilasEntreItemsNoSonDeNadie()
+        {
+            foreach (MenuScreen screen in Screens)
+            {
+                int count = MenuFlow.ItemCountOf(screen);
+                int[] itemRows = Enumerable.Range(0, count).Select(i => _layout.ItemRow(screen, i)).ToArray();
+
+                Assert.AreEqual(count, itemRows.Distinct().Count(), $"{screen}: dos ítems en la misma fila");
+
+                for (int row = 0; row < MenuLayout.ReferenceRows; row++)
+                {
+                    bool hit = _layout.TryItemAt(screen, row, 40, out _);
+                    Assert.AreEqual(itemRows.Contains(row), hit, $"{screen} fila {row}");
+                }
+            }
+        }
+
+        [TestCase(26, false)]   // borde izquierdo
+        [TestCase(27, true)]    // primera columna del interior
+        [TestCase(55, true)]    // última columna del interior
+        [TestCase(56, false)]   // borde derecho
+        [TestCase(10, false)]   // afuera del panel
+        public void LaZona_EsElInteriorDelPanel(int column, bool expected)
+        {
+            Assert.AreEqual(expected, _layout.TryItemAt(MenuScreen.Main, 12, column, out _));
+        }
+
+        [Test]
+        public void SinMenu_NoHayItems()
+        {
+            Assert.IsFalse(_layout.TryItemAt(MenuScreen.None, 12, 40, out _));
+        }
+
+        // ---------------- textos ----------------
+
+        private static string[] AllTexts() => typeof(MenuLayout)
+            .GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(f => f.IsLiteral && f.FieldType == typeof(string))
+            .Select(f => (string)f.GetRawConstantValue())
+            .ToArray();
+
+        // Criterio 20: la fuente trae 32-126 y 160-255, y '<' abriría un tag de rich text.
+        [Test]
+        public void TodosLosTextos_UsanLatin1YNoTienenMenor()
+        {
+            string[] texts = AllTexts();
+            Assert.Greater(texts.Length, 20, "el test no encontró los textos");
+
+            foreach (string text in texts)
+            {
+                foreach (char c in text)
+                {
+                    bool printable = (c >= 32 && c <= 126) || (c >= 160 && c <= 255);
+                    Assert.IsTrue(printable, $"'{c}' (U+{(int)c:X4}) en \"{text}\"");
+                    Assert.AreNotEqual('<', c, $"'<' en \"{text}\"");
+                }
+            }
+        }
+
+        [Test]
+        public void CadaItem_TieneTextoYEntraEnElPanel()
+        {
+            foreach (MenuScreen screen in Screens)
+            {
+                for (int i = 0; i < MenuFlow.ItemCountOf(screen); i++)
+                {
+                    string label = MenuLayout.LabelOf(screen, MenuFlow.ItemAt(screen, i));
+
+                    Assert.IsNotEmpty(label, $"{screen} ítem {i}");
+                    Assert.Less(MenuLayout.ItemTextColumn + label.Length - 1, MenuLayout.PanelRight, $"\"{label}\" pisa el borde");
+                }
+            }
+        }
+
+        [Test]
+        public void ElSiDelCartel_DiceAdondeVa()
+        {
+            Assert.AreEqual("SÍ, REINICIAR", MenuLayout.LabelOf(MenuScreen.ConfirmRestart, MenuItem.Yes));
+            Assert.AreEqual("SÍ, IR AL MENÚ", MenuLayout.LabelOf(MenuScreen.ConfirmQuitToMenu, MenuItem.Yes));
+        }
+
+        [Test]
+        public void LosTitulos_EntranEnElInteriorDelPanel()
+        {
+            foreach (MenuScreen screen in Screens)
+            {
+                string title = MenuLayout.TitleOf(screen);
+                int column = _layout.CenteredColumn(title.Length);
+
+                Assert.Greater(column, MenuLayout.PanelLeft, $"\"{title}\"");
+                Assert.Less(column + title.Length - 1, MenuLayout.PanelRight, $"\"{title}\"");
+            }
+        }
+
+        // ---------------- qué se ve detrás ----------------
+
+        [TestCase(MenuScreen.Main, MenuScreen.None, false)]
+        [TestCase(MenuScreen.Pause, MenuScreen.None, true)]
+        [TestCase(MenuScreen.Options, MenuScreen.Main, false)]
+        [TestCase(MenuScreen.Options, MenuScreen.Pause, true)]
+        [TestCase(MenuScreen.ConfirmRestart, MenuScreen.None, true)]
+        [TestCase(MenuScreen.ConfirmQuitToMenu, MenuScreen.None, true)]
+        public void ShowsBoard(MenuScreen screen, MenuScreen origin, bool expected)
+        {
+            var menu = new StubMenuView(screen) { OptionsOrigin = origin };
+
+            Assert.AreEqual(expected, MenuLayout.ShowsBoard(menu));
+        }
+    }
+}

@@ -64,8 +64,9 @@ namespace Vibora.Presentation
             FitFontSize(_frame.Canvas.Width, _frame.Canvas.Height);
         }
 
-        /// <summary>Vuelca el estado actual del tablero a la pantalla.</summary>
-        public void Render(IBoardView board, int highScore, GameState state)
+        /// <summary>Vuelca el estado actual del tablero, y el menú si hay uno abierto, a la pantalla.</summary>
+        /// <param name="menu">El menú abierto, o null si se está jugando o en el fin de partida.</param>
+        public void Render(IBoardView board, int highScore, IMenuView? menu)
         {
             if (_palette == null)
                 return;
@@ -80,7 +81,7 @@ namespace Vibora.Presentation
 
             using (_buildMarker.Auto())
             {
-                _frame.Compose(board, highScore, state);
+                _frame.Compose(board, highScore, menu);
             }
 
             using (_setTextMarker.Auto())

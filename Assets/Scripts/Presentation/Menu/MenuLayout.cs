@@ -1,0 +1,247 @@
+using System;
+using Vibora.Core;
+
+namespace Vibora.Presentation
+{
+    /// <summary>
+    /// Dónde va cada cosa de los menús en el cuadro de texto: panel, títulos, ítems, cursor,
+    /// barra de volumen y textos. Es la única fuente de posiciones: la usa el dibujo
+    /// (<see cref="MenuLayer"/>) y la va a usar el mouse (<see cref="TryItemAt"/>).
+    /// </summary>
+    /// <remarks>
+    /// 📖 Las posiciones son las de la sección "Pantallas" de docs/specs/sistema-de-menus.md,
+    /// pensadas para el cuadro de 84×27. Si el tablero se configura más grande o más chico,
+    /// todo se corre para quedar centrado (<see cref="OffsetX"/>, <see cref="OffsetY"/>); lo
+    /// que no entra se recorta solo en el canvas, sin errores.
+    /// Todos los textos viven acá, como constantes: el test de la regla 20 los revisa.
+    /// </remarks>
+    public sealed class MenuLayout
+    {
+        public const int ReferenceColumns = 84;
+        public const int ReferenceRows = 27;
+
+        // ---- posiciones en el cuadro de referencia (84×27) ----
+
+        /// <summary>Bordes del panel: columnas pares 26 a 56.</summary>
+        public const int PanelLeft = 26;
+        public const int PanelRight = 56;
+
+        /// <summary>Cursor-víbora: 'o' en 30 y 32, '@' en 34.</summary>
+        public const int CursorColumn = 30;
+        public const int ItemTextColumn = 36;
+
+        /// <summary>Volumen: '-' en 30, ranuras 1 a 10 en 32..50 (columnas pares), '+' en 52.</summary>
+        public const int VolumeMinusColumn = 30;
+        public const int VolumeFirstSlotColumn = 32;
+        public const int VolumePlusColumn = 52;
+
+        /// <summary>El número del volumen termina en esta columna (52, o 51-52 si es 10).</summary>
+        public const int VolumeNumberRightColumn = 52;
+
+        // ---- textos (Latin-1 y sin '<': regla 20) ----
+
+        public const string MainTitle = "V I B O R A S C I I";
+        public const string PauseTitle = "P A U S A";
+        public const string OptionsTitle = "O P C I O N E S";
+        public const string ConfirmTitle = "¿ABANDONAR LA PARTIDA?";
+
+        public const string LoseOnePoint = "SE PIERDE 1 PUNTO";
+        public const string LosePointsPrefix = "SE PIERDEN ";
+        public const string LosePointsSuffix = " PUNTOS";
+        public const string LoseRecordPrefix = "SE PIERDE TU RÉCORD: ";
+
+        public const string BestLabel = "BEST ";
+
+        public const string MainHelp = "FLECHAS MOVER  ENTER ELEGIR";
+        public const string PauseHelp = "ENTER ELEGIR  ESC CONTINUAR";
+        public const string OptionsHelp = "IZQ/DER CAMBIAR  ESC VOLVER";
+        public const string ConfirmHelp = "ENTER ELEGIR  ESC CANCELAR";
+
+        public const string PlayLabel = "JUGAR";
+        public const string OptionsLabel = "OPCIONES";
+        public const string QuitLabel = "SALIR";
+        public const string ContinueLabel = "CONTINUAR";
+        public const string RestartLabel = "REINICIAR PARTIDA";
+        public const string QuitToMenuLabel = "VOLVER AL MENÚ";
+        public const string VolumeLabel = "VOLUMEN";
+        public const string BackLabel = "VOLVER";
+        public const string NoLabel = "NO, SEGUIR";
+        public const string YesRestartLabel = "SÍ, REINICIAR";
+        public const string YesQuitToMenuLabel = "SÍ, IR AL MENÚ";
+
+        // ---- filas de cada pantalla: ítems, título y panel ----
+
+        private static readonly int[] MainItemRows = { 12, 14, 16 };
+        private static readonly int[] PauseItemRows = { 11, 13, 15, 17 };
+        private static readonly int[] OptionsItemRows = { 12, 15 };
+        private static readonly int[] ConfirmItemRows = { 14, 16 };
+        private static readonly int[] NoRows = Array.Empty<int>();
+
+        public MenuLayout(int columns, int rows)
+        {
+            if (columns <= 0 || rows <= 0)
+                throw new ArgumentOutOfRangeException(nameof(columns), "El cuadro tiene que tener tamaño positivo.");
+
+            Columns = columns;
+            Rows = rows;
+
+            // 📖 El corrimiento horizontal se redondea a par: así los bordes del panel siguen
+            //    cayendo en la mitad "glifo" de cada celda, igual que el marco del tablero.
+            int offsetX = (columns - ReferenceColumns) / 2;
+            OffsetX = offsetX - (offsetX % 2 != 0 ? 1 : 0);
+            OffsetY = (rows - ReferenceRows) / 2;
+        }
+
+        public int Columns { get; }
+
+        public int Rows { get; }
+
+        /// <summary>Cuánto se corre todo a la derecha respecto del cuadro de 84. Siempre par.</summary>
+        public int OffsetX { get; }
+
+        /// <summary>Cuánto se corre todo hacia abajo respecto del cuadro de 27.</summary>
+        public int OffsetY { get; }
+
+        /// <summary>Fila del HUD (sobre el marco de arriba). No se corre.</summary>
+        public int HudRow => 0;
+
+        /// <summary>Fila de la ayuda de controles (sobre el marco de abajo). No se corre.</summary>
+        public int HelpRow => Rows - 1;
+
+        // ---------------- pantallas ----------------
+
+        /// <summary>
+        /// ¿Se ve la partida detrás del panel? En el menú principal (y en Opciones abierta
+        /// desde ahí) solo hay marco y piso: no hay víbora ni manzana.
+        /// </summary>
+        public static bool ShowsBoard(IMenuView menu) => menu.Screen switch
+        {
+            MenuScreen.Main => false,
+            MenuScreen.Options => menu.OptionsOrigin == MenuScreen.Pause,
+            _ => true
+        };
+
+        public static bool IsConfirm(MenuScreen screen)
+            => screen == MenuScreen.ConfirmRestart || screen == MenuScreen.ConfirmQuitToMenu;
+
+        /// <summary>Fila de arriba y de abajo del borde del panel, ya corridas.</summary>
+        public (int top, int bottom) PanelRows(MenuScreen screen)
+        {
+            (int top, int bottom) = screen switch
+            {
+                MenuScreen.Main => (7, 18),
+                MenuScreen.Pause => (7, 19),
+                MenuScreen.Options => (8, 17),
+                MenuScreen.ConfirmRestart or MenuScreen.ConfirmQuitToMenu => (9, 18),
+                _ => (0, -1)
+            };
+
+            return (top + OffsetY, bottom + OffsetY);
+        }
+
+        public int PanelLeftColumn => PanelLeft + OffsetX;
+
+        public int PanelRightColumn => PanelRight + OffsetX;
+
+        public int TitleRow(MenuScreen screen) => OffsetY + screen switch
+        {
+            MenuScreen.Main => 9,
+            MenuScreen.Pause => 9,
+            MenuScreen.Options => 10,
+            _ => 11
+        };
+
+        public static string TitleOf(MenuScreen screen) => screen switch
+        {
+            MenuScreen.Main => MainTitle,
+            MenuScreen.Pause => PauseTitle,
+            MenuScreen.Options => OptionsTitle,
+            _ => ConfirmTitle
+        };
+
+        /// <summary>Columna donde empieza un texto para quedar centrado en el cuadro.</summary>
+        public int CenteredColumn(int textLength) => Math.Max(0, (Columns - textLength) / 2);
+
+        public static string HelpOf(MenuScreen screen) => screen switch
+        {
+            MenuScreen.Main => MainHelp,
+            MenuScreen.Pause => PauseHelp,
+            MenuScreen.Options => OptionsHelp,
+            _ => ConfirmHelp
+        };
+
+        // ---------------- ítems ----------------
+
+        public int ItemRow(MenuScreen screen, int index) => OffsetY + RowsOf(screen)[index];
+
+        public int CursorColumnShifted => CursorColumn + OffsetX;
+
+        public int ItemTextColumnShifted => ItemTextColumn + OffsetX;
+
+        public static string LabelOf(MenuScreen screen, MenuItem item) => item switch
+        {
+            MenuItem.Play => PlayLabel,
+            MenuItem.Options => OptionsLabel,
+            MenuItem.Quit => QuitLabel,
+            MenuItem.Continue => ContinueLabel,
+            MenuItem.Restart => RestartLabel,
+            MenuItem.QuitToMenu => QuitToMenuLabel,
+            MenuItem.Volume => VolumeLabel,
+            MenuItem.Back => BackLabel,
+            MenuItem.No => NoLabel,
+            MenuItem.Yes => screen == MenuScreen.ConfirmRestart ? YesRestartLabel : YesQuitToMenuLabel,
+            _ => ""
+        };
+
+        /// <summary>
+        /// ¿Qué ítem hay en esa fila y columna del cuadro? La zona de cada ítem es su fila,
+        /// a lo ancho del interior del panel. Las filas vacías entre ítems no son de nadie.
+        /// </summary>
+        public bool TryItemAt(MenuScreen screen, int row, int column, out int index)
+        {
+            index = -1;
+
+            // 📖 Interior del panel: sin los bordes. Un click en el borde o afuera no elige nada.
+            if (column <= PanelLeftColumn || column >= PanelRightColumn)
+                return false;
+
+            int[] rows = RowsOf(screen);
+
+            for (int i = 0; i < rows.Length; i++)
+            {
+                if (rows[i] + OffsetY != row)
+                    continue;
+
+                index = i;
+                return true;
+            }
+
+            return false;
+        }
+
+        // ---------------- volumen ----------------
+
+        /// <summary>La barra va justo debajo de VOLUMEN.</summary>
+        public int VolumeBarRow => ItemRow(MenuScreen.Options, 0) + 1;
+
+        /// <summary>Columna de la ranura <paramref name="slot"/> (1 a 10).</summary>
+        public int VolumeSlotColumn(int slot) => VolumeFirstSlotColumn + OffsetX + (slot - 1) * 2;
+
+        public int VolumeMinusColumnShifted => VolumeMinusColumn + OffsetX;
+
+        public int VolumePlusColumnShifted => VolumePlusColumn + OffsetX;
+
+        public int VolumeNumberColumn(int level) => VolumeNumberRightColumn + OffsetX - (AsciiCanvas.DigitCount(level) - 1);
+
+        // ---------------- internos ----------------
+
+        private static int[] RowsOf(MenuScreen screen) => screen switch
+        {
+            MenuScreen.Main => MainItemRows,
+            MenuScreen.Pause => PauseItemRows,
+            MenuScreen.Options => OptionsItemRows,
+            MenuScreen.ConfirmRestart or MenuScreen.ConfirmQuitToMenu => ConfirmItemRows,
+            _ => NoRows
+        };
+    }
+}

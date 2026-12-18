@@ -1,0 +1,266 @@
+using System.Text;
+using NUnit.Framework;
+using UnityEngine;
+using Vibora.Core;
+
+namespace Vibora.Presentation.Tests
+{
+    /// <summary>
+    /// <see cref="MenuLayer"/> en el cuadro de 84×27, con la paleta por defecto: marco '#',
+    /// piso '.', cuerpo 'o', cabeza '@', víbora muerta 'x'. Las posiciones son las de la spec.
+    /// </summary>
+    [TestFixture]
+    public sealed class MenuLayerTests
+    {
+        private AsciiPalette _palette = null!;
+        private AsciiCanvas _canvas = null!;
+        private MenuLayer _layer = null!;
+        private StubBoard _board = null!;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _palette = ScriptableObject.CreateInstance<AsciiPalette>();
+            _canvas = new AsciiCanvas(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows);
+            _canvas.Fill('.', CellKind.Empty);
+            _layer = new MenuLayer(new MenuLayout(_canvas.Width, _canvas.Height), _palette);
+            _board = new StubBoard(new GridModel(40, 25)) { Score = 5 };
+        }
+
+        [TearDown]
+        public void TearDown() => Object.DestroyImmediate(_palette);
+
+        private void Draw(IMenuView menu, int highScore = 12) => _layer.Draw(_canvas, menu, _board, highScore);
+
+        private string Text(int column, int row, int length)
+        {
+            var text = new StringBuilder(length);
+            for (int i = 0; i < length; i++)
+                text.Append(_canvas.GlyphAt(column + i, row));
+            return text.ToString();
+        }
+
+        /// <summary>El texto de una fila sin el piso de los costados (el canvas de prueba está lleno de '.').</summary>
+        private string Trimmed(int row) => Text(0, row, _canvas.Width).Trim('.').Trim();
+
+        /// <summary>El texto del interior del panel (columnas 27 a 55) en esa fila.</summary>
+        private string Inner(int row) => Text(MenuLayout.PanelLeft + 1, row, MenuLayout.PanelRight - MenuLayout.PanelLeft - 1).Trim();
+
+        // ---------------- menú principal ----------------
+
+        [Test]
+        public void MenuPrincipal_PanelConBordeDelMarcoEInteriorVacio()
+        {
+            Draw(new StubMenuView(MenuScreen.Main));
+
+            Assert.AreEqual('#', _canvas.GlyphAt(26, 7));
+            Assert.AreEqual('#', _canvas.GlyphAt(56, 18));
+            Assert.AreEqual(CellKind.Wall, _canvas.KindAt(26, 7));
+            Assert.AreEqual(' ', _canvas.GlyphAt(27, 7), "el borde de arriba va con paso 2: '# # #'");
+            Assert.AreEqual('#', _canvas.GlyphAt(26, 8), "el lateral es continuo");
+            Assert.AreEqual(' ', _canvas.GlyphAt(40, 8), "el piso del interior se borra");
+            Assert.AreEqual('.', _canvas.GlyphAt(24, 8), "afuera del panel queda el piso");
+        }
+
+        [Test]
+        public void MenuPrincipal_TituloYViboraDelTitulo()
+        {
+            Draw(new StubMenuView(MenuScreen.Main));
+
+            Assert.AreEqual("V I B O R A S C I I", Text(32, 9, 19));
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(32, 9));
+            Assert.AreEqual("o o o o o o o o o @", Text(32, 10, 19));
+            Assert.AreEqual(CellKind.SnakeBody, _canvas.KindAt(32, 10));
+            Assert.AreEqual(CellKind.SnakeHead, _canvas.KindAt(50, 10));
+        }
+
+        [Test]
+        public void MenuPrincipal_ElElegidoTieneCursorYVaEnAmarillo()
+        {
+            Draw(new StubMenuView(MenuScreen.Main) { Selected = 0 });
+
+            Assert.AreEqual("o o @ JUGAR", Text(30, 12, 11));
+            Assert.AreEqual(CellKind.SnakeBody, _canvas.KindAt(30, 12));
+            Assert.AreEqual(CellKind.SnakeHead, _canvas.KindAt(34, 12));
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(36, 12));
+
+            Assert.AreEqual("      OPCIONES", Text(30, 14, 14), "sin cursor");
+            Assert.AreEqual(CellKind.MenuText, _canvas.KindAt(36, 14));
+            Assert.AreEqual("SALIR", Text(36, 16, 5));
+        }
+
+        [Test]
+        public void MenuPrincipal_ElCursorSigueALaSeleccion()
+        {
+            Draw(new StubMenuView(MenuScreen.Main) { Selected = 2 });
+
+            Assert.AreEqual("o o @ SALIR", Text(30, 16, 11));
+            Assert.AreEqual(' ', _canvas.GlyphAt(34, 12), "JUGAR ya no tiene cursor");
+            Assert.AreEqual(CellKind.MenuText, _canvas.KindAt(36, 12));
+        }
+
+        [Test]
+        public void MenuPrincipal_HudSoloConRecordYAyuda()
+        {
+            Draw(new StubMenuView(MenuScreen.Main), highScore: 12);
+
+            Assert.AreEqual(" BEST 12 ", Text(37, 0, 9));
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(38, 0));
+            Assert.AreEqual(" FLECHAS MOVER  ENTER ELEGIR ", Text(27, 26, 29));
+        }
+
+        // ---------------- pausa ----------------
+
+        [Test]
+        public void Pausa_CuatroItemsYTitulo()
+        {
+            Draw(new StubMenuView(MenuScreen.Pause));
+
+            Assert.AreEqual("P A U S A", Text(37, 9, 9));
+            Assert.AreEqual("o o @ CONTINUAR", Text(30, 11, 15));
+            Assert.AreEqual("REINICIAR PARTIDA", Text(36, 13, 17));
+            Assert.AreEqual("OPCIONES", Text(36, 15, 8));
+            Assert.AreEqual("VOLVER AL MENÚ", Text(36, 17, 14));
+            Assert.AreEqual('#', _canvas.GlyphAt(26, 19), "el panel de la pausa baja hasta la fila 19");
+            Assert.AreEqual("ENTER ELEGIR  ESC CONTINUAR", Trimmed(26));
+        }
+
+        // 📖 En la pausa el HUD lo pone el tablero (SCORE y BEST): el menú no lo pisa.
+        [Test]
+        public void Pausa_NoTocaElHud()
+        {
+            Draw(new StubMenuView(MenuScreen.Pause));
+
+            Assert.AreEqual(new string('.', 84), Text(0, 0, 84));
+        }
+
+        // ---------------- opciones ----------------
+
+        [Test]
+        public void Opciones_NivelSieteEsUnaViboraDeSieteSegmentos()
+        {
+            Draw(new StubMenuView(MenuScreen.Options) { VolumeLevel = 7, Selected = 0 });
+
+            Assert.AreEqual("O P C I O N E S", Text(34, 10, 15));
+            Assert.AreEqual("o o @ VOLUMEN", Text(30, 12, 13));
+            Assert.AreEqual('7', _canvas.GlyphAt(52, 12));
+            Assert.AreEqual("- o o o o o o @ . . . +", Text(30, 13, 23));
+            Assert.AreEqual(CellKind.SnakeHead, _canvas.KindAt(44, 13));
+            Assert.AreEqual(CellKind.Empty, _canvas.KindAt(46, 13));
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(30, 13), "'-' en amarillo con VOLUMEN elegido");
+            Assert.AreEqual("VOLVER", Text(36, 15, 6));
+        }
+
+        [Test]
+        public void Opciones_NivelDiezLlenaLaBarraYElNumeroOcupaDosColumnas()
+        {
+            Draw(new StubMenuView(MenuScreen.Options) { VolumeLevel = 10 });
+
+            Assert.AreEqual("10", Text(51, 12, 2));
+            Assert.AreEqual("- o o o o o o o o o @ +", Text(30, 13, 23));
+        }
+
+        [Test]
+        public void Opciones_NivelCeroDejaTodasLasRanurasVacias()
+        {
+            Draw(new StubMenuView(MenuScreen.Options) { VolumeLevel = 0 });
+
+            Assert.AreEqual('0', _canvas.GlyphAt(52, 12));
+            Assert.AreEqual("- . . . . . . . . . . +", Text(30, 13, 23));
+        }
+
+        [Test]
+        public void Opciones_ConVolverElegido_LasFlechasVanEnBlanco()
+        {
+            Draw(new StubMenuView(MenuScreen.Options) { VolumeLevel = 5, Selected = 1 });
+
+            Assert.AreEqual(CellKind.MenuText, _canvas.KindAt(30, 13));
+            Assert.AreEqual(CellKind.MenuText, _canvas.KindAt(52, 13));
+            Assert.AreEqual("o o @ VOLVER", Text(30, 15, 12));
+        }
+
+        [Test]
+        public void Opciones_DesdeElMenu_HudSoloConRecord()
+        {
+            Draw(new StubMenuView(MenuScreen.Options) { OptionsOrigin = MenuScreen.Main }, highScore: 3);
+
+            Assert.AreEqual("BEST 3", Trimmed(0));
+        }
+
+        // ---------------- cartel de abandonar ----------------
+
+        [Test]
+        public void Cartel_BordeDeViboraMuertaYNoElegido()
+        {
+            Draw(new StubMenuView(MenuScreen.ConfirmRestart));
+
+            Assert.AreEqual('x', _canvas.GlyphAt(26, 9));
+            Assert.AreEqual(CellKind.SnakeDead, _canvas.KindAt(26, 9));
+            Assert.AreEqual('x', _canvas.GlyphAt(56, 18));
+            Assert.AreEqual("¿ABANDONAR LA PARTIDA?", Inner(11));
+            Assert.AreEqual("o o @ NO, SEGUIR", Text(30, 14, 16));
+            Assert.AreEqual("SÍ, REINICIAR", Text(36, 16, 13));
+            Assert.AreEqual("ENTER ELEGIR  ESC CANCELAR", Trimmed(26));
+        }
+
+        [Test]
+        public void Cartel_DesdeVolverAlMenu_ElSiLoDice()
+        {
+            Draw(new StubMenuView(MenuScreen.ConfirmQuitToMenu));
+
+            Assert.AreEqual("SÍ, IR AL MENÚ", Text(36, 16, 14));
+        }
+
+        [TestCase(5, 12, "SE PIERDEN 5 PUNTOS")]
+        [TestCase(1, 12, "SE PIERDE 1 PUNTO")]
+        [TestCase(0, 12, "SE PIERDEN 0 PUNTOS")]
+        [TestCase(12, 12, "SE PIERDEN 12 PUNTOS")]   // igualar el récord no es superarlo
+        [TestCase(20, 12, "SE PIERDE TU RÉCORD: 20")] // criterio 12
+        public void Cartel_DiceQueSePierde(int score, int highScore, string expected)
+        {
+            _board.Score = score;
+
+            Draw(new StubMenuView(MenuScreen.ConfirmRestart), highScore);
+
+            Assert.AreEqual(expected, Inner(12));
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(_canvas.Width / 2, 12));
+        }
+
+        // ---------------- casos límite ----------------
+
+        [Test]
+        public void SinMenu_NoDibujaNada()
+        {
+            Draw(new StubMenuView(MenuScreen.None));
+
+            for (int row = 0; row < _canvas.Height; row++)
+                Assert.AreEqual(new string('.', 84), Text(0, row, 84), $"fila {row}");
+        }
+
+        // 📖 El tablero se puede configurar tan chico como 8×8 (cuadro de 20×10): el menú no
+        //    entra, pero tiene que recortarse sin romper nada.
+        [TestCase(MenuScreen.Main)]
+        [TestCase(MenuScreen.Pause)]
+        [TestCase(MenuScreen.Options)]
+        [TestCase(MenuScreen.ConfirmRestart)]
+        public void EnUnCuadroChico_NoExplota(MenuScreen screen)
+        {
+            var canvas = new AsciiCanvas(20, 10);
+            var layer = new MenuLayer(new MenuLayout(canvas.Width, canvas.Height), _palette);
+
+            Assert.DoesNotThrow(() => layer.Draw(canvas, new StubMenuView(screen) { VolumeLevel = 10 }, _board, 99999));
+        }
+
+        [Test]
+        public void EnUnCuadroGrande_ElPanelQuedaCentrado()
+        {
+            var canvas = new AsciiCanvas(100, 31);
+            var layer = new MenuLayer(new MenuLayout(canvas.Width, canvas.Height), _palette);
+
+            layer.Draw(canvas, new StubMenuView(MenuScreen.Main), _board, 0);
+
+            Assert.AreEqual('#', canvas.GlyphAt(26 + 8, 7 + 2));
+            Assert.AreEqual('@', canvas.GlyphAt(34 + 8, 12 + 2));
+        }
+    }
+}

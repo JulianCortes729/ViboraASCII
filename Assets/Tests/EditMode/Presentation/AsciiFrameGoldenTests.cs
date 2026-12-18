@@ -12,8 +12,9 @@ namespace Vibora.Presentation.Tests
     /// <remarks>
     /// 📖 El archivo Golden/frames-golden.txt lo generó el renderer VIEJO, corriendo el
     /// mismo <see cref="FrameGoldenScenario"/>. Si este test falla, el dibujo cambió.
-    /// Si el cambio es a propósito (por ejemplo, la tarea 10 reemplaza los carteles de
-    /// menú y pausa), hay que sacar esos cuadros del guion, no regenerar el golden a ciegas.
+    /// Si el cambio es a propósito, hay que sacar esos cuadros del guion, no regenerar el
+    /// golden a ciegas. Así se hizo en la tarea 10 con los carteles viejos de menú y pausa:
+    /// el menú nuevo se prueba en MenuLayerTests.
     /// Diferencia conocida y aceptada: con un tablero tan angosto que el score no entra,
     /// el renderer viejo hacía esa fila más larga que las demás; el canvas la recorta.
     /// Por eso el guion no tiene ese caso.
@@ -78,9 +79,9 @@ namespace Vibora.Presentation.Tests
 
             public void AdvanceRay(float deltaTime) => _frame.Board.AdvanceRay(deltaTime);
 
-            public string Render(IBoardView board, int highScore, GameState state)
+            public string Render(IBoardView board, int highScore)
             {
-                _frame.Compose(board, highScore, state);
+                _frame.Compose(board, highScore, null);
                 return _frame.Text.ToString();
             }
         }

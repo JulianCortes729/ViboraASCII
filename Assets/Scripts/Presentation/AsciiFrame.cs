@@ -16,7 +16,6 @@ namespace Vibora.Presentation
     /// </remarks>
     public sealed class AsciiFrame
     {
-        private readonly GridModel _grid;
         private readonly AsciiPalette _palette;
 
         // 📖 Los colores se copian de la paleta en cada cuadro (son referencias a strings
@@ -25,27 +24,41 @@ namespace Vibora.Presentation
 
         public AsciiFrame(GridModel grid, AsciiPalette palette, bool drawBorder)
         {
-            _grid = grid ?? throw new ArgumentNullException(nameof(grid));
+            if (grid == null)
+                throw new ArgumentNullException(nameof(grid));
+
             _palette = palette != null ? palette : throw new ArgumentNullException(nameof(palette));
 
             Board = new BoardLayer(grid, palette, drawBorder);
             Canvas = new AsciiCanvas(Board.Columns, Board.Rows);
+            Menu = new MenuLayer(new MenuLayout(Canvas.Width, Canvas.Height), palette);
             Text = new StringBuilder(AsciiSerializer.WorstCaseLength(Canvas.Width, Canvas.Height));
             _hexByKind = new string[AsciiPalette.KindCount];
         }
 
         public BoardLayer Board { get; }
 
+        public MenuLayer Menu { get; }
+
         public AsciiCanvas Canvas { get; }
 
         /// <summary>El último cuadro armado. Se reusa: no guardes la referencia esperando que no cambie.</summary>
         public StringBuilder Text { get; }
 
-        public void Compose(IBoardView board, int highScore, GameState state)
+        /// <param name="menu">El menú a dibujar encima, o null si no hay (jugando o fin de partida).</param>
+        public void Compose(IBoardView board, int highScore, IMenuView? menu)
         {
             Canvas.Fill(' ', CellKind.Empty);
-            Board.Draw(Canvas, board, highScore);
-            OverlayText.Draw(Canvas, state, _grid.Height, Board.Border, _palette);
+
+            // 📖 En el menú principal todavía no hay partida: marco y piso, sin víbora ni
+            //    manzana. En la pausa se ve la partida congelada detrás del panel.
+            if (menu == null || MenuLayout.ShowsBoard(menu))
+                Board.Draw(Canvas, board, highScore);
+            else
+                Board.DrawEmpty(Canvas);
+
+            if (menu != null)
+                Menu.Draw(Canvas, menu, board, highScore);
 
             for (int kind = 0; kind < _hexByKind.Length; kind++)
                 _hexByKind[kind] = _palette.HexOf((CellKind)kind);

@@ -19,7 +19,7 @@ namespace Vibora.Presentation.Tests
 
         void AdvanceRay(float deltaTime);
 
-        string Render(IBoardView board, int highScore, GameState state);
+        string Render(IBoardView board, int highScore);
     }
 
     /// <summary>
@@ -47,15 +47,15 @@ namespace Vibora.Presentation.Tests
         {
             var dump = new StringBuilder();
 
-            void Frame(string label, IBoardView board, int best, GameState state)
+            void Frame(string label, IBoardView board, int best)
             {
                 source.AdvanceRay(FrameTime);
-                string text = source.Render(board, best, state);
+                string text = source.Render(board, best);
                 dump.Append(label).Append('\t').Append(Hash(text)).Append('\n');
                 onFrame?.Invoke(label, text);
             }
 
-            // Tablero chico con marco: menú, partida entera, pausa y fin.
+            // Tablero chico con marco: partida entera y fin.
             PlayGame("chico", new GridModel(12, 8), drawBorder: true, best: 3, maxTicks: 400, source, Frame);
 
             // Tablero chico sin marco: sin marco no hay fila de score.
@@ -67,15 +67,15 @@ namespace Vibora.Presentation.Tests
             // Casos que una partida jugada sola no alcanza: ganar y números enormes.
             var grid = new GridModel(40, 25);
             source.Begin(grid, drawBorder: true);
-            Frame("ganada", FakeBoard.Won(grid, score: 997), 997, GameState.GameOver);
-            Frame("numeros-grandes", FakeBoard.Playing(grid, score: 1234567), int.MaxValue, GameState.Playing);
-            Frame("numeros-grandes-fin", FakeBoard.Lost(grid, score: 0), 0, GameState.GameOver);
+            Frame("ganada", FakeBoard.Won(grid, score: 997), 997);
+            Frame("numeros-grandes", FakeBoard.Playing(grid, score: 1234567), int.MaxValue);
+            Frame("numeros-grandes-fin", FakeBoard.Lost(grid, score: 0), 0);
 
             return dump.ToString();
         }
 
         private static void PlayGame(string name, GridModel grid, bool drawBorder, int best, int maxTicks,
-            IFrameSource source, Action<string, IBoardView, int, GameState> frame)
+            IFrameSource source, Action<string, IBoardView, int> frame)
         {
             source.Begin(grid, drawBorder);
 
@@ -83,7 +83,10 @@ namespace Vibora.Presentation.Tests
             var snake = new SnakeModel(grid, new GridPos(grid.Width / 2, grid.Height / 2), Direction.Right, 3);
             var loop = new GameLoop(snake, input, new FoodSpawner(grid, new SystemRandom(Seed)));
 
-            frame($"{name}/menu", loop, best, GameState.MainMenu);
+            // 📖 Hasta la tarea 10 acá había un cuadro con el cartel viejo del menú. El cartel
+            //    ya no existe, pero el cuadro también avanzaba el rayo: se conserva ese avance
+            //    para que el resto del volcado siga dando idéntico al golden original.
+            source.AdvanceRay(FrameTime);
 
             for (int tick = 0; tick < maxTicks && !loop.IsOver; tick++)
             {
@@ -97,20 +100,20 @@ namespace Vibora.Presentation.Tests
                 if (loop.Score > scoreBefore)
                     source.TriggerRay(loop.SnakeHead);
 
-                GameState state = loop.IsOver ? GameState.GameOver : GameState.Playing;
-                frame($"{name}/paso{tick}", loop, best, state);
+                frame($"{name}/paso{tick}", loop, best);
 
                 // 📖 El juego redibuja cada cuadro mientras hay rayo. Acá se dibujan siempre 7 por
                 //    paso, haya rayo o no: más cuadros comparados y el guion no depende del rayo.
                 for (int extra = 1; extra < FramesPerTick && !loop.IsOver; extra++)
-                    frame($"{name}/paso{tick}.{extra}", loop, best, state);
+                    frame($"{name}/paso{tick}.{extra}", loop, best);
 
+                // 📖 Lo mismo con el cuadro del cartel viejo de pausa (ver arriba).
                 if (tick == 5)
-                    frame($"{name}/pausa", loop, best, GameState.Paused);
+                    source.AdvanceRay(FrameTime);
             }
 
             // Por si se terminó por tope sin chocar: el último cuadro queda en el volcado igual.
-            frame($"{name}/final", loop, best, loop.IsOver ? GameState.GameOver : GameState.Playing);
+            frame($"{name}/final", loop, best);
         }
 
         /// <summary>Va hacia la manzana sin chocar, si puede. Determinista: mismo tablero, misma decisión.</summary>

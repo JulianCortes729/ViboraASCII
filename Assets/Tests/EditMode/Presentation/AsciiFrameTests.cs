@@ -39,26 +39,29 @@ namespace Vibora.Presentation.Tests
         {
             var frame = new AsciiFrame(_grid, _palette, drawBorder: true);
 
-            frame.Compose(_loop, 0, GameState.Playing);
+            frame.Compose(_loop, 0, null);
 
             Assert.AreEqual(27, frame.Text.ToString().Split('\n').Length);
         }
 
         // 📖 Es la versión automática de "0 B en el marcador BuildFrame" del profiler:
         //    Compose es exactamente lo que mide ese marcador.
-        [TestCase(GameState.Playing)]
-        [TestCase(GameState.Paused)]
-        [TestCase(GameState.MainMenu)]
-        [TestCase(GameState.GameOver)]
-        public void Compose_NoAlocaMemoria(GameState state)
+        [TestCase(MenuScreen.None)]
+        [TestCase(MenuScreen.Main)]
+        [TestCase(MenuScreen.Pause)]
+        [TestCase(MenuScreen.Options)]
+        [TestCase(MenuScreen.ConfirmRestart)]
+        [TestCase(MenuScreen.ConfirmQuitToMenu)]
+        public void Compose_NoAlocaMemoria(MenuScreen screen)
         {
             var frame = new AsciiFrame(_grid, _palette, drawBorder: true);
             frame.Board.TriggerRay(_loop.SnakeHead);
+            IMenuView? menu = screen == MenuScreen.None ? null : new StubMenuView(screen) { VolumeLevel = 7 };
 
             // Una pasada de calentamiento: la primera llamada puede armar caches de Unity.
-            frame.Compose(_loop, 12345, state);
+            frame.Compose(_loop, 12345, menu);
 
-            Assert.That(() => frame.Compose(_loop, 12345, state), Is.Not.AllocatingGCMemory());
+            Assert.That(() => frame.Compose(_loop, 12345, menu), Is.Not.AllocatingGCMemory());
         }
 
         [Test]

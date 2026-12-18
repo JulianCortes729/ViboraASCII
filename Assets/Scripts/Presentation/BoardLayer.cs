@@ -62,7 +62,23 @@ namespace Vibora.Presentation
         /// <summary>Pinta el tablero entero en el canvas, empezando en la esquina (0,0).</summary>
         public void Draw(AsciiCanvas canvas, IBoardView board, int highScore)
         {
-            bool hasFood = board.TryGetFood(out GridPos food);
+            DrawCells(canvas, board);
+
+            if (Border > 0)
+                DrawHud(canvas, board, highScore);
+        }
+
+        /// <summary>
+        /// Solo el marco y el piso: sin víbora, manzana, rayo ni score. Es el fondo del menú
+        /// principal, donde todavía no hay partida.
+        /// </summary>
+        public void DrawEmpty(AsciiCanvas canvas) => DrawCells(canvas, null);
+
+        /// <param name="board">null = tablero vacío (solo marco y piso).</param>
+        private void DrawCells(AsciiCanvas canvas, IBoardView? board)
+        {
+            GridPos food = default;
+            bool hasFood = board != null && board.TryGetFood(out food);
 
             // 📖 Se recorre de -Border a Width+Border: las celdas de afuera de la grilla
             //    son el marco, y se pintan con la misma regla que el resto.
@@ -70,7 +86,11 @@ namespace Vibora.Presentation
             {
                 for (int x = -Border; x < _grid.Width + Border; x++)
                 {
-                    CellKind kind = KindAt(new GridPos(x, y), board, hasFood, food);
+                    var position = new GridPos(x, y);
+                    CellKind kind = board != null
+                        ? KindAt(position, board, hasFood, food)
+                        : _grid.Contains(position) ? CellKind.Empty : CellKind.Wall;
+
                     int column = (x + Border) * CharsPerCell;
                     int row = y + Border;
 
@@ -81,9 +101,6 @@ namespace Vibora.Presentation
                         canvas.Put(column + pad, row, ' ', kind);
                 }
             }
-
-            if (Border > 0)
-                DrawHud(canvas, board, highScore);
         }
 
         /// <summary>El score centrado sobre el marco de arriba, tapando el marco.</summary>

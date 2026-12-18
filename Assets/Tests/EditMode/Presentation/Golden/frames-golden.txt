@@ -1,4 +1,3 @@
-chico/menu	31d7cff740719df4
 chico/paso0	fe1e260dafb657c3
 chico/paso0.1	fe1e260dafb657c3
 chico/paso0.2	fe1e260dafb657c3
@@ -41,7 +40,6 @@ chico/paso5.3	45e68cfd3876833d
 chico/paso5.4	45e68cfd3876833d
 chico/paso5.5	45e68cfd3876833d
 chico/paso5.6	45e68cfd3876833d
-chico/pausa	03528b6ceb0cd623
 chico/paso6	3eadca2148100fbf
 chico/paso6.1	3eadca2148100fbf
 chico/paso6.2	3eadca2148100fbf
@@ -2410,7 +2408,6 @@ chico/paso343.5	ee1d3ed591df515b
 chico/paso343.6	ee1d3ed591df515b
 chico/paso344	db43f3482398533f
 chico/final	db43f3482398533f
-sinmarco/menu	b5e649ac671630c3
 sinmarco/paso0	4de695a34cd38e93
 sinmarco/paso0.1	4de695a34cd38e93
 sinmarco/paso0.2	4de695a34cd38e93
@@ -2453,7 +2450,6 @@ sinmarco/paso5.3	a42de4c046c46716
 sinmarco/paso5.4	a42de4c046c46716
 sinmarco/paso5.5	a42de4c046c46716
 sinmarco/paso5.6	a42de4c046c46716
-sinmarco/pausa	553ab77aed0d1f91
 sinmarco/paso6	1ec7643b2f2f821d
 sinmarco/paso6.1	1ec7643b2f2f821d
 sinmarco/paso6.2	1ec7643b2f2f821d
@@ -4822,7 +4818,6 @@ sinmarco/paso343.5	7a772b5ed9eeecf3
 sinmarco/paso343.6	7a772b5ed9eeecf3
 sinmarco/paso344	85676fc23ba1967d
 sinmarco/final	85676fc23ba1967d
-real/menu	8ec7877ffbb51bba
 real/paso0	83183c65fc63aa05
 real/paso0.1	83183c65fc63aa05
 real/paso0.2	83183c65fc63aa05
@@ -4865,7 +4860,6 @@ real/paso5.3	3d5fd70d4492b95a
 real/paso5.4	3d5fd70d4492b95a
 real/paso5.5	3d5fd70d4492b95a
 real/paso5.6	3d5fd70d4492b95a
-real/pausa	3f825a8620fe079d
 real/paso6	abd323fa8886842e
 real/paso6.1	abd323fa8886842e
 real/paso6.2	abd323fa8886842e

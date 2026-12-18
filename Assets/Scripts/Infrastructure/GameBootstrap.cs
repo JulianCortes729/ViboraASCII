@@ -58,7 +58,9 @@ namespace Vibora.Infrastructure
         private GridModel? _grid;
         private HighScoreTracker? _highScoreTracker;
         private SfxVolume? _sfxVolume;
+        private MenuDirector? _menu;
         private bool _needsRedraw;
+        private bool _reportedMenuMismatch;
         private const string ScoreFileName = "highscore.json";
         private const string SettingsFileName = "settings.json";
         private readonly GameStateMachine _states = new GameStateMachine();
@@ -110,22 +112,53 @@ namespace Vibora.Infrastructure
             _sfx?.SetVolume(_sfxVolume.Gain);
             Debug.Log($"[{nameof(GameBootstrap)}] Volumen de efectos: {_sfxVolume.Level}/{SfxVolume.MaxLevel} (ganancia {_sfxVolume.Gain:0.00}).");
 
+            _menu = new MenuDirector(new MenuFlow(_sfxVolume));
+
             BuildNewGame();
             _tickDriver.Pause();
+
+            // 📖 La sesión arranca en MainMenu (GameStateMachine), así que el menú arranca abierto.
+            OpenMenu(MenuScreen.Main);
         }
 
+        // 📖 El ruteo depende del estado de la sesión: jugando solo importa la pausa; en el fin
+        //    de partida, Enter reinicia y Escape vuelve al menú; con un menú abierto, todo va
+        //    al MenuDirector, que devuelve qué pasó.
         private void Update()
         {
-            if (_inputReader == null)
+            if (_inputReader == null || _menu == null)
                 return;
 
-            if (_inputReader.ConsumeConfirm())
-                Apply(_states.Confirm());
+            switch (_states.Current)
+            {
+                case GameState.Playing:
+                    // 📖 Enter no hace nada jugando, pero se descarta igual: si quedara pendiente,
+                    //    al morir reiniciaría la partida solo.
+                    _inputReader.ConsumeConfirm();
 
-            if (_inputReader.ConsumePause())
-                Apply(_states.TogglePause());
+                    if (_inputReader.ConsumePause())
+                        Apply(_states.TogglePause());
+                    break;
 
-         
+                case GameState.GameOver:
+                    // 📖 Volver al menú desde acá no pide confirmación: el récord ya se guardó.
+                    if (_inputReader.ConsumeConfirm())
+                        Apply(_states.Confirm());
+                    else if (_inputReader.ConsumePause())
+                        Apply(_states.QuitToMainMenu());
+                    break;
+
+                default:
+                    // 📖 Escape está en UI/Cancel y en Player/Pause: se consumen los dos, con |
+                    //    y no con ||, para que no quede ninguno pendiente para el cuadro siguiente.
+                    bool back = _inputReader.ConsumeCancel() | _inputReader.ConsumePause();
+                    bool submit = _inputReader.ConsumeConfirm();
+                    bool hasDirection = _inputReader.TryConsumeNavigate(out Direction direction);
+
+                    var frame = new MenuInputFrame(hasDirection, direction, submit, back);
+                    ApplyMenu(_menu.Update(frame, Time.unscaledDeltaTime));
+                    break;
+            }
         }
 
         /// <summary>
@@ -210,35 +243,108 @@ namespace Vibora.Infrastructure
             
         }
 
+        /// <summary>Lo que pidió el menú: casi todo pasa por la máquina de estados y termina en <see cref="Apply"/>.</summary>
+        private void ApplyMenu(MenuStep step)
+        {
+            switch (step.Command)
+            {
+                case MenuCommand.StartGame:
+                    Apply(_states.StartGame());
+                    break;
+                case MenuCommand.Resume:
+                    Apply(_states.Resume());
+                    break;
+                case MenuCommand.Restart:
+                    // 📖 Restart nunca devuelve Ended: abandonar no envía el puntaje al récord.
+                    Apply(_states.Restart());
+                    break;
+                case MenuCommand.QuitToMainMenu:
+                    Apply(_states.QuitToMainMenu());
+                    break;
+                case MenuCommand.Quit:
+                    QuitGame();
+                    break;
+                case MenuCommand.VolumeChanged:
+                    // 📖 El nivel ya quedó guardado (lo cambió MenuFlow). Acá se aplica al
+                    //    sonido y se reproduce una prueba al volumen nuevo.
+                    if (_sfxVolume != null)
+                        _sfx?.SetVolume(_sfxVolume.Gain);
+                    _sfx?.PlayEat();
+                    break;
+            }
+
+            if (step.NeedsRedraw)
+                _needsRedraw = true;
+        }
+
+        /// <summary>
+        /// El único lugar que sincroniza la sesión, el menú, el input y el metrónomo. Si algo
+        /// cambia de estado, pasa por acá.
+        /// </summary>
         private void Apply(StateChange change)
         {
             switch (change)
             {
                 case StateChange.GameStarted:
                     BuildNewGame();
+                    CloseMenu();
                     _tickDriver?.Resume();
                     break;
                 case StateChange.Paused:
                     _tickDriver?.Pause();
-                    _needsRedraw = true;
+                    OpenMenu(MenuScreen.Pause);
                     break;
                 case StateChange.Resumed:
-                    // 📖 Durante la pausa el lector siguió encolando giros: el player loop de Unity
-                    //    no se entera de que el metrónomo está frenado. Se descartan al reanudar.
-                    _inputReader?.Clear();
+                    // 📖 CloseMenu pasa el lector a modo juego, y eso descarta lo pendiente: las
+                    //    flechas usadas para navegar la pausa no giran la víbora al continuar.
+                    CloseMenu();
                     _tickDriver?.Resume();
-                    _needsRedraw = true;
                     break;
                 case StateChange.Ended:
                     _tickDriver?.Pause();
+                    break;
+                case StateChange.ReturnedToMenu:
+                    _tickDriver?.Pause();
+                    OpenMenu(MenuScreen.Main);
                     break;
                 case StateChange.None:
                     break;
             }
         }
 
+        private void OpenMenu(MenuScreen screen)
+        {
+            if (screen == MenuScreen.Pause)
+                _menu?.OpenPause();
+            else
+                _menu?.OpenMain();
+
+            _inputReader?.SetMode(InputMode.Menu);
+
+            // 📖 Regla 21: el puntero se ve en los menús y se oculta jugando.
+            Cursor.visible = true;
+            _needsRedraw = true;
+        }
+
+        private void CloseMenu()
+        {
+            _menu?.Close();
+            _inputReader?.SetMode(InputMode.Game);
+            Cursor.visible = false;
+            _needsRedraw = true;
+        }
+
+        /// <summary>SALIR. En el editor Application.Quit no hace nada: queda solo el log (regla 20).</summary>
+        private void QuitGame()
+        {
+            Debug.Log($"[{nameof(GameBootstrap)}] Salir.");
+            Application.Quit();
+        }
+
         private void LateUpdate()
         {
+            CheckMenuMatchesSession();
+
             if (_renderer == null) return;
             if (!_needsRedraw && !_renderer.HasActiveRayEffect) return;
             
@@ -251,7 +357,27 @@ namespace Vibora.Infrastructure
             if (_loop == null || _renderer == null || _highScoreTracker == null)
                 return;
 
-            _renderer.Render(_loop, _highScoreTracker.Best, _states.Current);
+            IMenuView? menu = _menu != null && _menu.IsOpen ? _menu : null;
+            _renderer.Render(_loop, _highScoreTracker.Best, menu);
+        }
+
+        /// <summary>
+        /// Solo en el editor: avisa si la sesión y el menú se desincronizaron (por ejemplo,
+        /// Paused sin menú abierto). Avisa una vez, no en cada cuadro.
+        /// </summary>
+        [System.Diagnostics.Conditional("UNITY_EDITOR")]
+        private void CheckMenuMatchesSession()
+        {
+            if (_menu == null || _reportedMenuMismatch)
+                return;
+
+            bool shouldBeOpen = _states.Current == GameState.MainMenu || _states.Current == GameState.Paused;
+
+            if (shouldBeOpen == _menu.IsOpen)
+                return;
+
+            _reportedMenuMismatch = true;
+            Debug.LogError($"[{nameof(GameBootstrap)}] Sesión en {_states.Current} y menú en {_menu.Screen}: no coinciden.", this);
         }
     }
 }
