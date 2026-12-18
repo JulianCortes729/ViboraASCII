@@ -157,6 +157,82 @@ namespace Vibora.Presentation
 
         public int PanelRightColumn => PanelRight + OffsetX;
 
+        // ---------------- animaciones del panel ----------------
+
+        /// <summary>
+        /// Parte de la apertura que ocupa la línea central creciendo a lo ancho. El resto es
+        /// la separación de los bordes: 40 + 80 ms de los 120 de abrir la pausa (spec, "Feedback").
+        /// </summary>
+        public const float OpenLinePart = 1f / 3f;
+
+        /// <summary>
+        /// Parte del cambio de pantalla en la que el borde cambia de alto. En el resto se
+        /// tipea el título, y al final aparece el contenido.
+        /// </summary>
+        public const float SwitchBorderPart = 1f / 3f;
+
+        /// <summary>
+        /// La forma del panel en un instante de su animación.
+        /// </summary>
+        /// <param name="screen">La pantalla que se muestra (o se está mostrando).</param>
+        /// <param name="from">De qué pantalla viene un cambio en curso (None si no hay).</param>
+        /// <param name="openness">0 = cerrado, 1 = abierto (<see cref="PanelTransition.Openness"/>).</param>
+        /// <param name="switchProgress">1 = sin cambio de pantalla en curso.</param>
+        public PanelFrame PanelFrameAt(MenuScreen screen, MenuScreen from, float openness, float switchProgress)
+        {
+            if (screen == MenuScreen.None || openness <= 0f)
+                return PanelFrame.Hidden;
+
+            (int top, int bottom) = PanelRows(screen);
+            int left = PanelLeftColumn;
+            int right = PanelRightColumn;
+
+            if (openness < 1f)
+            {
+                // 📖 Abriendo o cerrando: primero una línea de '#' en la fila del medio que
+                //    crece desde el centro, de a una celda por lado; después los bordes de
+                //    arriba y de abajo se separan de esa línea. Cerrar es lo mismo al revés.
+                int center = (top + bottom) / 2;
+
+                if (openness < OpenLinePart)
+                {
+                    int halfCells = ((right - left) / 2 + 1) / 2;
+                    int shown = Math.Clamp((int)Math.Ceiling(openness / OpenLinePart * halfCells), 1, halfCells);
+                    int middle = left + (halfCells - 1) * 2;
+
+                    return new PanelFrame(center, center, middle - (shown - 1) * 2, middle + shown * 2, 0, false);
+                }
+
+                float spread = (openness - OpenLinePart) / (1f - OpenLinePart);
+                return new PanelFrame(Lerp(center, top, spread), Lerp(center, bottom, spread), left, right, 0, false);
+            }
+
+            int titleLength = TitleOf(screen).Length;
+
+            if (switchProgress < 1f && from != MenuScreen.None)
+            {
+                // 📖 Cambio de pantalla: el contenido se borra, el borde estira o encoge su alto
+                //    hasta el de la pantalla nueva, se tipea el título y recién al final
+                //    aparecen los ítems.
+                if (switchProgress < SwitchBorderPart)
+                {
+                    (int fromTop, int fromBottom) = PanelRows(from);
+                    float resize = switchProgress / SwitchBorderPart;
+
+                    return new PanelFrame(Lerp(fromTop, top, resize), Lerp(fromBottom, bottom, resize), left, right, 0, false);
+                }
+
+                float typing = (switchProgress - SwitchBorderPart) / (1f - SwitchBorderPart);
+                return new PanelFrame(top, bottom, left, right, (int)(typing * titleLength), false);
+            }
+
+            return new PanelFrame(top, bottom, left, right, titleLength, true);
+        }
+
+        /// <summary>De <paramref name="from"/> a <paramref name="to"/>, redondeado a la fila más cercana.</summary>
+        private static int Lerp(int from, int to, float t)
+            => from + (int)Math.Round((to - from) * Math.Clamp(t, 0f, 1f), MidpointRounding.AwayFromZero);
+
         public int TitleRow(MenuScreen screen) => OffsetY + screen switch
         {
             MenuScreen.Main => 9,

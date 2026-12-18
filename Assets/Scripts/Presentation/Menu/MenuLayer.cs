@@ -44,19 +44,30 @@ namespace Vibora.Presentation
                 DrawBestOnly(canvas, highScore);
 
             DrawCentered(canvas, _layout.HelpRow, MenuLayout.HelpOf(screen), padded: true);
-            DrawPanel(canvas, screen);
-            DrawCentered(canvas, _layout.TitleRow(screen), MenuLayout.TitleOf(screen), padded: false);
 
-            if (screen == MenuScreen.Main)
-                DrawTitleSnake(canvas, menu.TitleSnakeDead);
+            // 📖 La forma del panel depende de la animación: abriéndose, cerrándose o
+            //    cambiando de pantalla. Quieto es el panel completo de las tablas.
+            PanelFrame frame = _layout.PanelFrameAt(screen, menu.SwitchedFrom, menu.PanelOpenness, menu.ScreenSwitchProgress);
 
-            if (MenuLayout.IsConfirm(screen))
-                DrawLoss(canvas, board.Score, highScore);
+            if (frame.IsVisible)
+            {
+                DrawPanel(canvas, screen, frame);
+                DrawTitle(canvas, screen, frame.TitleLength);
+            }
 
-            DrawItems(canvas, menu);
+            if (frame.ShowContent)
+            {
+                if (screen == MenuScreen.Main)
+                    DrawTitleSnake(canvas, menu.TitleSnakeDead);
 
-            if (screen == MenuScreen.Options)
-                DrawVolume(canvas, menu);
+                if (MenuLayout.IsConfirm(screen))
+                    DrawLoss(canvas, board.Score, highScore);
+
+                DrawItems(canvas, menu);
+
+                if (screen == MenuScreen.Options)
+                    DrawVolume(canvas, menu);
+            }
 
             // 📖 Al final: el rayo solo pinta lo que quedó vacío (piso o interior del panel),
             //    nunca texto ni bordes. Por eso todo lo demás tiene que estar dibujado antes.
@@ -77,12 +88,12 @@ namespace Vibora.Presentation
             canvas.PutText(column, row, " ", CellKind.Hud);
         }
 
-        private void DrawPanel(AsciiCanvas canvas, MenuScreen screen)
+        private void DrawPanel(AsciiCanvas canvas, MenuScreen screen, PanelFrame frame)
         {
-            (int top, int bottom) = _layout.PanelRows(screen);
-            int left = _layout.PanelLeftColumn;
-            int width = _layout.PanelRightColumn - left + 1;
-            int height = bottom - top + 1;
+            int left = frame.Left;
+            int top = frame.Top;
+            int width = frame.Right - left + 1;
+            int height = frame.Bottom - top + 1;
 
             // 📖 El cartel de abandonar se bordea con la víbora muerta: es la única pantalla
             //    que puede costarte la partida, y se tiene que notar.
@@ -92,6 +103,18 @@ namespace Vibora.Presentation
             //    después el borde, con paso 2: el mismo "# # #" del marco del tablero.
             canvas.FillRect(left, top, width, height, ' ', CellKind.Empty);
             canvas.DrawBox(left, top, width, height, _palette.GlyphOf(borderKind), borderKind, horizontalStep: 2);
+        }
+
+        /// <summary>El título centrado, con solo las primeras <paramref name="length"/> letras (se está tipeando).</summary>
+        private void DrawTitle(AsciiCanvas canvas, MenuScreen screen, int length)
+        {
+            string title = MenuLayout.TitleOf(screen);
+            int column = _layout.CenteredColumn(title.Length);
+            int row = _layout.TitleRow(screen);
+            int count = Math.Min(length, title.Length);
+
+            for (int i = 0; i < count; i++)
+                canvas.Put(column + i, row, title[i], CellKind.Hud);
         }
 
         /// <summary>La víbora del título: 9 segmentos y la cabeza, debajo de las letras.</summary>

@@ -70,6 +70,9 @@ namespace Vibora.Infrastructure
 
         // 📖 SALIR espera a que termine el sonido de morir. -1 = no se está saliendo.
         private float _quitAt = -1f;
+
+        // 📖 Tiempo desde que terminó la partida: Escape se ignora un rato para que se vea la muerte.
+        private float _gameOverElapsed;
         private const string ScoreFileName = "highscore.json";
         private const string SettingsFileName = "settings.json";
         private readonly GameStateMachine _states = new GameStateMachine();
@@ -172,10 +175,14 @@ namespace Vibora.Infrastructure
                     break;
 
                 case GameState.GameOver:
+                    _gameOverElapsed += Time.unscaledDeltaTime;
+
                     // 📖 Volver al menú desde acá no pide confirmación: el récord ya se guardó.
+                    //    El Escape de los primeros 300 ms se consume igual, para que no quede
+                    //    pendiente y salte apenas termina el bloqueo.
                     if (_inputReader.ConsumeConfirm())
                         Apply(_states.Confirm());
-                    else if (_inputReader.ConsumePause())
+                    else if (_inputReader.ConsumePause() && _gameOverElapsed >= _menuTimings.EscapeIgnoreAfterDeath)
                         Apply(_states.QuitToMainMenu());
                     break;
 
@@ -389,6 +396,7 @@ namespace Vibora.Infrastructure
                     break;
                 case StateChange.Ended:
                     _tickDriver?.Pause();
+                    _gameOverElapsed = 0f;
                     break;
                 case StateChange.ReturnedToMenu:
                     _tickDriver?.Pause();

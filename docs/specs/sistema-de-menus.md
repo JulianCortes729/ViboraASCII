@@ -767,6 +767,22 @@ Cada una de medio día o menos, en orden, y verificable.
     suena el de morir, el menú deja de responder y la app se cierra cuando termina el sonido (en el
     editor, el menú vuelve a la vida). Nuevo parámetro: la flecha roja del tope dura 120 ms.
 15. **`PanelTransition`** y cambios de pantalla dentro del panel. *Verifica:* tests + Escape repetido.
+    **Hecho (código y tests; falta el playtest de Escape repetido):** `PanelTransition` (C# puro) lleva
+    el tiempo: `Openness` de 0 a 1 para abrir y cerrar (cerrar a mitad de una apertura arranca desde
+    donde estaba) y `SwitchProgress` para los cambios de pantalla. La forma la calcula
+    `MenuLayout.PanelFrameAt` (struct `PanelFrame`) y la dibuja `MenuLayer`. Abrir la pausa: el
+    primer tercio (40 ms) es la línea del medio creciendo desde el centro de a una celda por lado, y
+    el resto (80 ms) los bordes separándose; cerrar es lo mismo al revés (100 ms), y recién al
+    terminar el director avisa `Resume` (CONTINUAR, o Escape en la pausa). Cambio de pantalla
+    (150 ms): el contenido se borra; en el primer tercio el borde cambia de alto hasta el de la
+    pantalla nueva y en el resto se tipea el título; los ítems aparecen al final. **Desvío de la
+    spec:** en vez de "1 fila cada 20 ms" y "10 ms por letra", las dos partes se reparten la duración
+    del `MenuConfig`, para que el cambio dure siempre 150 ms (el título del cartel tiene 22
+    caracteres). Mientras el panel se mueve el menú no responde (como mucho 150 ms): lo que no se ve
+    no se puede elegir, y un Escape no cierra una pausa que se está abriendo. El cursor sale de la
+    pared cuando aparece el contenido. Bloqueos: Escape se ignora 200 ms después de volver de un
+    subpanel (las flechas no), y en el fin de partida Escape se ignora 300 ms (`GameBootstrap`). El
+    menú principal sigue apareciendo armado hasta la intro (tareas 16 a 18).
 16. **Intro completa, parte 1**: `IntroTimeline` con negro, anticipación, marco y piso, + `AsciiNoise`.
     *Verifica:* tests de tiempos + verla.
 17. **Intro completa, parte 2**: panel, título con interferencia y glitch, víbora que come y revelado por

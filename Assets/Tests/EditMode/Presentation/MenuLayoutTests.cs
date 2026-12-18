@@ -274,5 +274,104 @@ namespace Vibora.Presentation.Tests
 
             Assert.AreEqual(expected, MenuLayout.ShowsBoard(menu));
         }
+
+        // ---------------- animaciones del panel (tarea 15) ----------------
+        // 📖 La pausa: bordes en las filas 7 y 19, línea del medio en la 13, columnas 26 a 56.
+
+        [Test]
+        public void PanelQuieto_EsElDeLasTablas()
+        {
+            PanelFrame frame = _layout.PanelFrameAt(MenuScreen.Pause, MenuScreen.None, 1f, 1f);
+
+            Assert.IsTrue(frame.IsVisible);
+            Assert.AreEqual((7, 19, 26, 56), (frame.Top, frame.Bottom, frame.Left, frame.Right));
+            Assert.AreEqual(MenuLayout.PauseTitle.Length, frame.TitleLength);
+            Assert.IsTrue(frame.ShowContent);
+        }
+
+        [TestCase(0f)]
+        [TestCase(-0.5f)]
+        public void PanelCerrado_NoSeVe(float openness)
+        {
+            Assert.IsFalse(_layout.PanelFrameAt(MenuScreen.Pause, MenuScreen.None, openness, 1f).IsVisible);
+        }
+
+        [Test]
+        public void AlEmpezarAAbrir_EsUnaLineaDeDosCeldasEnElMedio()
+        {
+            PanelFrame frame = _layout.PanelFrameAt(MenuScreen.Pause, MenuScreen.None, 0.01f, 1f);
+
+            Assert.AreEqual((13, 13, 40, 42), (frame.Top, frame.Bottom, frame.Left, frame.Right));
+            Assert.AreEqual(0, frame.TitleLength);
+            Assert.IsFalse(frame.ShowContent);
+        }
+
+        [Test]
+        public void AlTerminarLaLinea_OcupaTodoElAncho()
+        {
+            PanelFrame frame = _layout.PanelFrameAt(MenuScreen.Pause, MenuScreen.None, 0.33f, 1f);
+
+            Assert.AreEqual((13, 13, 26, 56), (frame.Top, frame.Bottom, frame.Left, frame.Right));
+        }
+
+        [Test]
+        public void AMitadDeLaSeparacion_LosBordesVanPorLaMitad()
+        {
+            PanelFrame frame = _layout.PanelFrameAt(MenuScreen.Pause, MenuScreen.None, 2f / 3f, 1f);
+
+            Assert.AreEqual((10, 16, 26, 56), (frame.Top, frame.Bottom, frame.Left, frame.Right));
+            Assert.IsFalse(frame.ShowContent, "el contenido aparece recién abierto del todo");
+        }
+
+        [Test]
+        public void MientrasSeAbre_ElPanelNuncaSeAchica()
+        {
+            int lastHeight = 0;
+            int lastWidth = 0;
+
+            for (int step = 1; step < 100; step++)
+            {
+                PanelFrame frame = _layout.PanelFrameAt(MenuScreen.Pause, MenuScreen.None, step / 100f, 1f);
+                int height = frame.Bottom - frame.Top;
+                int width = frame.Right - frame.Left;
+
+                Assert.GreaterOrEqual(height, lastHeight, $"alto en {step} %");
+                Assert.GreaterOrEqual(width, lastWidth, $"ancho en {step} %");
+                Assert.AreEqual(0, frame.Left % 2, "el borde cae en columna par, como el marco");
+                lastHeight = height;
+                lastWidth = width;
+            }
+        }
+
+        // 📖 De la pausa (7-19) a Opciones (8-17): el borde cambia de alto, se tipea
+        //    "O P C I O N E S" (15 caracteres) y al final aparece el contenido.
+        [Test]
+        public void CambioDePantalla_AlEmpezarTieneElAltoDeLaAnterior()
+        {
+            PanelFrame frame = _layout.PanelFrameAt(MenuScreen.Options, MenuScreen.Pause, 1f, 0f);
+
+            Assert.AreEqual((7, 19), (frame.Top, frame.Bottom));
+            Assert.AreEqual(0, frame.TitleLength);
+            Assert.IsFalse(frame.ShowContent, "el contenido se borra");
+        }
+
+        [Test]
+        public void CambioDePantalla_DespuesDelBordeSeTipeaElTitulo()
+        {
+            PanelFrame frame = _layout.PanelFrameAt(MenuScreen.Options, MenuScreen.Pause, 1f, 2f / 3f);
+
+            Assert.AreEqual((8, 17), (frame.Top, frame.Bottom), "ya tiene el alto nuevo");
+            Assert.AreEqual(7, frame.TitleLength, "mitad del título");
+            Assert.IsFalse(frame.ShowContent);
+        }
+
+        [Test]
+        public void CambioDePantallaTerminado_EsElPanelCompleto()
+        {
+            PanelFrame frame = _layout.PanelFrameAt(MenuScreen.Options, MenuScreen.Pause, 1f, 1f);
+
+            Assert.AreEqual((8, 17), (frame.Top, frame.Bottom));
+            Assert.IsTrue(frame.ShowContent);
+        }
     }
 }

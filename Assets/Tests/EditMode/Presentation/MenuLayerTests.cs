@@ -323,6 +323,58 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(CellKind.Hud, _canvas.KindAt(34, 26), "la ayuda no");
         }
 
+        // ---------------- animaciones del panel (tarea 15) ----------------
+
+        [Test]
+        public void PanelAbriendose_EsUnaLineaYNoHayContenido()
+        {
+            Draw(new StubMenuView(MenuScreen.Pause) { PanelOpenness = 0.01f });
+
+            Assert.AreEqual("# #", Text(40, 13, 3), "la línea del medio, dos celdas");
+            Assert.AreEqual('.', _canvas.GlyphAt(38, 13), "todavía no llegó al ancho entero");
+            Assert.AreEqual('.', _canvas.GlyphAt(40, 12), "arriba de la línea se sigue viendo lo de atrás");
+            Assert.AreEqual('.', _canvas.GlyphAt(36, 11), "CONTINUAR no está");
+            Assert.AreEqual("ENTER ELEGIR  ESC CONTINUAR", Trimmed(26), "la ayuda sí");
+        }
+
+        [Test]
+        public void PanelCerrado_SoloQuedaLaAyuda()
+        {
+            Draw(new StubMenuView(MenuScreen.Pause) { PanelOpenness = 0f });
+
+            for (int row = 1; row < 26; row++)
+                Assert.AreEqual(new string('.', 84), Text(0, row, 84), $"fila {row}");
+        }
+
+        [Test]
+        public void CambiandoDePantalla_SeTipeaElTituloSinElContenido()
+        {
+            Draw(new StubMenuView(MenuScreen.Options)
+            {
+                OptionsOrigin = MenuScreen.Pause,
+                SwitchedFrom = MenuScreen.Pause,
+                ScreenSwitchProgress = 2f / 3f,
+            });
+
+            Assert.AreEqual("O P C I", Inner(10));
+            Assert.AreEqual("", Inner(12), "VOLUMEN todavía no");
+            Assert.AreEqual("", Inner(13), "la barra tampoco");
+            Assert.AreEqual('#', _canvas.GlyphAt(26, 8), "el borde ya tiene el alto de Opciones");
+        }
+
+        [Test]
+        public void CambiandoAlCartel_ElBordeYaEsDeViboraMuerta()
+        {
+            Draw(new StubMenuView(MenuScreen.ConfirmRestart)
+            {
+                SwitchedFrom = MenuScreen.Pause,
+                ScreenSwitchProgress = 0.01f,
+            });
+
+            Assert.AreEqual('x', _canvas.GlyphAt(26, 7), "arranca con el alto de la pausa, con el borde nuevo");
+            Assert.AreEqual("", Inner(14), "NO, SEGUIR todavía no");
+        }
+
         [Test]
         public void ElRayo_NoPintaLasColumnasDeRelleno()
         {

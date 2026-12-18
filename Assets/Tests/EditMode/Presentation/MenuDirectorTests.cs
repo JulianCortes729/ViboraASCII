@@ -963,5 +963,199 @@ namespace Vibora.Presentation.Tests
 
             Assert.That(update, Is.Not.AllocatingGCMemory());
         }
+
+        // ---------------- animaciones del panel y bloqueos (tarea 15) ----------------
+
+        // 📖 Los valores iniciales de la spec para el panel y el bloqueo de Escape.
+        private static readonly MenuTimings PanelTimings = new MenuTimings
+        {
+            PauseOpen = 0.12f,
+            PauseClose = 0.1f,
+            ScreenChange = 0.15f,
+            EscapeIgnoreAfterSubpanel = 0.2f,
+        };
+
+        private static MenuDirector PanelDirector()
+            => new MenuDirector(new MenuFlow(new SfxVolume(new MemorySettingsRepository(), 7)), PanelTimings,
+                new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows));
+
+        /// <summary>Abre la pausa y espera a que el panel termine de abrirse.</summary>
+        private static MenuDirector OpenedPause()
+        {
+            MenuDirector director = PanelDirector();
+            director.OpenPause();
+            director.Update(Frame(), 0.13f);
+            Assert.IsTrue(director.IsSettled);
+            return director;
+        }
+
+        [Test]
+        public void LaPausa_SeAbreEnCientoVeinteMs()
+        {
+            MenuDirector director = PanelDirector();
+            director.OpenPause();
+
+            Assert.AreEqual(0f, director.PanelOpenness);
+            Assert.IsTrue(director.Update(Frame(), 0.06f).NeedsRedraw, "abriéndose redibuja cada cuadro");
+            Assert.AreEqual(0.5f, director.PanelOpenness, 0.01f);
+            Assert.IsFalse(director.IsSettled);
+
+            director.Update(Frame(), 0.07f);
+
+            Assert.AreEqual(1f, director.PanelOpenness);
+            Assert.IsTrue(director.IsSettled);
+        }
+
+        // 📖 Riesgo "Escape abre y cierra la pausa en el mismo cuadro": mientras se abre, nada cuenta.
+        [Test]
+        public void MientrasLaPausaSeAbre_IgnoraLaEntrada()
+        {
+            MenuDirector director = PanelDirector();
+            director.OpenPause();
+
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(back: true), 0.03f).Command);
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(submit: true), 0.03f).Command);
+            Assert.AreEqual(MenuCommand.None, director.Update(Arrow(Direction.Down), 0.03f).Command);
+
+            Assert.AreEqual(0, director.Selected);
+            Assert.IsFalse(director.IsConfirming);
+            Assert.IsTrue(director.IsOpen);
+        }
+
+        [Test]
+        public void EscapeEnLaPausa_CierraElPanelYDespuesContinua()
+        {
+            MenuDirector director = OpenedPause();
+
+            MenuStep escape = director.Update(Frame(back: true), 0.016f);
+            Assert.AreEqual(MenuCommand.None, escape.Command, "primero se cierra el panel");
+            Assert.IsTrue(escape.NeedsRedraw);
+
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(), 0.05f).Command);
+            Assert.AreEqual(0.5f, director.PanelOpenness, 0.01f);
+
+            Assert.AreEqual(MenuCommand.Resume, director.Update(Frame(), 0.05f).Command, "a los 100 ms, continúa");
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(), 0.05f).Command, "una sola vez");
+        }
+
+        [Test]
+        public void MientrasLaPausaSeCierra_IgnoraLaEntrada()
+        {
+            MenuDirector director = OpenedPause();
+            director.Update(Frame(back: true), 0.016f);
+
+            director.Update(Arrow(Direction.Down), 0.03f);
+            director.Update(Frame(submit: true), 0.03f);
+
+            Assert.AreEqual(0, director.Selected);
+            Assert.AreEqual(MenuCommand.Resume, director.Update(Frame(), 0.05f).Command);
+        }
+
+        [Test]
+        public void ContinuarConEnter_PrimeroConfirmaDespuesCierra()
+        {
+            var timings = PanelTimings;
+            timings.ConfirmDelay = 0.1f;
+            var director = new MenuDirector(new MenuFlow(new SfxVolume(new MemorySettingsRepository(), 7)), timings,
+                new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows));
+            director.OpenPause();
+            director.Update(Frame(), 0.13f);
+
+            director.Update(Frame(submit: true), 0.016f);
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(), 0.1f).Command, "confirmó: empieza a cerrarse");
+
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(), 0.05f).Command);
+            Assert.AreEqual(MenuCommand.Resume, director.Update(Frame(), 0.06f).Command);
+        }
+
+        [Test]
+        public void AbrirOpciones_AnimaElCambioYNoRespondeHastaTerminar()
+        {
+            MenuDirector director = OpenedPause();
+            director.Update(Arrow(Direction.Up), 0.016f);
+            director.Update(Arrow(Direction.Up), 0.016f);   // OPCIONES
+
+            Assert.AreEqual(MenuCommand.OpenedOptions, director.Update(Frame(submit: true), 0.016f).Command);
+            Assert.AreEqual(MenuScreen.Options, director.Screen);
+            Assert.AreEqual(MenuScreen.Pause, director.SwitchedFrom);
+            Assert.AreEqual(0f, director.ScreenSwitchProgress);
+
+            Assert.IsTrue(director.Update(Arrow(Direction.Down), 0.1f).NeedsRedraw, "se está animando");
+            Assert.AreEqual(0, director.Selected, "la flecha no contó: el contenido no se ve");
+
+            director.Update(Frame(), 0.06f);
+
+            Assert.IsTrue(director.IsSettled);
+            Assert.AreEqual(MenuScreen.None, director.SwitchedFrom);
+            Assert.AreEqual(MenuCommand.SelectionChanged, director.Update(Arrow(Direction.Down), 0.016f).Command);
+        }
+
+        [Test]
+        public void AlTerminarElCambio_ElCursorSaleDeLaPared()
+        {
+            var timings = PanelTimings;
+            timings.CursorStep = 0.025f;
+            var director = new MenuDirector(new MenuFlow(new SfxVolume(new MemorySettingsRepository(), 7)), timings,
+                new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows));
+            director.OpenPause();
+            director.Update(Frame(), 0.13f);
+            Assert.AreEqual(1, director.CursorParts, "recién abierto, el cursor recién sale");
+
+            director.Update(Frame(), 0.1f);
+            Assert.AreEqual(3, director.CursorParts);
+        }
+
+        // Criterio 18, con los tiempos de la spec: desde Opciones abierta en la pausa, Escape
+        // varias veces seguidas vuelve a la pausa y la pausa sigue abierta.
+        [Test]
+        public void EscapeRepetidoSaliendoDeOpciones_LaPausaSigueAbierta()
+        {
+            MenuDirector director = OpenedPause();
+            director.Update(Arrow(Direction.Up), 0.016f);
+            director.Update(Arrow(Direction.Up), 0.016f);
+            director.Update(Frame(submit: true), 0.016f);
+            director.Update(Frame(), 0.16f);
+            Assert.IsTrue(director.IsSettled);
+
+            Assert.AreEqual(MenuCommand.WentBack, director.Update(Frame(back: true), 0.016f).Command);
+
+            // 📖 Un Escape cada 30 ms durante 180 ms (el bloqueo dura 200).
+            for (int i = 0; i < 6; i++)
+                Assert.AreEqual(MenuCommand.None, director.Update(Frame(back: true), 0.03f).Command, $"Escape {i + 2}");
+
+            Assert.AreEqual(MenuScreen.Pause, director.Screen);
+            Assert.IsFalse(director.IsConfirming);
+            Assert.IsFalse(director.IsClosing, "ningún Escape empezó a cerrar la pausa");
+
+            director.Update(Frame(), 0.05f);
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(back: true), 0.016f).Command, "pasado el bloqueo, Escape vuelve a cerrar la pausa");
+            Assert.IsTrue(director.IsClosing);
+            Assert.AreEqual(MenuCommand.Resume, director.Update(Frame(), 0.1f).Command);
+        }
+
+        [Test]
+        public void ElBloqueoDeEscape_NoFrenaLasFlechas()
+        {
+            MenuDirector director = OpenedPause();
+            director.Update(Arrow(Direction.Up), 0.016f);
+            director.Update(Arrow(Direction.Up), 0.016f);
+            director.Update(Frame(submit: true), 0.016f);
+            director.Update(Frame(), 0.16f);
+            director.Update(Frame(back: true), 0.016f);
+            director.Update(Frame(), 0.16f);   // termina el cambio de pantalla; el bloqueo sigue 40 ms más
+
+            Assert.AreEqual(MenuCommand.SelectionChanged, director.Update(Arrow(Direction.Down), 0.016f).Command);
+        }
+
+        [Test]
+        public void ElMenuPrincipal_ApareceArmado()
+        {
+            MenuDirector director = PanelDirector();
+
+            director.OpenMain();
+
+            Assert.IsTrue(director.IsSettled);
+            Assert.AreEqual(MenuCommand.SelectionChanged, director.Update(Arrow(Direction.Down), 0.016f).Command);
+        }
     }
 }

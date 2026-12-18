@@ -12,7 +12,9 @@ namespace Vibora.Presentation
     /// 📖 Tarea 10: navegación con teclado. Tarea 11: parpadeo de la cabeza en la pausa.
     /// Tarea 13: mouse (hover, click y barra de volumen). Tarea 14: sonidos y feedback
     /// (cursor que sale de la pared, destello y rayo al confirmar, tope de volumen, SALIR).
-    /// Las tareas 15 a 18 le van sumando cosas sin cambiar su forma: entra un
+    /// Tarea 15: el panel se abre, se cierra y cambia de pantalla con animación
+    /// (<see cref="PanelTransition"/>), y Escape se ignora un rato después de volver de un
+    /// subpanel. Las tareas 16 a 18 le van sumando cosas sin cambiar su forma: entra un
     /// <see cref="MenuInputFrame"/> y el tiempo, sale un <see cref="MenuStep"/>.
     /// 🔴GC Todo lo que usa se crea en el constructor: <see cref="Update"/> no aloca.
     /// </remarks>
@@ -53,6 +55,19 @@ namespace Vibora.Presentation
 
         // 📖 Se eligió SALIR: la víbora del título muere y el menú ya no responde.
         private bool _quitting;
+
+        // 📖 Las animaciones del panel. Mientras se mueve, el menú no responde.
+        private readonly PanelTransition _panel = new PanelTransition();
+
+        // 📖 La pantalla que se está mostrando: si MenuFlow cambia a otra, el panel anima el cambio.
+        private MenuScreen _shownScreen;
+        private MenuScreen _switchFrom;
+
+        // 📖 CONTINUAR (o Escape) en la pausa: el panel se cierra y recién después se avisa Resume.
+        private bool _closing;
+
+        // 📖 Caso límite "Spam de Escape saliendo de un subpanel": Escape no hace nada un rato.
+        private float _escapeLockLeft;
 
         // 📖 Reloj propio del director, en double: en float, después de muchas horas abierto,
         //    sumar 16 ms dejaría de mover el número.
@@ -97,6 +112,18 @@ namespace Vibora.Presentation
 
         public bool TitleSnakeDead => _quitting;
 
+        public float PanelOpenness => _panel.Openness;
+
+        public float ScreenSwitchProgress => _panel.SwitchProgress;
+
+        public MenuScreen SwitchedFrom => _panel.IsSwitching ? _switchFrom : MenuScreen.None;
+
+        /// <summary>El panel está abierto y quieto: el menú responde a la entrada.</summary>
+        public bool IsSettled => _panel.IsSettled;
+
+        /// <summary>Se eligió continuar y el panel se está cerrando: al terminar llega Resume.</summary>
+        public bool IsClosing => _closing;
+
         /// <summary>Si hay una confirmación esperando para ejecutarse.</summary>
         public bool IsConfirming => _confirmPending;
 
@@ -116,12 +143,19 @@ namespace Vibora.Presentation
         {
             _flow.OpenMain();
             ResetFeedback();
+
+            // 📖 Por ahora aparece armado. La intro (tareas 16 a 18) lo va a construir.
+            _panel.ShowOpen();
         }
 
         public void OpenPause()
         {
             _flow.OpenPause();
             ResetFeedback();
+
+            // 📖 La línea central se abre a lo ancho y los bordes se separan (120 ms).
+            _panel.Hide();
+            _panel.Open(_timings.PauseOpen);
 
             // 📖 Arranca prendida: lo primero que se ve al pausar es la partida tal cual quedó.
             _pauseElapsed = 0f;
@@ -134,6 +168,7 @@ namespace Vibora.Presentation
             // 📖 Un click que se apretó en un menú y se suelta en otro (por ejemplo, después
             //    de jugar una partida) no tiene que activar nada. Tampoco una confirmación a medias.
             ResetFeedback();
+            _panel.Hide();
         }
 
         /// <summary>Procesa la entrada de un cuadro.</summary>
@@ -148,23 +183,77 @@ namespace Vibora.Presentation
 
             bool visualChanged = AdvanceHeadBlink(deltaTime);
             visualChanged |= AdvanceFeedback(deltaTime);
+            visualChanged |= AdvancePanel(deltaTime);
 
             MenuCommand command = MenuCommand.None;
             MenuSound sound = MenuSound.None;
 
-            // 📖 Mientras se espera la acción de una confirmación (o la app se está cerrando),
-            //    la entrada se descarta: una sola acción por confirmación.
-            if (!_confirmPending && !_quitting)
+            // 📖 La entrada se descarta mientras se espera la acción de una confirmación (una
+            //    sola acción por confirmación), mientras la app se cierra, y mientras el panel se
+            //    mueve: lo que no se ve no se puede elegir, y un Escape no cierra una pausa que
+            //    todavía se está abriendo. Son 150 ms como mucho.
+            if (!_confirmPending && !_quitting && !_closing && _panel.IsSettled)
                 command = HandleInput(input, ref sound, ref visualChanged);
 
             if (_confirmPending && _confirmElapsed >= _timings.ConfirmDelay)
                 command = FinishConfirm(ref sound);
+
+            // 📖 CONTINUAR o Escape en la pausa: primero se cierra el panel.
+            if (command == MenuCommand.Resume)
+            {
+                command = BeginClose();
+                visualChanged = true;
+            }
+
+            if (_closing && _panel.Openness <= 0f)
+            {
+                _closing = false;
+                command = MenuCommand.Resume;
+            }
+
+            if (command == MenuCommand.WentBack)
+                _escapeLockLeft = _timings.EscapeIgnoreAfterSubpanel;
+
+            if (_flow.IsOpen && _flow.Screen != _shownScreen)
+                visualChanged |= BeginSwitch();
 
             // 📖 Cambió el ítem o la pantalla: el cursor vuelve a salir de la pared.
             if (_flow.IsOpen && (_flow.Screen != _cursorScreen || _flow.Selected != _cursorSelected))
                 RestartCursor();
 
             return new MenuStep(command, visualChanged, Limit(sound));
+        }
+
+        // ---------------- panel ----------------
+
+        /// <returns>true si el panel se movió en este cuadro.</returns>
+        private bool AdvancePanel(float deltaTime)
+        {
+            PanelChange change = _panel.Advance(deltaTime);
+
+            // 📖 El contenido recién aparece: el cursor sale de la pared ahora, no mientras
+            //    estaba escondido.
+            if (change == PanelChange.Opened || change == PanelChange.Switched)
+                _cursorElapsed = 0f;
+
+            return change != PanelChange.None;
+        }
+
+        /// <summary>El panel empieza a cerrarse. Con duración 0 queda cerrado en el acto.</summary>
+        private MenuCommand BeginClose()
+        {
+            _closing = true;
+            _panel.Close(_timings.PauseClose);
+            return MenuCommand.None;
+        }
+
+        /// <summary>MenuFlow cambió de pantalla: el panel lo anima (borde, título, contenido).</summary>
+        private bool BeginSwitch()
+        {
+            _switchFrom = _shownScreen;
+            _shownScreen = _flow.Screen;
+            _panel.Switch(_timings.ScreenChange);
+            return true;
         }
 
         // ---------------- entrada ----------------
@@ -186,7 +275,10 @@ namespace Vibora.Presentation
             //    una sola confirmación, y una flecha le gana al movimiento del mouse.
             MenuCommand command = MenuCommand.None;
 
-            if (input.Back)
+            // 📖 Un Escape bloqueado no cuenta: sigue la prioridad con lo demás del cuadro.
+            bool back = input.Back && _escapeLockLeft <= 0f;
+
+            if (back)
                 command = Effect(_flow.Cancel(), ref sound);
             else if (input.Submit)
                 BeginConfirm(ref sound, ref visualChanged);
@@ -312,6 +404,9 @@ namespace Vibora.Presentation
             changed |= CountDown(ref _confirmFlashLeft, deltaTime);
             changed |= CountDown(ref _limitFlashLeft, deltaTime);
 
+            // 📖 El bloqueo de Escape no se ve: no pide redibujar.
+            CountDown(ref _escapeLockLeft, deltaTime);
+
             // 📖 Mientras el rayo viaja, cada cuadro se ve distinto.
             if (_ray != null && _ray.IsActive)
             {
@@ -364,6 +459,10 @@ namespace Vibora.Presentation
             _confirmFlashLeft = 0f;
             _limitFlashLeft = 0f;
             _quitting = false;
+            _closing = false;
+            _escapeLockLeft = 0f;
+            _shownScreen = _flow.Screen;
+            _switchFrom = MenuScreen.None;
             _ray?.Stop();
         }
 

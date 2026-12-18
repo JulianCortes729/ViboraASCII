@@ -29,5 +29,12 @@ namespace Vibora.Presentation.Tests
         public Func<int, int, bool>? Ray { get; set; }
 
         public bool RayCovers(int row, int column) => Ray != null && Ray(row, column);
+
+        /// <summary>Por defecto el panel está abierto y quieto.</summary>
+        public float PanelOpenness { get; set; } = 1f;
+
+        public float ScreenSwitchProgress { get; set; } = 1f;
+
+        public MenuScreen SwitchedFrom { get; set; }
     }
 }

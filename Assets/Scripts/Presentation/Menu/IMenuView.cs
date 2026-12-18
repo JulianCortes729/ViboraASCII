@@ -39,5 +39,16 @@ namespace Vibora.Presentation
 
         /// <summary>¿El rayo de confirmar pasa por este carácter del cuadro?</summary>
         bool RayCovers(int row, int column);
+
+        // ---------------- animaciones del panel (tarea 15) ----------------
+
+        /// <summary>0 = cerrado, 1 = abierto. Entre medio, el panel se está abriendo o cerrando.</summary>
+        float PanelOpenness { get; }
+
+        /// <summary>Cuánto avanzó un cambio de pantalla dentro del panel. 1 = ninguno en curso.</summary>
+        float ScreenSwitchProgress { get; }
+
+        /// <summary>De qué pantalla viene el cambio en curso (None si no hay).</summary>
+        MenuScreen SwitchedFrom { get; }
     }
 }
