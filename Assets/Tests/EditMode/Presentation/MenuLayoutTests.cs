@@ -121,6 +121,42 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(expected, _layout.TryItemAt(MenuScreen.Main, 12, column, out _));
         }
 
+        // 📖 La barra en la fila 13: "- o o o o o o @ . . . +" desde la columna 30. Cada
+        //    control ocupa su glifo y el espacio de después.
+        [TestCase(29, VolumeControl.None, 0)]
+        [TestCase(30, VolumeControl.Minus, 0)]
+        [TestCase(31, VolumeControl.Minus, 0)]
+        [TestCase(32, VolumeControl.Slot, 1)]
+        [TestCase(33, VolumeControl.Slot, 1)]
+        [TestCase(44, VolumeControl.Slot, 7)]
+        [TestCase(50, VolumeControl.Slot, 10)]
+        [TestCase(51, VolumeControl.Slot, 10)]
+        [TestCase(52, VolumeControl.Plus, 0)]
+        [TestCase(53, VolumeControl.Plus, 0)]
+        [TestCase(54, VolumeControl.None, 0)]
+        public void LaBarraDeVolumen_CadaColumnaEsDeUnControl(int column, VolumeControl expected, int expectedSlot)
+        {
+            Assert.AreEqual(expected, _layout.VolumeControlAt(13, column, out int slot));
+            Assert.AreEqual(expectedSlot, slot);
+        }
+
+        [Test]
+        public void LaBarraDeVolumen_CadaRanuraCaeDondeSeDibuja()
+        {
+            for (int slot = 1; slot <= SfxVolume.MaxLevel; slot++)
+            {
+                Assert.AreEqual(VolumeControl.Slot, _layout.VolumeControlAt(_layout.VolumeBarRow, _layout.VolumeSlotColumn(slot), out int hit));
+                Assert.AreEqual(slot, hit);
+            }
+        }
+
+        [TestCase(12)]
+        [TestCase(14)]
+        public void FueraDeLaFilaDeLaBarra_NoHayControl(int row)
+        {
+            Assert.AreEqual(VolumeControl.None, _layout.VolumeControlAt(row, 40, out _));
+        }
+
         [Test]
         public void SinMenu_NoHayItems()
         {

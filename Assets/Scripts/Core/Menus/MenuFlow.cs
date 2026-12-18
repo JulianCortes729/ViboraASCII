@@ -96,6 +96,19 @@ namespace Vibora.Core
             return MenuCommand.None;
         }
 
+        /// <summary>
+        /// Click en una ranura de la barra: pone el nivel exacto. Solo con VOLUMEN elegido en
+        /// Opciones; quien hace el click elige VOLUMEN antes.
+        /// </summary>
+        /// <returns><see cref="MenuCommand.VolumeChanged"/>, o None si ya estaba en ese nivel.</returns>
+        public MenuCommand SetVolume(int level)
+        {
+            if (Screen != MenuScreen.Options || SelectedItem != MenuItem.Volume)
+                return MenuCommand.None;
+
+            return _volume.SetLevel(level) ? MenuCommand.VolumeChanged : MenuCommand.None;
+        }
+
         /// <summary>El mouse pasó sobre el ítem <paramref name="index"/>.</summary>
         public MenuCommand SelectAt(int index)
         {

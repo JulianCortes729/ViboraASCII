@@ -737,6 +737,15 @@ Cada una de medio día o menos, en orden, y verificable.
     `"# "`. Ahora el texto va alineado a la izquierda y `AsciiRenderer.FitToRect` lo centra con un margen;
     ninguna fila se puede correr por su contenido (`UnaFilaConAlgoEnLaUltimaColumna_NoSeCorre`).
 13. **Mouse en el director**: hover, click y barra de volumen, con tests.
+    **Hecho (código y tests; falta el playtest):** `MenuInputFrame` suma un `MenuPointer` (se movió, celda,
+    apretó, soltó). En el director la prioridad es Volver > Confirmar > Flecha > click > hover. Hover: solo
+    si el puntero se movió; elige el ítem de esa fila (interior del panel) o VOLUMEN si está sobre la
+    barra. Click: cuenta al soltar sobre lo mismo que se apretó y en la misma pantalla; abrir o cerrar un
+    menú olvida el click a medias. En la barra, cada control ocupa su glifo y el espacio de después
+    (`MenuLayout.VolumeControlAt`): `-` y `+` mueven de a 1 (con tope), una ranura pone ese nivel
+    (`MenuFlow.SetVolume`), y cualquiera de ellos elige VOLUMEN. `GameBootstrap` lee el puntero una sola
+    vez por cuadro (lo usan el menú y el marcador de depuración) y el director usa el mismo `MenuLayout`
+    con el que se dibuja.
 14. **Sonidos y feedback**: clips nuevos, cursor que sale de la pared, destello y rayo al confirmar,
     tope de volumen. *Verifica:* tests de mapeo + oído.
 15. **`PanelTransition`** y cambios de pantalla dentro del panel. *Verifica:* tests + Escape repetido.

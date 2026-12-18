@@ -43,6 +43,12 @@ namespace Vibora.Presentation
 
         public bool HasActiveRayEffect => _frame != null && _frame.Board.HasActiveRay;
 
+        /// <summary>
+        /// Las posiciones del menú en el cuadro que se dibuja. El director las usa para el
+        /// mouse: así lo que se clickea es exactamente lo que se ve. null antes de Initialize.
+        /// </summary>
+        public MenuLayout? MenuLayout => _frame?.Menu.Layout;
+
         /// <summary>Si está prendido el marcador de depuración del puntero (Inspector).</summary>
         public bool ShowPointerCell => _showPointerCell;
 

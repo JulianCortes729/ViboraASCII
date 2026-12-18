@@ -466,5 +466,57 @@ namespace Vibora.Core.Tests
             Assert.AreEqual(MenuItem.Back, _flow.SelectedItem);
             Assert.AreEqual(7, _flow.Volume.Level);
         }
+
+        // ---------------- click en la barra de volumen ----------------
+
+        [Test]
+        public void SetVolume_PoneElNivelExactoYGuarda()
+        {
+            GoTo(MenuScreen.Options);
+
+            Assert.AreEqual(MenuCommand.VolumeChanged, _flow.SetVolume(3));
+            Assert.AreEqual(3, _flow.Volume.Level);
+            Assert.AreEqual(1, _repository.SaveCount);
+        }
+
+        [Test]
+        public void SetVolume_ElMismoNivel_NoHaceNadaNiGuarda()
+        {
+            GoTo(MenuScreen.Options);
+
+            Assert.AreEqual(MenuCommand.None, _flow.SetVolume(7));
+            Assert.AreEqual(0, _repository.SaveCount);
+        }
+
+        [Test]
+        public void SetVolume_FueraDeRango_SeRecorta()
+        {
+            GoTo(MenuScreen.Options);
+
+            _flow.SetVolume(50);
+
+            Assert.AreEqual(SfxVolume.MaxLevel, _flow.Volume.Level);
+        }
+
+        [Test]
+        public void SetVolume_ConVolverElegido_NoTocaElNivel()
+        {
+            GoTo(MenuScreen.Options);
+            _flow.SelectAt(1);
+
+            Assert.AreEqual(MenuCommand.None, _flow.SetVolume(2));
+            Assert.AreEqual(7, _flow.Volume.Level);
+        }
+
+        [TestCase(MenuScreen.Main)]
+        [TestCase(MenuScreen.Pause)]
+        [TestCase(MenuScreen.ConfirmRestart)]
+        public void SetVolume_FueraDeOpciones_NoTocaElNivel(MenuScreen screen)
+        {
+            GoTo(screen);
+
+            Assert.AreEqual(MenuCommand.None, _flow.SetVolume(2));
+            Assert.AreEqual(7, _flow.Volume.Level);
+        }
     }
 }

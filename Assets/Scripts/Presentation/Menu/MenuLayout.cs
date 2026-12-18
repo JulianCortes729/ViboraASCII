@@ -3,6 +3,17 @@ using Vibora.Core;
 
 namespace Vibora.Presentation
 {
+    /// <summary>Las partes de la barra de volumen que se pueden clickear.</summary>
+    public enum VolumeControl
+    {
+        None,
+        Minus,
+        Plus,
+
+        /// <summary>Una ranura: pone ese nivel exacto.</summary>
+        Slot,
+    }
+
     /// <summary>
     /// Dónde va cada cosa de los menús en el cuadro de texto: panel, títulos, ítems, cursor,
     /// barra de volumen y textos. Es la única fuente de posiciones: la usa el dibujo
@@ -232,6 +243,38 @@ namespace Vibora.Presentation
         public int VolumePlusColumnShifted => VolumePlusColumn + OffsetX;
 
         public int VolumeNumberColumn(int level) => VolumeNumberRightColumn + OffsetX - (AsciiCanvas.DigitCount(level) - 1);
+
+        /// <summary>
+        /// ¿Qué parte de la barra de volumen hay en esa fila y columna? Cada control ocupa
+        /// sus 2 caracteres (el glifo y el espacio de después), así no quedan huecos donde
+        /// el click no haga nada: "- o o o @ . . +".
+        /// </summary>
+        /// <param name="slot">La ranura (1 a 10) si es <see cref="VolumeControl.Slot"/>; si no, 0.</param>
+        public VolumeControl VolumeControlAt(int row, int column, out int slot)
+        {
+            slot = 0;
+
+            if (row != VolumeBarRow)
+                return VolumeControl.None;
+
+            int minus = VolumeMinusColumnShifted;
+            int firstSlot = VolumeSlotColumn(1);
+            int plus = VolumePlusColumnShifted;
+
+            if (column >= minus && column < firstSlot)
+                return VolumeControl.Minus;
+
+            if (column >= firstSlot && column < plus)
+            {
+                slot = (column - firstSlot) / 2 + 1;
+                return VolumeControl.Slot;
+            }
+
+            if (column >= plus && column < plus + 2)
+                return VolumeControl.Plus;
+
+            return VolumeControl.None;
+        }
 
         // ---------------- internos ----------------
 

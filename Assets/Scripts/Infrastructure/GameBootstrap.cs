@@ -124,7 +124,10 @@ namespace Vibora.Infrastructure
             else
                 Debug.LogWarning($"[{nameof(GameBootstrap)}] Falta el MenuConfig en el Inspector: menús sin gracia ni parpadeo.", this);
 
-            _menu = new MenuDirector(new MenuFlow(_sfxVolume), _menuTimings);
+            // 📖 El mouse usa las mismas posiciones con las que se dibuja el menú. Sin renderer
+            //    inicializado (falta la paleta) se usan las del cuadro de referencia.
+            MenuLayout layout = _renderer.MenuLayout ?? new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows);
+            _menu = new MenuDirector(new MenuFlow(_sfxVolume), _menuTimings, layout);
 
             BuildNewGame();
             _tickDriver.Pause();
@@ -141,7 +144,10 @@ namespace Vibora.Infrastructure
             if (_inputReader == null || _menu == null)
                 return;
 
-            UpdatePointerMarker();
+            // 📖 El puntero se lee una sola vez por cuadro: "se movió" se calcula comparando con
+            //    la lectura anterior, y una segunda lectura en el mismo cuadro daría siempre false.
+            bool pointerMoved = _inputReader.ReadPointer(out Vector2 pointer);
+            UpdatePointerMarker(pointer);
 
             switch (_states.Current)
             {
@@ -171,7 +177,7 @@ namespace Vibora.Infrastructure
                     bool submit = _inputReader.ConsumeConfirm();
                     bool hasDirection = _inputReader.TryConsumeNavigate(out Direction direction);
 
-                    var frame = new MenuInputFrame(hasDirection, direction, submit, back);
+                    var frame = new MenuInputFrame(hasDirection, direction, submit, back, ReadMenuPointer(pointerMoved, pointer));
                     ApplyMenu(_menu.Update(frame, Time.unscaledDeltaTime));
                     break;
             }
@@ -179,21 +185,22 @@ namespace Vibora.Infrastructure
 
         /// <summary>
         /// Marcador de depuración del renderer: un '+' en el carácter bajo el puntero, en
-        /// cualquier pantalla. Solo lee el puntero si el marcador está prendido.
+        /// cualquier pantalla, si está prendido en el Inspector.
         /// </summary>
-        private void UpdatePointerMarker()
+        private void UpdatePointerMarker(Vector2 pointer)
+        {
+            if (_renderer != null && _renderer.SetPointerMarker(_renderer.ShowPointerCell, pointer))
+                _needsRedraw = true;
+        }
+
+        /// <summary>El mouse de este cuadro, pasado a fila y columna del cuadro de texto.</summary>
+        private MenuPointer ReadMenuPointer(bool moved, Vector2 pointer)
         {
             if (_renderer == null || _inputReader == null)
-                return;
+                return MenuPointer.None;
 
-            bool show = _renderer.ShowPointerCell;
-            Vector2 pointer = Vector2.zero;
-
-            if (show)
-                _inputReader.ReadPointer(out pointer);
-
-            if (_renderer.SetPointerMarker(show, pointer))
-                _needsRedraw = true;
+            bool hasCell = _renderer.TryGetCellAt(pointer, out int row, out int column);
+            return new MenuPointer(moved, hasCell, row, column, _inputReader.ClickPressedThisFrame, _inputReader.ClickReleasedThisFrame);
         }
 
         /// <summary>
