@@ -38,5 +38,17 @@ namespace Vibora.Presentation
 
         /// <summary>Intro: las dos víboras se juntaron y el marco quedó cerrado (330 Hz).</summary>
         IntroFrameClose,
+
+        /// <summary>Intro: la línea central se parte en los dos bordes del panel (440 Hz).</summary>
+        IntroPanelSplit,
+
+        /// <summary>Intro: aparece una letra del título. Un blip más agudo por letra (660 + 44 × i Hz).</summary>
+        IntroTitleLetter,
+
+        /// <summary>Intro: el título se corre un instante (110 Hz).</summary>
+        IntroGlitch,
+
+        /// <summary>Intro: la víbora del título se come la manzana (el de comer, 880 Hz).</summary>
+        IntroEat,
     }
 }

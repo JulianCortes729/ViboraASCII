@@ -6,14 +6,17 @@ using Is = UnityEngine.TestTools.Constraints.Is;
 namespace Vibora.Presentation.Tests
 {
     /// <summary>
-    /// La primera parte de la intro (tarea 16) en el cuadro de 42×27 celdas: negro, '@' en la
-    /// esquina, víboras que construyen el marco y barrido del piso.
+    /// La intro completa en el cuadro de 42×27 celdas. Tarea 16: negro, '@' en la esquina,
+    /// víboras que construyen el marco y barrido del piso. Tarea 17: panel, título,
+    /// víbora del título que come y revelado.
     /// </summary>
     /// <remarks>
     /// 📖 El reloj de la intro avanza de a 40 ms: los tiempos de los tests caen un poco
     /// después de un múltiplo de 40 ms para saber qué instante se muestra.
     /// Con los valores de la spec: negro 0-200, anticipación 200-440, marco 440-1278, cierre
-    /// hasta 1428 y piso hasta 1828 ms.
+    /// hasta 1428, piso hasta 1828, panel 1928-2278 (se parte a los 2078), título
+    /// 2378-2978, glitch a los 3078, víbora del título 3178-3673 (come), cursor a los 3833
+    /// y fin a los 4053 ms.
     /// </remarks>
     [TestFixture]
     public sealed class IntroTimelineTests
@@ -37,6 +40,24 @@ namespace Vibora.Presentation.Tests
             FloorSweep = 0.4f,
             FloorSweepThickness = 2,
             Pause1 = 0.15f,
+            Pause2 = 0.1f,
+            PanelLine = 0.15f,
+            PanelOpen = 0.2f,
+            Pause3 = 0.1f,
+            TitleLetter = 0.06f,
+            NoiseGlyphsPerLetter = 2,
+            NoiseGlyph = 0.02f,
+            TitleGlitches = 1,
+            Glitch = 0.04f,
+            Pause4 = 0.2f,
+            TitleSnakeStep = 0.045f,
+            RevealItem1 = 0.04f,
+            RevealItem2 = 0.08f,
+            RevealItem3 = 0.12f,
+            RevealCursor = 0.16f,
+            RevealHud = 0.2f,
+            RevealHelp = 0.32f,
+            RevealFlash = 0.06f,
         };
 
         private static IntroTimeline Started(MenuTimings timings, int columns = Columns, int rows = Rows)
@@ -88,13 +109,37 @@ namespace Vibora.Presentation.Tests
 
         // ---------------- duración y arranque ----------------
 
+        /// <summary>Avanza de a 10 ms hasta que la intro llega a esa etapa. Devuelve el tiempo transcurrido.</summary>
+        private static float AdvanceUntil(IntroTimeline intro, IntroStage stage)
+        {
+            float elapsed = 0f;
+
+            while (intro.Stage < stage && intro.IsPlaying && elapsed < 10f)
+            {
+                intro.Advance(0.01f, out _);
+                elapsed += 0.01f;
+            }
+
+            return elapsed;
+        }
+
         [Test]
         public void ConLosValoresDeLaSpec_ElPisoTerminaCercaDe1790ms()
         {
-            var intro = new IntroTimeline(SpecTimings(), Columns, Rows);
+            IntroTimeline intro = Started(SpecTimings());
 
             // 📖 La tabla de la spec dice 1790; las víboras tardan unos ms más por los frenos.
-            Assert.AreEqual(1.79f, intro.Duration, 0.05f);
+            Assert.AreEqual(1.79f, AdvanceUntil(intro, IntroStage.FloorPause), 0.06f);
+        }
+
+        // 📖 La spec: el menú completo a los 3960 ms. Acá termina cuando se apaga el destello
+        //    de la ayuda (60 ms más), y las víboras del marco suman unos 40 ms de frenos.
+        [Test]
+        public void ConLosValoresDeLaSpec_DuraUnos4Segundos()
+        {
+            var intro = new IntroTimeline(SpecTimings(), Columns, Rows);
+
+            Assert.AreEqual(4.05f, intro.Duration, 0.05f);
         }
 
         [Test]
@@ -487,6 +532,258 @@ namespace Vibora.Presentation.Tests
                 intro.Advance(0.04f, out _);
                 intro.CellAt(3, 0);
                 intro.CellAt(0, 3);
+            };
+
+            Assert.That(frame, Is.Not.AllocatingGCMemory());
+        }
+
+        // ---------------- panel (tarea 17) ----------------
+
+        [Test]
+        public void ElPanel_PrimeroLaLineaDespuesSeParte()
+        {
+            IntroTimeline intro = Started(SpecTimings());
+            int splits = 0;
+
+            Assert.AreEqual(0f, intro.PanelOpenness, "al empezar no hay panel");
+
+            // 📖 2,0 s: la línea va creciendo (empezó a los 1928 ms).
+            while (intro.ShownTime < 2.0f - 0.001f)
+            {
+                intro.Advance(0.01f, out MenuSound sound);
+                splits += sound == MenuSound.IntroPanelSplit ? 1 : 0;
+            }
+
+            Assert.AreEqual(IntroStage.Panel, intro.Stage);
+            Assert.That(intro.PanelOpenness, NUnit.Framework.Is.GreaterThan(0f).And.LessThan(MenuLayout.OpenLinePart));
+            Assert.AreEqual(0, splits, "todavía no se partió");
+
+            // 📖 2,2 s: los bordes se separan (se partió a los 2078).
+            while (intro.ShownTime < 2.2f - 0.001f)
+            {
+                intro.Advance(0.01f, out MenuSound sound);
+                splits += sound == MenuSound.IntroPanelSplit ? 1 : 0;
+            }
+
+            Assert.That(intro.PanelOpenness, NUnit.Framework.Is.GreaterThan(MenuLayout.OpenLinePart).And.LessThan(1f));
+            Assert.AreEqual(1, splits, "suena una vez, al partirse");
+
+            AdvanceUntil(intro, IntroStage.PanelPause);
+            Assert.AreEqual(1f, intro.PanelOpenness);
+        }
+
+        // ---------------- título ----------------
+
+        [Test]
+        public void ElTitulo_SeTipeaLetraPorLetraConInterferenciaYUnBlipPorLetra()
+        {
+            IntroTimeline intro = Started(SpecTimings());
+
+            // 📖 Desde la pausa de antes: el blip de la primera letra suena en el mismo salto
+            //    en que empieza el título.
+            AdvanceUntil(intro, IntroStage.PanelPause);
+
+            int lastLength = intro.TitleLength;
+            int noises = 0;
+            int letters = 0;
+            int lastVariant = -1;
+
+            while (intro.Stage <= IntroStage.Title)
+            {
+                intro.Advance(0.01f, out MenuSound sound);
+
+                Assert.GreaterOrEqual(intro.TitleLength, lastLength, "el título no se borra");
+                lastLength = intro.TitleLength;
+
+                if (intro.TitleNoise != CellKind.Empty)
+                {
+                    noises++;
+                    CollectionAssert.Contains(
+                        new[] { CellKind.Wall, CellKind.SnakeBody, CellKind.Food, CellKind.SnakeDead, CellKind.SnakeHead },
+                        intro.TitleNoise, "la interferencia usa los glifos de la partida");
+                    Assert.AreNotEqual(' ', MenuLayout.MainTitle[intro.TitleLength], "la interferencia cae donde va una letra");
+                }
+
+                if (sound == MenuSound.IntroTitleLetter)
+                {
+                    letters++;
+                    Assert.AreEqual(lastVariant + 1, intro.SoundVariant, "cada blip es de la letra siguiente");
+                    lastVariant = intro.SoundVariant;
+                }
+            }
+
+            Assert.AreEqual(MenuLayout.MainTitle.Length, intro.TitleLength);
+            Assert.AreEqual(CellKind.Empty, intro.TitleNoise);
+            Assert.Greater(noises, 0, "se vio interferencia");
+            Assert.AreEqual(10, letters, "un blip por cada una de las 10 letras");
+        }
+
+        [Test]
+        public void ElGlitch_CorreElTituloUnaCeldaYVuelve()
+        {
+            IntroTimeline intro = Started(SpecTimings());
+            AdvanceUntil(intro, IntroStage.TitleBreath);
+
+            int glitchSounds = 0;
+            bool shifted = false;
+
+            while (intro.Stage == IntroStage.TitleBreath)
+            {
+                intro.Advance(0.01f, out MenuSound sound);
+                glitchSounds += sound == MenuSound.IntroGlitch ? 1 : 0;
+                shifted |= intro.TitleShift == IntroTimeline.GlitchShift;
+            }
+
+            Assert.IsTrue(shifted, "el título se corrió");
+            Assert.AreEqual(0, intro.TitleShift, "y volvió");
+            Assert.AreEqual(1, glitchSounds);
+        }
+
+        [Test]
+        public void SinGlitches_ElTituloNoSeCorre()
+        {
+            MenuTimings timings = SpecTimings();
+            timings.TitleGlitches = 0;
+            IntroTimeline intro = Started(timings);
+
+            while (intro.IsPlaying)
+            {
+                intro.Advance(0.01f, out MenuSound sound);
+                Assert.AreEqual(0, intro.TitleShift);
+                Assert.AreNotEqual(MenuSound.IntroGlitch, sound);
+            }
+        }
+
+        // ---------------- víbora del título ----------------
+
+        [Test]
+        public void LaViboraDelTitulo_SaleDeLaParedYSeComeLaManzana()
+        {
+            IntroTimeline intro = Started(SpecTimings());
+            AdvanceUntil(intro, IntroStage.TitleBreath);
+            Assert.AreEqual(-1, intro.TitleSnakeHead, "todavía no salió");
+
+            AdvanceUntil(intro, IntroStage.TitleSnake);
+            Assert.AreEqual(28, intro.TitleSnakeHead, "la cabeza asoma junto a la pared izquierda del panel");
+            Assert.IsTrue(intro.AppleVisible);
+
+            int lastHead = intro.TitleSnakeHead;
+            int eats = 0;
+
+            while (intro.Stage == IntroStage.TitleSnake || intro.Stage == IntroStage.Reveal && eats == 0)
+            {
+                intro.Advance(0.01f, out MenuSound sound);
+
+                int moved = intro.TitleSnakeHead - lastHead;
+                Assert.IsTrue(moved == 0 || moved == 2 || moved == 4, $"avanza de a una celda (se movió {moved} columnas)");
+                lastHead = intro.TitleSnakeHead;
+
+                if (intro.JustAte)
+                {
+                    eats++;
+                    Assert.AreEqual(MenuSound.IntroEat, sound);
+                }
+            }
+
+            Assert.AreEqual(1, eats);
+            Assert.AreEqual(50, intro.TitleSnakeHead, "terminó en su lugar: columnas 32 a 50");
+            Assert.IsFalse(intro.AppleVisible, "se la comió");
+        }
+
+        // ---------------- revelado ----------------
+
+        [Test]
+        public void ElRevelado_VaEnOrdenYCadaParteDestellaAlAparecer()
+        {
+            IntroTimeline intro = Started(SpecTimings());
+            AdvanceUntil(intro, IntroStage.Reveal);
+
+            int parts = System.Enum.GetValues(typeof(IntroPart)).Length;
+            float[] firstSeen = new float[parts];
+            bool[] flashed = new bool[parts];
+            System.Array.Fill(firstSeen, -1f);
+
+            float elapsed = 0f;
+
+            while (intro.IsPlaying)
+            {
+                for (int i = 0; i < parts; i++)
+                {
+                    IntroReveal reveal = intro.RevealOf((IntroPart)i);
+
+                    if (reveal != IntroReveal.Hidden && firstSeen[i] < 0f)
+                        firstSeen[i] = elapsed;
+
+                    flashed[i] |= reveal == IntroReveal.Flashing;
+                }
+
+                intro.Advance(0.01f, out _);
+                elapsed += 0.01f;
+            }
+
+            for (int i = 0; i < parts; i++)
+            {
+                Assert.GreaterOrEqual(firstSeen[i], 0f, $"{(IntroPart)i} apareció");
+                Assert.IsTrue(flashed[i], $"{(IntroPart)i} destelló al aparecer");
+
+                if (i > 0)
+                    Assert.Greater(firstSeen[i], firstSeen[i - 1], $"{(IntroPart)i} aparece después de {(IntroPart)(i - 1)}");
+            }
+
+            for (int i = 0; i < parts; i++)
+                Assert.AreEqual(IntroReveal.Shown, intro.RevealOf((IntroPart)i), "al terminar, todo en su color");
+        }
+
+        // 📖 Criterio 1: a los 3,8 s el menú responde.
+        [Test]
+        public void ElMenuResponde_CuandoEntraElCursor()
+        {
+            IntroTimeline intro = Started(SpecTimings());
+            float elapsed = 0f;
+
+            while (!intro.IsInteractive && elapsed < 10f)
+            {
+                intro.Advance(0.01f, out _);
+                elapsed += 0.01f;
+            }
+
+            Assert.AreEqual(3.8f, elapsed, 0.06f);
+            Assert.IsTrue(intro.IsPlaying, "todavía faltan el HUD y la ayuda");
+            Assert.AreEqual(IntroReveal.Hidden, intro.RevealOf(IntroPart.Hud));
+        }
+
+        [Test]
+        public void Saltear_DejaElMenuArmado()
+        {
+            IntroTimeline intro = Started(SpecTimings());
+            AdvanceTo(intro, 2.5f);
+
+            intro.Skip();
+
+            Assert.AreEqual(1f, intro.PanelOpenness);
+            Assert.AreEqual(MenuLayout.MainTitle.Length, intro.TitleLength);
+            Assert.AreEqual(CellKind.Empty, intro.TitleNoise);
+            Assert.AreEqual(0, intro.TitleShift);
+            Assert.AreEqual(50, intro.TitleSnakeHead);
+            Assert.IsFalse(intro.AppleVisible);
+            Assert.IsFalse(intro.JustAte, "saltear no dispara el rayo");
+            Assert.IsTrue(intro.IsInteractive);
+
+            for (int i = 0; i < System.Enum.GetValues(typeof(IntroPart)).Length; i++)
+                Assert.AreEqual(IntroReveal.Shown, intro.RevealOf((IntroPart)i));
+        }
+
+        [Test]
+        public void LaSegundaParte_NoAlocaMemoria()
+        {
+            IntroTimeline intro = Started(SpecTimings());
+            AdvanceTo(intro, 2.5f);
+
+            TestDelegate frame = () =>
+            {
+                intro.Advance(0.04f, out _);
+                intro.RevealOf(IntroPart.Item1);
+                _ = intro.TitleLength + intro.TitleSnakeHead;
             };
 
             Assert.That(frame, Is.Not.AllocatingGCMemory());

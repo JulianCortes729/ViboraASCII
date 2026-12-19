@@ -803,6 +803,31 @@ Cada una de medio día o menos, en orden, y verificable.
     en negro da lo mismo que sobre uno lleno (test con TMP).
 17. **Intro completa, parte 2**: panel, título con interferencia y glitch, víbora que come y revelado por
     el rayo, + salteo. *Verifica:* criterios 1-3 + Profiler (25 redibujos/s o menos).
+    **Hecho (código y tests; falta verla y el Profiler en build):** `IntroTimeline` suma el panel, el
+    título, la víbora del título y el revelado (`IntroPart`, `IntroReveal`), y `MenuLayer` los dibuja
+    con las mismas piezas del menú. Criterios 1-3 y el límite de 25 redibujos por segundo quedaron
+    como tests de `MenuDirector`. Con los valores del `MenuConfig` el cursor entra a los ~3830 ms y la
+    intro termina a los ~4050. Decisiones y desvíos:
+    - **Panel:** la misma forma que la apertura de la pausa (`MenuLayout.PanelFrameAt`): la línea crece
+      de a una celda por lado (8 pasos en vez de 7) durante `PanelLine` y los bordes se separan durante
+      `PanelOpen`. El sonido de 440 Hz suena al partirse.
+    - **Interferencia:** con el reloj de 40 ms, de los 2 glifos de 20 ms de cada letra se llega a ver
+      uno (siempre uno). Los glifos son los de la partida (marco, cuerpo, manzana, víbora muerta,
+      cabeza) en magenta, elegidos con `AsciiNoise`. Un blip por letra, de 660 a 1056 Hz.
+    - **Glitch:** se corren solo las letras del título, no las paredes del panel. Dura al menos un
+      salto del reloj (40 ms) para que siempre se vea.
+    - **Revelado:** cada ítem, el HUD y la ayuda destellan en magenta al aparecer; el cursor no
+      destella: sale de la pared como siempre. JUGAR se ve blanco hasta que entra el cursor. La intro
+      termina cuando se apaga el destello de la ayuda (+380 ms, no +320). El rayo de comer es el
+      rayo de los menús, disparado desde la cabeza de la víbora del título; mientras dura la intro se
+      redibuja con su reloj (25 por segundo) y sigue solo después.
+    - **Desde que entra el cursor** el menú responde; si el jugador hace algo antes de que aparezcan el
+      HUD y la ayuda, la intro se completa de golpe (sin cortar el rayo).
+    - **Saltear:** cualquier tecla o click antes del cursor. Además de `UI/Skip` cuentan Enter, Escape,
+      las flechas y el click, por si `anyKey` no se disparó (ya había otra tecla apretada).
+      `<Keyboard>/anyKey` también se dispara con Alt y Win: el lector mira qué tecla está apretada y
+      descarta Alt, Win, la tecla de menú y cualquier tecla con Alt apretado (Alt+Tab, Alt+Enter)
+      (`InputSystemReader.IsSkipKey`). Al saltear, el cursor aparece ya afuera.
 18. **Intro corta**. *Verifica:* criterio 13.
 19. **Build de PC y cierre**: persistencia del volumen, Salir, GC en build; actualizar `docs/mapa.md`
     (sistemas nuevos, D3 resuelta, `OverlayText` borrado).

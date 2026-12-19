@@ -8,7 +8,6 @@ namespace Vibora.Presentation
     /// </summary>
     /// <remarks>
     /// Struct y no clase: se crea uno por cuadro y no tiene que dejar basura. 🔴GC
-    /// La entrada de saltear la intro se suma en una tarea posterior.
     /// </remarks>
     public readonly struct MenuInputFrame
     {
@@ -18,13 +17,15 @@ namespace Vibora.Presentation
         {
         }
 
-        public MenuInputFrame(bool hasDirection, Direction direction, bool submit, bool back, MenuPointer pointer)
+        /// <param name="skip">Cualquier tecla o click recién apretado (UI/Skip): saltea la intro.</param>
+        public MenuInputFrame(bool hasDirection, Direction direction, bool submit, bool back, MenuPointer pointer, bool skip = false)
         {
             HasDirection = hasDirection;
             Direction = direction;
             Submit = submit;
             Back = back;
             Pointer = pointer;
+            Skip = skip;
         }
 
         /// <summary>Hubo una flecha recién apretada (por flanco).</summary>
@@ -41,6 +42,16 @@ namespace Vibora.Presentation
 
         /// <summary>El mouse en este cuadro.</summary>
         public MenuPointer Pointer { get; }
+
+        /// <summary>Cualquier tecla (menos Alt y Win) o click recién apretado. Solo importa durante la intro.</summary>
+        public bool Skip { get; }
+
+        /// <summary>
+        /// ¿Hay algo en este cuadro que saltee la intro? Además de <see cref="Skip"/>, cuentan
+        /// Enter, Escape, las flechas y el click: así funciona aunque UI/Skip no se haya
+        /// disparado (por ejemplo, si ya había otra tecla apretada). Mover el mouse no cuenta.
+        /// </summary>
+        public bool SkipsIntro => Skip || Submit || Back || HasDirection || Pointer.Pressed;
     }
 
     /// <summary>
@@ -83,10 +94,12 @@ namespace Vibora.Presentation
     {
         /// <param name="visualChanged">Algo cambió a la vista sin que haya comando (por ejemplo, el parpadeo de la cabeza).</param>
         /// <param name="sound">Lo que tiene que sonar en este cuadro.</param>
-        public MenuStep(MenuCommand command, bool visualChanged = false, MenuSound sound = MenuSound.None)
+        /// <param name="soundVariant">Qué versión del sonido: la letra del título (0 a 9) en el blip de la intro.</param>
+        public MenuStep(MenuCommand command, bool visualChanged = false, MenuSound sound = MenuSound.None, int soundVariant = 0)
         {
             Command = command;
             Sound = sound;
+            SoundVariant = soundVariant;
             _visualChanged = visualChanged;
         }
 
@@ -96,6 +109,9 @@ namespace Vibora.Presentation
 
         /// <summary>El sonido de este cuadro, ya filtrado (no repite el mismo sonido muy seguido).</summary>
         public MenuSound Sound { get; }
+
+        /// <summary>La versión del sonido (el blip de cada letra del título suena distinto).</summary>
+        public int SoundVariant { get; }
 
         /// <summary>Si hay que volver a dibujar el cuadro.</summary>
         public bool NeedsRedraw => Command != MenuCommand.None || _visualChanged;

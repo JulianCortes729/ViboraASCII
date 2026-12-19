@@ -1,6 +1,7 @@
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using Vibora.Core;
 using Vibora.Infrastructure;
 
@@ -138,6 +139,40 @@ namespace Vibora.Core.Tests
         public void TickDriver_CorreDespuesDeGameBootstrap()
         {
             Assert.Greater(OrderOf(typeof(TickDriver)), OrderOf(typeof(GameBootstrap)));
+        }
+    }
+
+    /// <summary>Qué teclas saltean la intro (spec de menús, "Saltear").</summary>
+    [TestFixture]
+    public sealed class SkipKeyTests
+    {
+        [TestCase(Key.Enter)]
+        [TestCase(Key.Space)]
+        [TestCase(Key.Escape)]
+        [TestCase(Key.A)]
+        [TestCase(Key.DownArrow)]
+        [TestCase(Key.LeftShift)]
+        public void UnaTeclaComun_Saltea(Key key)
+        {
+            Assert.IsTrue(InputSystemReader.IsSkipKey(key, altHeld: false));
+        }
+
+        [TestCase(Key.LeftAlt)]
+        [TestCase(Key.RightAlt)]
+        [TestCase(Key.LeftMeta)]   // Win
+        [TestCase(Key.RightMeta)]
+        [TestCase(Key.ContextMenu)]
+        public void AltWinYMenu_NoSaltean(Key key)
+        {
+            Assert.IsFalse(InputSystemReader.IsSkipKey(key, altHeld: false));
+        }
+
+        // 📖 Alt+Tab para cambiar de ventana no es "quiero ver el menú".
+        [TestCase(Key.Tab)]
+        [TestCase(Key.Enter)]
+        public void ConAltApretado_NadaSaltea(Key key)
+        {
+            Assert.IsFalse(InputSystemReader.IsSkipKey(key, altHeld: true));
         }
     }
 }

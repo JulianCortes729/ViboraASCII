@@ -14,12 +14,11 @@ namespace Vibora.Presentation
     /// abandonar es la víbora muerta.
     /// 📖 Tarea 10: el dibujo estático. Tarea 14: el feedback que cuenta el director (cursor
     /// que sale de la pared, destello al confirmar, rayo, tope de volumen, víbora muerta).
+    /// Tareas 16 y 17: la intro (fondo que se construye, panel, título y revelado).
     /// 🔴GC No crea strings: los números se escriben con <see cref="AsciiCanvas.PutInt"/>.
     /// </remarks>
     public sealed class MenuLayer
     {
-        private const int TitleSnakeSegments = 9;
-
         private readonly MenuLayout _layout;
         private readonly AsciiPalette _palette;
 
@@ -39,31 +38,51 @@ namespace Vibora.Presentation
             if (screen == MenuScreen.None)
                 return;
 
-            // 📖 La intro pinta el cuadro entero (también el negro): tapa el fondo que haya
-            //    dibujado el tablero, y todavía no hay panel, HUD ni ayuda.
-            if (menu.Intro != null)
+            // 📖 La intro pinta el fondo entero (también el negro), tapando el que haya
+            //    dibujado el tablero. Hasta que aparece el panel no hay nada más.
+            IIntroView? intro = menu.Intro;
+
+            if (intro != null)
             {
-                DrawIntro(canvas, menu.Intro);
-                return;
+                DrawIntroBackground(canvas, intro);
+
+                if (intro.PanelOpenness <= 0f)
+                    return;
             }
 
-            // 📖 Sin partida detrás no hay score que mostrar: el HUD dice solo el récord.
-            if (!MenuLayout.ShowsBoard(menu))
-                DrawBestOnly(canvas, highScore);
+            // 📖 Sin partida detrás no hay score que mostrar: el HUD dice solo el récord. En la
+            //    intro, el HUD y la ayuda aparecen al final, cada uno con su destello.
+            IntroReveal hud = RevealOf(intro, IntroPart.Hud);
+            if (!MenuLayout.ShowsBoard(menu) && hud != IntroReveal.Hidden)
+                DrawBestOnly(canvas, highScore, RevealKind(hud, CellKind.Hud));
 
-            DrawCentered(canvas, _layout.HelpRow, MenuLayout.HelpOf(screen), padded: true);
+            IntroReveal help = RevealOf(intro, IntroPart.Help);
+            if (help != IntroReveal.Hidden)
+                DrawCentered(canvas, _layout.HelpRow, MenuLayout.HelpOf(screen), padded: true, RevealKind(help, CellKind.Hud));
 
             // 📖 La forma del panel depende de la animación: abriéndose, cerrándose o
-            //    cambiando de pantalla. Quieto es el panel completo de las tablas.
-            PanelFrame frame = _layout.PanelFrameAt(screen, menu.SwitchedFrom, menu.PanelOpenness, menu.ScreenSwitchProgress);
+            //    cambiando de pantalla. Quieto es el panel completo de las tablas. En la intro
+            //    se abre con la misma forma que la pausa, con sus propios tiempos.
+            PanelFrame frame = intro != null
+                ? _layout.PanelFrameAt(screen, MenuScreen.None, intro.PanelOpenness, 1f)
+                : _layout.PanelFrameAt(screen, menu.SwitchedFrom, menu.PanelOpenness, menu.ScreenSwitchProgress);
 
             if (frame.IsVisible)
             {
                 DrawPanel(canvas, screen, frame);
-                DrawTitle(canvas, screen, frame.TitleLength);
+
+                if (intro != null)
+                    DrawIntroTitle(canvas, screen, intro);
+                else
+                    DrawTitle(canvas, screen, frame.TitleLength, shift: 0);
             }
 
-            if (frame.ShowContent)
+            if (intro != null)
+            {
+                if (frame.ShowContent)
+                    DrawIntroContent(canvas, menu, intro);
+            }
+            else if (frame.ShowContent)
             {
                 if (screen == MenuScreen.Main)
                     DrawTitleSnake(canvas, menu.TitleSnakeDead);
@@ -85,10 +104,10 @@ namespace Vibora.Presentation
         // ---------------- intro ----------------
 
         /// <summary>
-        /// La intro, celda por celda: lo que todavía no se construyó es negro, y lo demás usa
-        /// los mismos glifos y colores que la partida (marco, piso, víbora, rayo).
+        /// El fondo de la intro, celda por celda: lo que todavía no se construyó es negro, y lo
+        /// demás usa los mismos glifos y colores que la partida (marco, piso, víbora, rayo).
         /// </summary>
-        private void DrawIntro(AsciiCanvas canvas, IIntroView intro)
+        private void DrawIntroBackground(AsciiCanvas canvas, IIntroView intro)
         {
             int columns = canvas.Width / BoardLayer.CharsPerCell;
 
@@ -119,6 +138,60 @@ namespace Vibora.Presentation
             }
         }
 
+        /// <summary>El título a medio tipear, con la interferencia en magenta donde va la próxima letra.</summary>
+        private void DrawIntroTitle(AsciiCanvas canvas, MenuScreen screen, IIntroView intro)
+        {
+            int shown = DrawTitle(canvas, screen, intro.TitleLength, intro.TitleShift);
+            CellKind noise = intro.TitleNoise;
+
+            if (noise == CellKind.Empty || shown >= MenuLayout.TitleOf(screen).Length)
+                return;
+
+            int column = _layout.CenteredColumn(MenuLayout.TitleOf(screen).Length) + intro.TitleShift + shown;
+            canvas.Put(column, _layout.TitleRow(screen), _palette.GlyphOf(noise), CellKind.Ray);
+        }
+
+        /// <summary>La víbora del título (saliendo de la pared o ya en su lugar), la manzana y los ítems revelados.</summary>
+        private void DrawIntroContent(AsciiCanvas canvas, IMenuView menu, IIntroView intro)
+        {
+            if (intro.TitleSnakeHead >= 0)
+                DrawTitleSnakeAt(canvas, intro.TitleSnakeHead);
+
+            if (intro.AppleVisible)
+                canvas.Put(_layout.TitleSnakeHeadColumn, _layout.TitleSnakeRow, _palette.GlyphOf(CellKind.Food), CellKind.Food);
+
+            DrawItems(canvas, menu);
+        }
+
+        /// <summary>
+        /// La víbora del título con la cabeza en <paramref name="head"/>: lo que todavía está
+        /// dentro de la pared del panel no se ve, así parece que sale de ahí.
+        /// </summary>
+        private void DrawTitleSnakeAt(AsciiCanvas canvas, int head)
+        {
+            int row = _layout.TitleSnakeRow;
+            char body = _palette.GlyphOf(CellKind.SnakeBody);
+
+            for (int i = 1; i <= MenuLayout.TitleSnakeSegments; i++)
+            {
+                int column = head - i * 2;
+                if (column <= _layout.PanelLeftColumn)
+                    break;
+
+                canvas.Put(column, row, body, CellKind.SnakeBody);
+            }
+
+            canvas.Put(head, row, _palette.GlyphOf(CellKind.SnakeHead), CellKind.SnakeHead);
+        }
+
+        /// <summary>Sin intro, todo se ve.</summary>
+        private static IntroReveal RevealOf(IIntroView? intro, IntroPart part)
+            => intro != null ? intro.RevealOf(part) : IntroReveal.Shown;
+
+        /// <summary>Lo que recién aparece se ve magenta un instante (el color del rayo que lo reveló).</summary>
+        private static CellKind RevealKind(IntroReveal reveal, CellKind normal)
+            => reveal == IntroReveal.Flashing ? CellKind.Ray : normal;
+
         private static CellKind IntroKind(IntroCell cell) => cell switch
         {
             IntroCell.Wall => CellKind.Wall,
@@ -132,15 +205,15 @@ namespace Vibora.Presentation
         // ---------------- partes ----------------
 
         /// <summary>" BEST n " centrado sobre el marco de arriba.</summary>
-        private void DrawBestOnly(AsciiCanvas canvas, int highScore)
+        private void DrawBestOnly(AsciiCanvas canvas, int highScore, CellKind kind)
         {
             int width = 1 + MenuLayout.BestLabel.Length + AsciiCanvas.DigitCount(highScore) + 1;
             int row = _layout.HudRow;
 
-            int column = canvas.PutText(_layout.CenteredColumn(width), row, " ", CellKind.Hud);
-            column = canvas.PutText(column, row, MenuLayout.BestLabel, CellKind.Hud);
-            column = canvas.PutInt(column, row, highScore, CellKind.Hud);
-            canvas.PutText(column, row, " ", CellKind.Hud);
+            int column = canvas.PutText(_layout.CenteredColumn(width), row, " ", kind);
+            column = canvas.PutText(column, row, MenuLayout.BestLabel, kind);
+            column = canvas.PutInt(column, row, highScore, kind);
+            canvas.PutText(column, row, " ", kind);
         }
 
         private void DrawPanel(AsciiCanvas canvas, MenuScreen screen, PanelFrame frame)
@@ -161,36 +234,39 @@ namespace Vibora.Presentation
         }
 
         /// <summary>El título centrado, con solo las primeras <paramref name="length"/> letras (se está tipeando).</summary>
-        private void DrawTitle(AsciiCanvas canvas, MenuScreen screen, int length)
+        /// <param name="shift">Columnas que se corre a la derecha (el glitch de la intro).</param>
+        /// <returns>Cuántos caracteres se dibujaron.</returns>
+        private int DrawTitle(AsciiCanvas canvas, MenuScreen screen, int length, int shift)
         {
             string title = MenuLayout.TitleOf(screen);
-            int column = _layout.CenteredColumn(title.Length);
+            int column = _layout.CenteredColumn(title.Length) + shift;
             int row = _layout.TitleRow(screen);
-            int count = Math.Min(length, title.Length);
+            int count = Math.Clamp(length, 0, title.Length);
 
             for (int i = 0; i < count; i++)
                 canvas.Put(column + i, row, title[i], CellKind.Hud);
+
+            return count;
         }
 
         /// <summary>La víbora del título: 9 segmentos y la cabeza, debajo de las letras.</summary>
         /// <param name="dead">Se eligió SALIR: toda la víbora es 'x' rojo oscuro, como al perder.</param>
         private void DrawTitleSnake(AsciiCanvas canvas, bool dead)
         {
-            int length = TitleSnakeSegments * 2 + 1;
-            int column = _layout.CenteredColumn(length);
-            int row = _layout.TitleRow(MenuScreen.Main) + 1;
+            int column = _layout.TitleSnakeColumn;
+            int row = _layout.TitleSnakeRow;
 
             if (dead)
             {
                 char glyph = _palette.GlyphOf(CellKind.SnakeDead);
 
-                for (int i = 0; i <= TitleSnakeSegments; i++)
+                for (int i = 0; i <= MenuLayout.TitleSnakeSegments; i++)
                     canvas.Put(column + i * 2, row, glyph, CellKind.SnakeDead);
 
                 return;
             }
 
-            DrawSnake(canvas, column, row, TitleSnakeSegments);
+            DrawSnake(canvas, column, row, MenuLayout.TitleSnakeSegments);
         }
 
         /// <summary>La segunda línea del cartel: cuánto se pierde al abandonar.</summary>
@@ -225,10 +301,19 @@ namespace Vibora.Presentation
             MenuScreen screen = menu.Screen;
             int count = MenuFlow.ItemCountOf(screen);
 
+            // 📖 En la intro los ítems aparecen de a uno, y el elegido recién se marca cuando
+            //    entra el cursor: antes, JUGAR se ve blanco como los demás.
+            IIntroView? intro = menu.Intro;
+            bool cursorShown = RevealOf(intro, IntroPart.Cursor) != IntroReveal.Hidden;
+
             for (int i = 0; i < count; i++)
             {
+                IntroReveal reveal = RevealOf(intro, ItemPart(i));
+                if (reveal == IntroReveal.Hidden)
+                    continue;
+
                 int row = _layout.ItemRow(screen, i);
-                bool selected = i == menu.Selected;
+                bool selected = i == menu.Selected && cursorShown;
 
                 // 📖 La selección se marca por FORMA (el cursor-víbora) y además por color:
                 //    blanco y amarillo tienen casi la misma luminancia. El cursor sale de la
@@ -236,8 +321,10 @@ namespace Vibora.Presentation
                 if (selected)
                     DrawSnake(canvas, _layout.CursorColumnShifted, row, CursorSegmentsShown(menu));
 
-                // 📖 Recién confirmado: el texto se ve magenta, el color del rayo.
-                CellKind kind = selected && menu.ConfirmFlashing ? CellKind.Ray : ItemKind(selected);
+                // 📖 Recién confirmado o recién revelado: el texto se ve magenta, el color del rayo.
+                CellKind kind = reveal == IntroReveal.Flashing || (selected && menu.ConfirmFlashing)
+                    ? CellKind.Ray
+                    : ItemKind(selected);
 
                 string label = MenuLayout.LabelOf(screen, MenuFlow.ItemAt(screen, i));
                 canvas.PutText(_layout.ItemTextColumnShifted, row, label, kind);
@@ -294,6 +381,14 @@ namespace Vibora.Presentation
 
         // ---------------- ayudas ----------------
 
+        /// <summary>Qué parte de la intro es el ítem <paramref name="index"/> (los ítems del menú principal).</summary>
+        private static IntroPart ItemPart(int index) => index switch
+        {
+            0 => IntroPart.Item1,
+            1 => IntroPart.Item2,
+            _ => IntroPart.Item3,
+        };
+
         /// <summary>Segmentos del cursor sin la cabeza, según cuánto salió de la pared.</summary>
         private static int CursorSegmentsShown(IMenuView menu)
             => Math.Clamp(menu.CursorParts - 1, 0, MenuLayout.CursorSegments);
@@ -310,18 +405,18 @@ namespace Vibora.Presentation
         }
 
         /// <param name="padded">Con un espacio de cada lado, para que el texto no toque el marco.</param>
-        private void DrawCentered(AsciiCanvas canvas, int row, string text, bool padded)
+        private void DrawCentered(AsciiCanvas canvas, int row, string text, bool padded, CellKind kind = CellKind.Hud)
         {
             int width = text.Length + (padded ? 2 : 0);
             int column = _layout.CenteredColumn(width);
 
             if (padded)
-                column = canvas.PutText(column, row, " ", CellKind.Hud);
+                column = canvas.PutText(column, row, " ", kind);
 
-            column = canvas.PutText(column, row, text, CellKind.Hud);
+            column = canvas.PutText(column, row, text, kind);
 
             if (padded)
-                canvas.PutText(column, row, " ", CellKind.Hud);
+                canvas.PutText(column, row, " ", kind);
         }
 
         private static CellKind ItemKind(bool selected) => selected ? CellKind.Hud : CellKind.MenuText;

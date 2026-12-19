@@ -385,17 +385,41 @@ namespace Vibora.Presentation.Tests
 
         // ---------------- intro (tarea 16) ----------------
 
-        /// <summary>Una intro armada a mano: cada test dice qué hay en cada celda.</summary>
+        /// <summary>Una intro armada a mano: cada test dice qué hay en cada celda y qué se reveló.</summary>
         private sealed class StubIntro : IIntroView
         {
             private readonly System.Func<int, int, IntroCell> _cells;
 
             public StubIntro(System.Func<int, int, IntroCell> cells) => _cells = cells;
 
-            public IntroStage Stage => IntroStage.Frame;
+            public IntroStage Stage { get; set; } = IntroStage.Frame;
 
             public IntroCell CellAt(int x, int y) => _cells(x, y);
+
+            public float PanelOpenness { get; set; }
+
+            public int TitleLength { get; set; }
+
+            public CellKind TitleNoise { get; set; }
+
+            public int TitleShift { get; set; }
+
+            public int TitleSnakeHead { get; set; } = -1;
+
+            public bool AppleVisible { get; set; }
+
+            public IntroReveal[] Reveals { get; } = new IntroReveal[System.Enum.GetValues(typeof(IntroPart)).Length];
+
+            public IntroReveal RevealOf(IntroPart part) => Reveals[(int)part];
         }
+
+        /// <summary>Una intro con el fondo ya construido (marco y piso) y el panel abierto.</summary>
+        private static StubIntro OpenPanelIntro() => new StubIntro(
+            (x, y) => x == 0 || y == 0 || x == 41 || y == 26 ? IntroCell.Wall : IntroCell.Floor)
+        {
+            Stage = IntroStage.Title,
+            PanelOpenness = 1f,
+        };
 
         private static MenuTimings IntroTimings() => new MenuTimings
         {
@@ -460,27 +484,121 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(' ', _canvas.GlyphAt(0, 0), "lo que no se construyó es negro");
         }
 
-        // 📖 Lo último que muestra la intro tiene que ser idéntico al fondo del menú: si no,
-        //    al terminar se vería un salto.
+        // 📖 Lo último que muestra la intro tiene que ser idéntico al menú armado: si no, al
+        //    terminar se vería un salto.
         [Test]
-        public void Intro_AlTerminar_EsIgualAlFondoDelMenu()
+        public void Intro_AlTerminar_EsIgualAlMenuArmado()
         {
             var intro = new IntroTimeline(IntroTimings(), 42, 27);
             intro.Start();
             intro.Skip();
             Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
 
-            var background = new AsciiCanvas(_canvas.Width, _canvas.Height);
-            new BoardLayer(new GridModel(40, 25), _palette, drawBorder: true).DrawEmpty(background);
+            var expected = new AsciiCanvas(_canvas.Width, _canvas.Height);
+            new BoardLayer(new GridModel(40, 25), _palette, drawBorder: true).DrawEmpty(expected);
+            _layer.Draw(expected, new StubMenuView(MenuScreen.Main), _board, 12);
 
             for (int row = 0; row < _canvas.Height; row++)
             {
                 for (int column = 0; column < _canvas.Width; column++)
                 {
-                    Assert.AreEqual(background.GlyphAt(column, row), _canvas.GlyphAt(column, row), $"glifo en ({column}, {row})");
-                    Assert.AreEqual(background.KindAt(column, row), _canvas.KindAt(column, row), $"color en ({column}, {row})");
+                    Assert.AreEqual(expected.GlyphAt(column, row), _canvas.GlyphAt(column, row), $"glifo en ({column}, {row})");
+                    Assert.AreEqual(expected.KindAt(column, row), _canvas.KindAt(column, row), $"color en ({column}, {row})");
                 }
             }
+        }
+
+        [Test]
+        public void Intro_ElPanelEmpiezaComoUnaLinea_SinHudNiAyuda()
+        {
+            StubIntro intro = OpenPanelIntro();
+            intro.PanelOpenness = 0.1f;
+
+            Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
+
+            Assert.AreEqual('#', _canvas.GlyphAt(40, 12), "la línea crece desde el centro, en la fila del medio");
+            Assert.AreEqual('.', _canvas.GlyphAt(26, 12), "todavía no llegó al ancho del panel");
+            Assert.AreEqual('.', _canvas.GlyphAt(26, 7), "todavía no hay bordes");
+            StringAssert.DoesNotContain("BEST", Text(0, 0, _canvas.Width));
+            StringAssert.DoesNotContain("FLECHAS", Text(0, 26, _canvas.Width));
+        }
+
+        [Test]
+        public void Intro_ElTituloAMedioTipear_ConLaInterferenciaEnMagenta()
+        {
+            StubIntro intro = OpenPanelIntro();
+            intro.TitleLength = 4;
+            intro.TitleNoise = CellKind.SnakeHead;
+
+            Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
+
+            Assert.AreEqual("V I @", Text(32, 9, 5));
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(32, 9));
+            Assert.AreEqual(CellKind.Ray, _canvas.KindAt(36, 9), "la interferencia es magenta");
+            Assert.AreEqual("", Inner(10), "la víbora del título todavía no salió");
+            Assert.AreEqual("", Inner(12), "los ítems todavía no");
+        }
+
+        [Test]
+        public void Intro_ElGlitch_CorreElTituloUnaCelda()
+        {
+            StubIntro intro = OpenPanelIntro();
+            intro.TitleLength = MenuLayout.MainTitle.Length;
+            intro.TitleShift = IntroTimeline.GlitchShift;
+
+            Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
+
+            Assert.AreEqual(MenuLayout.MainTitle, Text(34, 9, MenuLayout.MainTitle.Length));
+            Assert.AreEqual(' ', _canvas.GlyphAt(32, 9));
+        }
+
+        [Test]
+        public void Intro_LaViboraDelTituloSaleDeLaPared_YLaManzanaEspera()
+        {
+            StubIntro intro = OpenPanelIntro();
+            intro.TitleLength = MenuLayout.MainTitle.Length;
+            intro.TitleSnakeHead = 32;
+            intro.AppleVisible = true;
+
+            Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
+
+            Assert.AreEqual("o o @", Text(28, 10, 5), "solo se ve lo que ya salió de la pared");
+            Assert.AreEqual('#', _canvas.GlyphAt(26, 10), "la pared sigue entera");
+            Assert.AreEqual(CellKind.SnakeHead, _canvas.KindAt(32, 10));
+            Assert.AreEqual(' ', _canvas.GlyphAt(34, 10));
+            Assert.AreEqual(_palette.GlyphOf(CellKind.Food), _canvas.GlyphAt(50, 10));
+            Assert.AreEqual(CellKind.Food, _canvas.KindAt(50, 10));
+        }
+
+        [Test]
+        public void Intro_LosItemsAparecenDeAUno_YElElegidoSeMarcaCuandoEntraElCursor()
+        {
+            StubIntro intro = OpenPanelIntro();
+            intro.TitleLength = MenuLayout.MainTitle.Length;
+            intro.TitleSnakeHead = 50;
+            intro.Reveals[(int)IntroPart.Item1] = IntroReveal.Shown;
+            intro.Reveals[(int)IntroPart.Item2] = IntroReveal.Flashing;
+            var menu = new StubMenuView(MenuScreen.Main) { Intro = intro, Selected = 0 };
+
+            Draw(menu);
+
+            Assert.AreEqual("      JUGAR", Text(30, 12, 11), "sin cursor todavía");
+            Assert.AreEqual(CellKind.MenuText, _canvas.KindAt(36, 12), "blanco: el elegido se marca cuando entra el cursor");
+            Assert.AreEqual("OPCIONES", Text(36, 14, 8));
+            Assert.AreEqual(CellKind.Ray, _canvas.KindAt(36, 14), "recién revelado: magenta");
+            Assert.AreEqual("", Inner(16), "SALIR todavía no");
+            StringAssert.DoesNotContain("BEST", Text(0, 0, _canvas.Width));
+
+            intro.Reveals[(int)IntroPart.Cursor] = IntroReveal.Shown;
+            intro.Reveals[(int)IntroPart.Hud] = IntroReveal.Flashing;
+            _canvas.Fill('.', CellKind.Empty);
+            Draw(menu);
+
+            Assert.AreEqual("o o @ JUGAR", Text(30, 12, 11));
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(36, 12));
+            StringAssert.Contains("BEST 12", Text(0, 0, _canvas.Width));
+            Assert.AreEqual(CellKind.Ray, _canvas.KindAt(_canvas.Width / 2, 0), "el HUD recién revelado es magenta");
+            StringAssert.DoesNotContain("FLECHAS", Text(0, 26, _canvas.Width), "la ayuda es lo último");
         }
     }
 }

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using Vibora.Core;
 
 namespace Vibora.Infrastructure
@@ -230,9 +231,66 @@ namespace Vibora.Infrastructure
 
         private void OnCancelPerformed(InputAction.CallbackContext context) => _cancelPending |= _mode == InputMode.Menu;
 
-        private void OnSkipPerformed(InputAction.CallbackContext context) => _skipPending |= _mode == InputMode.Menu;
+        private void OnSkipPerformed(InputAction.CallbackContext context)
+        {
+            if (_mode != InputMode.Menu)
+                return;
+
+            // 📖 UI/Skip escucha <Keyboard>/anyKey, que también se dispara con Alt, Win y
+            //    Alt+Tab. La spec dice que esas no saltean: se mira qué tecla fue.
+            if (context.control?.device is Keyboard keyboard && !AnySkipKeyPressed(keyboard))
+                return;
+
+            _skipPending = true;
+        }
+
+        /// <summary>¿Alguna de las teclas apretadas saltea la intro?</summary>
+        /// <remarks>
+        /// 📖 Se mira isPressed y no wasPressedThisFrame: anyKey solo se dispara cuando se
+        /// aprieta una tecla con ninguna otra apretada, así que la que está apretada es la
+        /// nueva. Recorre ~110 teclas solo en ese momento, no en cada cuadro. No aloca.
+        /// </remarks>
+        private static bool AnySkipKeyPressed(Keyboard keyboard)
+        {
+            bool altHeld = keyboard.altKey.isPressed;
+            var keys = keyboard.allKeys;
+
+            for (int i = 0; i < keys.Count; i++)
+            {
+                KeyControl? key = keys[i];
+
+                if (key != null && key.isPressed && IsSkipKey(key.keyCode, altHeld))
+                    return true;
+            }
+
+            return false;
+        }
 
         // ---------------- reglas puras ----------------
+
+        /// <summary>
+        /// ¿Esta tecla saltea la intro? Todas menos Alt, Win y el menú contextual, y ninguna con
+        /// Alt apretado: Alt+Tab (cambiar de ventana) o Alt+Enter (pantalla completa) no son
+        /// "quiero ver el menú".
+        /// </summary>
+        public static bool IsSkipKey(Key key, bool altHeld)
+        {
+            if (altHeld)
+                return false;
+
+            switch (key)
+            {
+                case Key.None:
+                case Key.LeftAlt:
+                case Key.RightAlt:
+                case Key.LeftMeta:
+                case Key.RightMeta:
+                case Key.ContextMenu:
+                    return false;
+                default:
+                    return true;
+            }
+        }
 
         /// <summary>
         /// Vector2 -> Direction. <c>public static</c> y sin estado a propósito: es la regla

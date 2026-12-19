@@ -194,7 +194,11 @@ namespace Vibora.Infrastructure
                     bool submit = _inputReader.ConsumeConfirm();
                     bool hasDirection = _inputReader.TryConsumeNavigate(out Direction direction);
 
-                    var frame = new MenuInputFrame(hasDirection, direction, submit, back, ReadMenuPointer(pointerMoved, pointer));
+                    // 📖 Saltear se consume siempre, aunque no haya intro: si quedara pendiente,
+                    //    saltearía la próxima.
+                    bool skip = _inputReader.ConsumeSkip();
+
+                    var frame = new MenuInputFrame(hasDirection, direction, submit, back, ReadMenuPointer(pointerMoved, pointer), skip);
                     ApplyMenu(_menu.Update(frame, Time.unscaledDeltaTime));
                     break;
             }
@@ -338,7 +342,7 @@ namespace Vibora.Infrastructure
             if (step.Command == MenuCommand.VolumeChanged && _sfxVolume != null)
                 _sfx?.SetVolume(_sfxVolume.Gain);
 
-            _sfx?.Play(step.Sound);
+            _sfx?.Play(step.Sound, step.SoundVariant);
 
             switch (step.Command)
             {

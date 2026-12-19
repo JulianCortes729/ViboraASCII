@@ -81,6 +81,18 @@ namespace Vibora.Presentation
         [Tooltip("Las dos víboras se juntan y el marco queda cerrado.")]
         [SerializeField] private SfxTone _toneIntroFrameClose = new SfxTone(330f, 0.04f, 0.8f);
 
+        [Tooltip("La línea central se parte en los dos bordes del panel.")]
+        [SerializeField] private SfxTone _toneIntroPanelSplit = new SfxTone(440f, 0.04f, 0.8f);
+
+        [Tooltip("Blip de la primera letra del título. Cada letra suma el paso de abajo.")]
+        [SerializeField] private SfxTone _toneIntroLetter = new SfxTone(660f, 0.015f, 0.4f);
+
+        [Tooltip("Cuántos Hz más aguda suena cada letra que la anterior.")]
+        [SerializeField, Range(0f, 200f)] private float _introLetterStepHz = 44f;
+
+        [Tooltip("El título se corre un instante.")]
+        [SerializeField] private SfxTone _toneIntroGlitch = new SfxTone(110f, 0.03f, 0.8f);
+
         private AudioClip _clipEat = null!;
         private AudioClip _clipRecord = null!;
         private AudioClip _clipDead = null!;
@@ -91,6 +103,11 @@ namespace Vibora.Presentation
         private AudioClip _clipVolumeLimit = null!;
         private AudioClip _clipIntroFrameTick = null!;
         private AudioClip _clipIntroFrameClose = null!;
+        private AudioClip _clipIntroPanelSplit = null!;
+        private AudioClip _clipIntroGlitch = null!;
+
+        // 📖 Un blip por letra del título, cada uno más agudo: se fabrican todos en Awake.
+        private AudioClip[] _clipIntroLetters = null!;
 
         // 📖 No es [SerializeField]: el volumen lo elige el jugador en Opciones y llega por
         //    SetVolume desde el bootstrap. Un valor en el Inspector se pisaría en Start.
@@ -119,6 +136,25 @@ namespace Vibora.Presentation
             _clipVolumeLimit = CrearTono("MenuVolumeLimit", _toneVolumeLimit.Frequency, _toneVolumeLimit.Duration);
             _clipIntroFrameTick = CrearTono("IntroFrameTick", _toneIntroFrameTick.Frequency, _toneIntroFrameTick.Duration);
             _clipIntroFrameClose = CrearTono("IntroFrameClose", _toneIntroFrameClose.Frequency, _toneIntroFrameClose.Duration);
+            _clipIntroPanelSplit = CrearTono("IntroPanelSplit", _toneIntroPanelSplit.Frequency, _toneIntroPanelSplit.Duration);
+            _clipIntroGlitch = CrearTono("IntroGlitch", _toneIntroGlitch.Frequency, _toneIntroGlitch.Duration);
+
+            _clipIntroLetters = new AudioClip[TitleLetterCount()];
+            for (int i = 0; i < _clipIntroLetters.Length; i++)
+            {
+                float frequency = _toneIntroLetter.Frequency + _introLetterStepHz * i;
+                _clipIntroLetters[i] = CrearTono($"IntroLetter{i}", frequency, _toneIntroLetter.Duration);
+            }
+        }
+
+        /// <summary>Cuántas letras tiene el título del menú principal (sin los espacios): una nota por letra.</summary>
+        private static int TitleLetterCount()
+        {
+            int count = 0;
+            foreach (char letter in MenuLayout.MainTitle)
+                count += letter != ' ' ? 1 : 0;
+
+            return count;
         }
 
         /// <summary>Ganancia de 0 a 1 para todos los efectos. Afecta a los que suenen desde ahora.</summary>
@@ -146,7 +182,8 @@ namespace Vibora.Presentation
         }
 
         /// <summary>Reproduce un sonido de los menús. <see cref="MenuSound.None"/> no hace nada.</summary>
-        public void Play(MenuSound sound)
+        /// <param name="variant">Para el blip del título: qué letra (0 = la primera, la más grave).</param>
+        public void Play(MenuSound sound, int variant = 0)
         {
             switch (sound)
             {
@@ -180,6 +217,19 @@ namespace Vibora.Presentation
                 case MenuSound.IntroFrameClose:
                     PlayClip(_clipIntroFrameClose, _toneIntroFrameClose.Volume);
                     break;
+                case MenuSound.IntroPanelSplit:
+                    PlayClip(_clipIntroPanelSplit, _toneIntroPanelSplit.Volume);
+                    break;
+                case MenuSound.IntroTitleLetter:
+                    int letter = Mathf.Clamp(variant, 0, _clipIntroLetters.Length - 1);
+                    PlayClip(_clipIntroLetters[letter], _toneIntroLetter.Volume);
+                    break;
+                case MenuSound.IntroGlitch:
+                    PlayClip(_clipIntroGlitch, _toneIntroGlitch.Volume);
+                    break;
+                case MenuSound.IntroEat:
+                    PlayClip(_clipEat, 1f);
+                    break;
             }
         }
 
@@ -203,6 +253,20 @@ namespace Vibora.Presentation
 
         [ContextMenu("Play Intro Frame Close")]
         private void PlayIntroFrameCloseFromMenu() => Play(MenuSound.IntroFrameClose);
+
+        [ContextMenu("Play Intro Panel Split")]
+        private void PlayIntroPanelSplitFromMenu() => Play(MenuSound.IntroPanelSplit);
+
+        [ContextMenu("Play Intro Title Letters")]
+        private void PlayIntroLettersFromMenu()
+        {
+            // 📖 Todas juntas suenan como un acorde; alcanza para oír el rango.
+            for (int i = 0; i < _clipIntroLetters.Length; i++)
+                Play(MenuSound.IntroTitleLetter, i);
+        }
+
+        [ContextMenu("Play Intro Glitch")]
+        private void PlayIntroGlitchFromMenu() => Play(MenuSound.IntroGlitch);
 
         /// <summary>El de comer al volumen actual, cortando la prueba anterior si seguía sonando.</summary>
         private void PlayVolumeTest()

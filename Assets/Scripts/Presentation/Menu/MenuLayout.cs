@@ -44,6 +44,9 @@ namespace Vibora.Presentation
         /// <summary>Segmentos del cursor-víbora sin contar la cabeza: "o o @".</summary>
         public const int CursorSegments = 2;
 
+        /// <summary>Segmentos de la víbora del título sin contar la cabeza: 9 'o' y la '@'.</summary>
+        public const int TitleSnakeSegments = 9;
+
         /// <summary>Volumen: '-' en 30, ranuras 1 a 10 en 32..50 (columnas pares), '+' en 52.</summary>
         public const int VolumeMinusColumn = 30;
         public const int VolumeFirstSlotColumn = 32;
@@ -248,6 +251,15 @@ namespace Vibora.Presentation
             MenuScreen.Options => OptionsTitle,
             _ => ConfirmTitle
         };
+
+        /// <summary>La víbora del título va justo debajo de las letras del menú principal.</summary>
+        public int TitleSnakeRow => TitleRow(MenuScreen.Main) + 1;
+
+        /// <summary>Columna del último segmento (la cola): la víbora entera queda centrada (32 a 50).</summary>
+        public int TitleSnakeColumn => CenteredColumn(TitleSnakeSegments * 2 + 1);
+
+        /// <summary>Columna de la cabeza de la víbora del título, ya en su lugar (50).</summary>
+        public int TitleSnakeHeadColumn => TitleSnakeColumn + TitleSnakeSegments * 2;
 
         /// <summary>Columna donde empieza un texto para quedar centrado en el cuadro.</summary>
         public int CenteredColumn(int textLength) => Math.Max(0, (Columns - textLength) / 2);

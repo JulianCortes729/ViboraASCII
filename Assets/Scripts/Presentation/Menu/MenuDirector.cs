@@ -14,8 +14,8 @@ namespace Vibora.Presentation
     /// (cursor que sale de la pared, destello y rayo al confirmar, tope de volumen, SALIR).
     /// Tarea 15: el panel se abre, se cierra y cambia de pantalla con animación
     /// (<see cref="PanelTransition"/>), y Escape se ignora un rato después de volver de un
-    /// subpanel. Tarea 16: la primera parte de la intro (<see cref="IntroTimeline"/>).
-    /// Las tareas 17 y 18 le van sumando cosas sin cambiar su forma: entra un
+    /// subpanel. Tareas 16 y 17: la intro completa (<see cref="IntroTimeline"/>), que se
+    /// saltea con cualquier tecla. La tarea 18 le suma la intro corta sin cambiar su forma: entra un
     /// <see cref="MenuInputFrame"/> y el tiempo, sale un <see cref="MenuStep"/>.
     /// 🔴GC Todo lo que usa se crea en el constructor: <see cref="Update"/> no aloca.
     /// </remarks>
@@ -70,8 +70,16 @@ namespace Vibora.Presentation
         // 📖 Caso límite "Spam de Escape saliendo de un subpanel": Escape no hace nada un rato.
         private float _escapeLockLeft;
 
-        // 📖 La intro al abrir el juego. Mientras corre, el menú no se ve ni responde.
+        // 📖 La intro al abrir el juego. Hasta que entra el cursor, el menú no responde: cualquier
+        //    tecla o click la saltea. Desde ahí responde, mientras aparecen el HUD y la ayuda.
         private readonly IntroTimeline _intro;
+
+        // 📖 Si en este cuadro el reloj de la intro dio un salto: mientras corre la intro, el rayo
+        //    se redibuja a ese ritmo (25 por segundo) y no en cada cuadro.
+        private bool _introStepped;
+
+        // 📖 Después de saltear la intro, confirmar no responde un rato (spam de Enter).
+        private float _confirmLockLeft;
 
         // 📖 Reloj propio del director, en double: en float, después de muchas horas abierto,
         //    sumar 16 ms dejaría de mover el número.
@@ -89,7 +97,7 @@ namespace Vibora.Presentation
                 _ray = new RayEffect(timings.MenuRaySpeed, timings.MenuRayThickness);
 
             // 📖 La intro cubre el cuadro entero, en celdas del tablero (42×27).
-            _intro = new IntroTimeline(timings, layout.Columns / BoardLayer.CharsPerCell, layout.Rows);
+            _intro = new IntroTimeline(timings, layout);
 
             _lastSoundAt = new double[SoundCount];
             Array.Fill(_lastSoundAt, double.NegativeInfinity);
@@ -127,7 +135,7 @@ namespace Vibora.Presentation
 
         public IIntroView? Intro => _intro.IsPlaying ? _intro : null;
 
-        /// <summary>Se está reproduciendo la intro: el menú todavía no se ve.</summary>
+        /// <summary>Se está reproduciendo la intro (el menú responde recién cuando entra el cursor).</summary>
         public bool IsIntroPlaying => _intro.IsPlaying;
 
         /// <summary>El panel está abierto y quieto: el menú responde a la entrada.</summary>
@@ -204,10 +212,13 @@ namespace Vibora.Presentation
             deltaTime = Math.Max(0f, deltaTime);
             _clock += deltaTime;
 
-            if (_intro.IsPlaying)
-                return AdvanceIntro(deltaTime);
+            // 📖 Antes de que entre el cursor la intro es lo único que pasa, y cualquier tecla
+            //    o click la saltea.
+            if (_intro.IsPlaying && !_intro.IsInteractive)
+                return AdvanceIntro(input, deltaTime);
 
-            bool visualChanged = AdvanceHeadBlink(deltaTime);
+            bool visualChanged = AdvanceIntroTail(deltaTime, out MenuSound introSound, out int introVariant);
+            visualChanged |= AdvanceHeadBlink(deltaTime);
             visualChanged |= AdvanceFeedback(deltaTime);
             visualChanged |= AdvancePanel(deltaTime);
 
@@ -247,29 +258,119 @@ namespace Vibora.Presentation
             if (_flow.IsOpen && (_flow.Screen != _cursorScreen || _flow.Selected != _cursorSelected))
                 RestartCursor();
 
-            return new MenuStep(command, visualChanged, Limit(sound));
+            // 📖 Si el jugador hace algo mientras todavía aparecen el HUD y la ayuda, la intro
+            //    se completa de golpe (sin cortar el rayo): no hay nada más que esperar, y las
+            //    otras pantallas se dibujan sin la intro.
+            if (_intro.IsPlaying && (command != MenuCommand.None || _confirmPending || _flow.Screen != MenuScreen.Main))
+            {
+                _intro.Skip();
+                visualChanged = true;
+            }
+
+            MenuSound finalSound = Limit(sound);
+            int variant = 0;
+
+            // 📖 Lo del jugador le gana a la intro: si los dos suenan en el mismo cuadro, suena el suyo.
+            if (finalSound == MenuSound.None)
+            {
+                finalSound = introSound;
+                variant = introVariant;
+            }
+
+            return new MenuStep(command, visualChanged, finalSound, variant);
         }
 
         // ---------------- intro ----------------
 
         /// <summary>
-        /// Un cuadro de la intro. La entrada se descarta: saltearla con cualquier tecla llega
-        /// en la tarea 17. Cuando termina, el menú aparece armado y el cursor sale de la pared.
+        /// Un cuadro de la intro antes de que entre el cursor. Cualquier tecla o click la saltea
+        /// y se consume: el Enter que salteó no elige JUGAR. Lo demás del cuadro se descarta.
         /// </summary>
-        private MenuStep AdvanceIntro(float deltaTime)
+        private MenuStep AdvanceIntro(in MenuInputFrame input, float deltaTime)
         {
-            bool visualChanged = _intro.Advance(deltaTime, out MenuSound sound);
-
-            if (!_intro.IsPlaying)
+            if (input.SkipsIntro)
             {
-                _panel.ShowOpen();
-                RestartCursor();
-                visualChanged = true;
+                SkipIntro();
+                return new MenuStep(MenuCommand.None, visualChanged: true);
             }
+
+            float shownBefore = _intro.ShownTime;
+            bool visualChanged = _intro.Advance(deltaTime, out MenuSound sound);
+            int variant = _intro.SoundVariant;
+            _introStepped = _intro.ShownTime != shownBefore;
+
+            visualChanged |= AfterIntroAdvance();
+            visualChanged |= AdvanceIntroRay(deltaTime);
 
             // 📖 Sin Limit: los sonidos de la intro van con el reloj de la intro, no con lo que
             //    aprieta el jugador. Ya vienen espaciados (como mucho uno cada 40 ms).
-            return new MenuStep(MenuCommand.None, visualChanged, sound);
+            return new MenuStep(MenuCommand.None, visualChanged, sound, variant);
+        }
+
+        /// <summary>El final de la intro (HUD y ayuda), con el menú ya respondiendo.</summary>
+        /// <returns>true si algo de la intro cambió a la vista.</returns>
+        private bool AdvanceIntroTail(float deltaTime, out MenuSound sound, out int variant)
+        {
+            sound = MenuSound.None;
+            variant = 0;
+            _introStepped = false;
+
+            if (!_intro.IsPlaying)
+                return false;
+
+            float shownBefore = _intro.ShownTime;
+            bool changed = _intro.Advance(deltaTime, out sound);
+            variant = _intro.SoundVariant;
+            _introStepped = _intro.ShownTime != shownBefore;
+
+            return changed | AfterIntroAdvance();
+        }
+
+        /// <summary>Lo que el director hace por la intro: el rayo al comer y abrir el menú cuando entra el cursor.</summary>
+        /// <returns>true si hay que redibujar.</returns>
+        private bool AfterIntroAdvance()
+        {
+            // 📖 Elegir es comer, y la intro lo anuncia: la víbora del título se come la
+            //    manzana y sale el rayo de la partida desde su cabeza.
+            if (_intro.JustAte && _ray != null)
+                TriggerRay(_layout.TitleSnakeRow, _layout.TitleSnakeHeadColumn);
+
+            // 📖 Entró el cursor (o la intro terminó de golpe): desde acá el menú responde.
+            if ((!_intro.IsPlaying || _intro.IsInteractive) && _panel.Openness < 1f)
+            {
+                _panel.ShowOpen();
+                RestartCursor();
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>El rayo de comer viaja solo; durante la intro se redibuja con su reloj.</summary>
+        private bool AdvanceIntroRay(float deltaTime)
+        {
+            if (_ray == null || !_ray.IsActive)
+                return false;
+
+            _ray.Advance(deltaTime);
+            return _introStepped;
+        }
+
+        /// <summary>
+        /// Cualquier tecla o click antes de que entre el cursor: el menú completo en el acto,
+        /// sin rayo ni sonido, y confirmar bloqueado un rato.
+        /// </summary>
+        private void SkipIntro()
+        {
+            _intro.Skip();
+            _ray?.Stop();
+            _panel.ShowOpen();
+            RestartCursor();
+            ForgetPress();
+
+            // 📖 "Aparece armado": el cursor ya afuera, sin salir de la pared.
+            _cursorElapsed = CursorPartCount * _timings.CursorStep;
+            _confirmLockLeft = _timings.ConfirmLockAfterSkip;
         }
 
         // ---------------- panel ----------------
@@ -323,12 +424,14 @@ namespace Vibora.Presentation
             //    una sola confirmación, y una flecha le gana al movimiento del mouse.
             MenuCommand command = MenuCommand.None;
 
-            // 📖 Un Escape bloqueado no cuenta: sigue la prioridad con lo demás del cuadro.
+            // 📖 Un Escape bloqueado no cuenta: sigue la prioridad con lo demás del cuadro. Lo
+            //    mismo un Enter justo después de saltear la intro.
             bool back = input.Back && _escapeLockLeft <= 0f;
+            bool submit = input.Submit && _confirmLockLeft <= 0f;
 
             if (back)
                 command = Effect(_flow.Cancel(), ref sound);
-            else if (input.Submit)
+            else if (submit)
                 BeginConfirm(ref sound, ref visualChanged);
             else if (input.HasDirection)
                 command = Effect(_flow.Navigate(input.Direction), ref sound);
@@ -452,14 +555,16 @@ namespace Vibora.Presentation
             changed |= CountDown(ref _confirmFlashLeft, deltaTime);
             changed |= CountDown(ref _limitFlashLeft, deltaTime);
 
-            // 📖 El bloqueo de Escape no se ve: no pide redibujar.
+            // 📖 Los bloqueos no se ven: no piden redibujar.
             CountDown(ref _escapeLockLeft, deltaTime);
+            CountDown(ref _confirmLockLeft, deltaTime);
 
-            // 📖 Mientras el rayo viaja, cada cuadro se ve distinto.
+            // 📖 Mientras el rayo viaja, cada cuadro se ve distinto. Si todavía corre la intro,
+            //    se redibuja con su reloj (25 por segundo).
             if (_ray != null && _ray.IsActive)
             {
                 _ray.Advance(deltaTime);
-                changed = true;
+                changed |= !_intro.IsPlaying || _introStepped;
             }
 
             return changed;
@@ -513,6 +618,8 @@ namespace Vibora.Presentation
             _switchFrom = MenuScreen.None;
             _ray?.Stop();
             _intro.Stop();
+            _introStepped = false;
+            _confirmLockLeft = 0f;
         }
 
         // ---------------- sonido ----------------
@@ -559,7 +666,9 @@ namespace Vibora.Presentation
                 MenuCommand selection = Effect(_flow.SelectAt(under.Index), ref sound);
 
                 // 📖 Click en VOLUMEN: no hay nada que confirmar, pero el cursor sí pudo moverse.
-                BeginConfirm(ref sound, ref visualChanged);
+                if (_confirmLockLeft <= 0f)
+                    BeginConfirm(ref sound, ref visualChanged);
+
                 return selection;
             }
 

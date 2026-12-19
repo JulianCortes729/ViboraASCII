@@ -1158,8 +1158,10 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(MenuCommand.SelectionChanged, director.Update(Arrow(Direction.Down), 0.016f).Command);
         }
 
-        // ---------------- intro (tarea 16) ----------------
+        // ---------------- intro (tareas 16 y 17) ----------------
 
+        // 📖 Los valores iniciales de la spec. Con estos, el cursor entra a los 3833 ms y la
+        //    intro termina a los 4053.
         private static MenuTimings IntroTimings() => new MenuTimings
         {
             Black = 0.2f,
@@ -1175,6 +1177,27 @@ namespace Vibora.Presentation.Tests
             FloorSweep = 0.4f,
             FloorSweepThickness = 2,
             Pause1 = 0.15f,
+            Pause2 = 0.1f,
+            PanelLine = 0.15f,
+            PanelOpen = 0.2f,
+            Pause3 = 0.1f,
+            TitleLetter = 0.06f,
+            NoiseGlyphsPerLetter = 2,
+            NoiseGlyph = 0.02f,
+            TitleGlitches = 1,
+            Glitch = 0.04f,
+            Pause4 = 0.2f,
+            TitleSnakeStep = 0.045f,
+            MenuRaySpeed = 50f,
+            MenuRayThickness = 10,
+            RevealItem1 = 0.04f,
+            RevealItem2 = 0.08f,
+            RevealItem3 = 0.12f,
+            RevealCursor = 0.16f,
+            RevealHud = 0.2f,
+            RevealHelp = 0.32f,
+            RevealFlash = 0.06f,
+            ConfirmLockAfterSkip = 0.15f,
             CursorStep = 0.025f,
             SameSoundMinInterval = 0.035f,
         };
@@ -1183,8 +1206,22 @@ namespace Vibora.Presentation.Tests
             => new MenuDirector(new MenuFlow(new SfxVolume(new MemorySettingsRepository(), 7)), IntroTimings(),
                 new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows));
 
+        /// <summary>Avanza a 60 cuadros por segundo sin tocar nada hasta que se cumpla la condición. Devuelve el tiempo.</summary>
+        private static float RunUntil(MenuDirector director, System.Func<bool> done)
+        {
+            float elapsed = 0f;
+
+            while (!done() && elapsed < 10f)
+            {
+                director.Update(Frame(), 0.016f);
+                elapsed += 0.016f;
+            }
+
+            return elapsed;
+        }
+
         [Test]
-        public void ConIntro_ElMenuNoSeVeNiResponde()
+        public void ConIntro_ElMenuTodaviaNoSeVe()
         {
             MenuDirector director = IntroDirector();
             director.OpenMain(withIntro: true);
@@ -1192,54 +1229,175 @@ namespace Vibora.Presentation.Tests
             Assert.IsTrue(director.IsIntroPlaying);
             Assert.IsNotNull(director.Intro);
             Assert.IsFalse(director.IsSettled);
-
-            Assert.AreEqual(MenuCommand.None, director.Update(Frame(submit: true), 0.016f).Command, "Enter no empieza la partida");
-            Assert.AreEqual(MenuCommand.None, director.Update(Arrow(Direction.Down), 0.016f).Command);
-            Assert.AreEqual(0, director.Selected, "la flecha no movió el cursor");
-            Assert.IsFalse(director.IsConfirming);
         }
 
+        // 📖 Criterio 2: Enter en la intro la saltea y NO empieza una partida.
         [Test]
-        public void AlTerminarLaIntro_ElMenuApareceYResponde()
+        public void EnterDuranteLaIntro_LaSalteaYNoEmpiezaLaPartida()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenMain(withIntro: true);
+            RunUntil(director, () => director.Intro!.Stage >= IntroStage.Floor);
+
+            MenuStep step = director.Update(Frame(submit: true), 0.016f);
+
+            Assert.AreEqual(MenuCommand.None, step.Command, "la tecla que saltea se consume");
+            Assert.IsTrue(step.NeedsRedraw, "en el cuadro siguiente se ve el menú completo");
+            Assert.AreEqual(MenuSound.None, step.Sound, "sin sonido");
+            Assert.IsFalse(director.IsIntroPlaying);
+            Assert.IsNull(director.Intro);
+            Assert.IsTrue(director.IsSettled);
+            Assert.IsFalse(director.IsConfirming);
+            Assert.AreEqual(3, director.CursorParts, "el cursor ya está afuera");
+            Assert.IsFalse(director.RayCovers(10, 50), "sin rayo");
+        }
+
+        // 📖 Caso límite "Spam de Enter tras saltear": 150 ms sin confirmar.
+        [Test]
+        public void DespuesDeSaltear_EnterNoConfirmaDurante150ms()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenMain(withIntro: true);
+            director.Update(Frame(submit: true), 0.016f);
+
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(submit: true), 0.05f).Command);
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(submit: true), 0.05f).Command);
+            Assert.AreEqual(MenuCommand.SelectionChanged, director.Update(Arrow(Direction.Down), 0.016f).Command,
+                "las flechas sí responden");
+            Assert.IsFalse(director.IsConfirming);
+
+            director.Update(Frame(), 0.05f);
+            director.Update(Frame(submit: true), 0.016f);
+
+            // 📖 En estos tiempos la demora de confirmar es 0: OPCIONES se abre en el acto.
+            Assert.AreEqual(MenuScreen.Options, director.Screen, "pasados los 150 ms, Enter confirma");
+        }
+
+        [TestCase("tecla")]
+        [TestCase("click")]
+        [TestCase("escape")]
+        [TestCase("flecha")]
+        public void CualquierTeclaOClick_SalteaLaIntro(string what)
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenMain(withIntro: true);
+            director.Update(Frame(), 0.5f);
+
+            MenuInputFrame input = what switch
+            {
+                "tecla" => new MenuInputFrame(false, default, false, false, MenuPointer.None, skip: true),
+                "click" => Press(12),
+                "escape" => Frame(back: true),
+                _ => Arrow(Direction.Down),
+            };
+
+            Assert.AreEqual(MenuCommand.None, director.Update(input, 0.016f).Command);
+            Assert.IsFalse(director.IsIntroPlaying);
+            Assert.AreEqual(0, director.Selected, "la flecha que salteó no movió el cursor");
+            Assert.AreEqual(MenuScreen.Main, director.Screen, "Escape no hizo nada más");
+        }
+
+        // 📖 Criterio 3: mover el mouse no saltea.
+        [Test]
+        public void MoverElMouseDuranteLaIntro_NoLaSaltea()
         {
             MenuDirector director = IntroDirector();
             director.OpenMain(withIntro: true);
 
-            float elapsed = 0f;
-            MenuStep last = default;
+            director.Update(Move(12), 0.016f);
+            director.Update(Move(14), 0.016f);
 
-            while (director.IsIntroPlaying && elapsed < 5f)
-            {
-                last = director.Update(Frame(), 0.016f);
-                elapsed += 0.016f;
-            }
+            Assert.IsTrue(director.IsIntroPlaying);
+        }
 
-            Assert.AreEqual(1.83f, elapsed, 0.05f, "dura lo que dice IntroTimeline");
-            Assert.IsTrue(last.NeedsRedraw, "el cuadro en que termina se redibuja con el menú");
-            Assert.IsNull(director.Intro);
-            Assert.IsTrue(director.IsSettled);
+        // 📖 Criterio 1: sin tocar nada, a los 3,8 s el menú está con JUGAR elegido y responde.
+        [Test]
+        public void SinTocarNada_A3Coma8SegundosElMenuResponde()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenMain(withIntro: true);
+
+            float elapsed = RunUntil(director, () => director.IsSettled);
+
+            Assert.AreEqual(3.8f, elapsed, 0.06f);
+            Assert.IsTrue(director.IsIntroPlaying, "todavía faltan el HUD y la ayuda");
+            Assert.AreEqual(0, director.Selected, "JUGAR elegido");
             Assert.AreEqual(1, director.CursorParts, "el cursor sale de la pared");
 
             Assert.AreEqual(MenuCommand.SelectionChanged, director.Update(Arrow(Direction.Down), 0.016f).Command);
+            Assert.IsFalse(director.IsIntroPlaying, "lo que hace el jugador completa la intro");
         }
 
         [Test]
-        public void LaIntro_MandaLosSonidosDelMarco()
+        public void SinTocarNada_LaIntroTerminaSola()
         {
             MenuDirector director = IntroDirector();
             director.OpenMain(withIntro: true);
-            int ticks = 0;
-            int closes = 0;
 
-            for (int frame = 0; frame < 200 && director.IsIntroPlaying; frame++)
+            float elapsed = RunUntil(director, () => !director.IsIntroPlaying);
+
+            Assert.AreEqual(4.05f, elapsed, 0.06f);
+            Assert.IsNull(director.Intro);
+            Assert.IsTrue(director.IsSettled);
+        }
+
+        [Test]
+        public void LaIntro_MandaSusSonidos()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenMain(withIntro: true);
+            var counts = new int[System.Enum.GetValues(typeof(MenuSound)).Length];
+            var letterVariants = new System.Collections.Generic.List<int>();
+
+            for (int frame = 0; frame < 600 && director.IsIntroPlaying; frame++)
             {
-                MenuSound sound = director.Update(Frame(), 0.016f).Sound;
-                ticks += sound == MenuSound.IntroFrameTick ? 1 : 0;
-                closes += sound == MenuSound.IntroFrameClose ? 1 : 0;
+                MenuStep step = director.Update(Frame(), 0.016f);
+                counts[(int)step.Sound]++;
+
+                if (step.Sound == MenuSound.IntroTitleLetter)
+                    letterVariants.Add(step.SoundVariant);
             }
 
-            Assert.Greater(ticks, 5);
-            Assert.AreEqual(1, closes);
+            Assert.Greater(counts[(int)MenuSound.IntroFrameTick], 5);
+            Assert.AreEqual(1, counts[(int)MenuSound.IntroFrameClose]);
+            Assert.AreEqual(1, counts[(int)MenuSound.IntroPanelSplit]);
+            Assert.AreEqual(1, counts[(int)MenuSound.IntroGlitch]);
+            Assert.AreEqual(1, counts[(int)MenuSound.IntroEat]);
+            CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, letterVariants, "un blip por letra, cada uno más agudo");
+        }
+
+        [Test]
+        public void AlComer_SaleElRayoDesdeLaCabezaDeLaViboraDelTitulo()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenMain(withIntro: true);
+            bool ate = false;
+
+            for (int frame = 0; frame < 600 && !ate; frame++)
+                ate = director.Update(Frame(), 0.016f).Sound == MenuSound.IntroEat;
+
+            Assert.IsTrue(ate);
+            Assert.IsTrue(director.RayCovers(10, 50), "el rayo nace en la cabeza (fila 10, columna 50)");
+        }
+
+        // 📖 Criterio 21, la parte que se puede contar acá: 25 redibujos por segundo o menos,
+        //    también mientras viaja el rayo de comer.
+        [Test]
+        public void LaIntro_RedibujaComoMucho25VecesPorSegundo()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenMain(withIntro: true);
+            int redraws = 0;
+            float elapsed = 0f;
+
+            while (director.IsIntroPlaying && elapsed < 10f)
+            {
+                if (director.Update(Frame(), 0.016f).NeedsRedraw)
+                    redraws++;
+                elapsed += 0.016f;
+            }
+
+            Assert.LessOrEqual(redraws, (int)System.Math.Ceiling(elapsed * 25f) + 2);
         }
 
         [Test]
