@@ -50,5 +50,10 @@ namespace Vibora.Presentation
 
         /// <summary>De qué pantalla viene el cambio en curso (None si no hay).</summary>
         MenuScreen SwitchedFrom { get; }
+
+        // ---------------- intro (tarea 16) ----------------
+
+        /// <summary>La intro que se está reproduciendo, o null si no hay. Mientras corre, es lo único que se dibuja.</summary>
+        IIntroView? Intro { get; }
     }
 }

@@ -39,6 +39,14 @@ namespace Vibora.Presentation
             if (screen == MenuScreen.None)
                 return;
 
+            // 📖 La intro pinta el cuadro entero (también el negro): tapa el fondo que haya
+            //    dibujado el tablero, y todavía no hay panel, HUD ni ayuda.
+            if (menu.Intro != null)
+            {
+                DrawIntro(canvas, menu.Intro);
+                return;
+            }
+
             // 📖 Sin partida detrás no hay score que mostrar: el HUD dice solo el récord.
             if (!MenuLayout.ShowsBoard(menu))
                 DrawBestOnly(canvas, highScore);
@@ -73,6 +81,53 @@ namespace Vibora.Presentation
             //    nunca texto ni bordes. Por eso todo lo demás tiene que estar dibujado antes.
             DrawRay(canvas, menu);
         }
+
+        // ---------------- intro ----------------
+
+        /// <summary>
+        /// La intro, celda por celda: lo que todavía no se construyó es negro, y lo demás usa
+        /// los mismos glifos y colores que la partida (marco, piso, víbora, rayo).
+        /// </summary>
+        private void DrawIntro(AsciiCanvas canvas, IIntroView intro)
+        {
+            int columns = canvas.Width / BoardLayer.CharsPerCell;
+
+            for (int y = 0; y < canvas.Height; y++)
+            {
+                for (int x = 0; x < columns; x++)
+                {
+                    IntroCell cell = intro.CellAt(x, y);
+                    CellKind kind = IntroKind(cell);
+
+                    // 📖 El frente del piso y el destello del cierre son el piso y el marco de
+                    //    siempre, pintados del color del rayo (magenta).
+                    char glyph = cell switch
+                    {
+                        IntroCell.Blank => ' ',
+                        IntroCell.FloorFront => _palette.GlyphOf(CellKind.Empty),
+                        IntroCell.WallFlash => _palette.GlyphOf(CellKind.Wall),
+                        _ => _palette.GlyphOf(kind),
+                    };
+
+                    int column = x * BoardLayer.CharsPerCell;
+                    canvas.Put(column, y, glyph, kind);
+
+                    // 📖 El relleno de la celda, igual que en el tablero: un espacio del mismo color.
+                    for (int pad = 1; pad < BoardLayer.CharsPerCell; pad++)
+                        canvas.Put(column + pad, y, ' ', kind);
+                }
+            }
+        }
+
+        private static CellKind IntroKind(IntroCell cell) => cell switch
+        {
+            IntroCell.Wall => CellKind.Wall,
+            IntroCell.FloorFront => CellKind.Ray,
+            IntroCell.WallFlash => CellKind.Ray,
+            IntroCell.BuilderBody => CellKind.SnakeBody,
+            IntroCell.BuilderHead => CellKind.SnakeHead,
+            _ => CellKind.Empty,
+        };
 
         // ---------------- partes ----------------
 

@@ -785,6 +785,22 @@ Cada una de medio día o menos, en orden, y verificable.
     menú principal sigue apareciendo armado hasta la intro (tareas 16 a 18).
 16. **Intro completa, parte 1**: `IntroTimeline` con negro, anticipación, marco y piso, + `AsciiNoise`.
     *Verifica:* tests de tiempos + verla.
+    **Hecho (código y tests; falta verla):** `IntroTimeline` (C# puro) calcula qué se ve en cada
+    celda (`IntroCell`) en el instante mostrado, y `MenuLayer` la dibuja con los glifos y colores de
+    la partida (el frente del piso y el destello del cierre van del color del rayo). El reloj avanza
+    de a 40 ms (`IntroTimeline.FrameStep`): como mucho 25 redibujos por segundo, y `Advance` devuelve
+    `true` solo si algo cambió. Las víboras constructoras salen de la esquina donde parpadeaba la
+    `@`; A recorre 67 celdas y B 66. En cada tramo la velocidad sube en línea recta de 0,6× a 1,4×
+    (la media es la del `MenuConfig`) y en la esquina se frenan; con el freno, el marco tarda ~840
+    ms en vez de 800, y el piso termina a los ~1830 ms. El tic suena cada 4 celdas de la víbora más
+    adelantada (si en un salto de 40 ms pasa dos múltiplos, suena uno) y el cierre a 330 Hz; los
+    sonidos de la intro no pasan por el límite de repetición. El barrido del piso llega hasta la
+    última diagonal más el grosor del frente, así que termina sin magenta y el último cuadro es
+    idéntico al fondo del menú (test). `AsciiNoise` (hash entero de fila, columna y cuadro) queda
+    listo para la interferencia del título. Mientras corre la intro el menú no se ve ni responde
+    (saltear llega en la tarea 17); al terminar el piso, el menú aparece armado. Volver al menú
+    desde la partida sigue sin intro hasta la tarea 18. Medir la geometría del mouse sobre el cuadro
+    en negro da lo mismo que sobre uno lleno (test con TMP).
 17. **Intro completa, parte 2**: panel, título con interferencia y glitch, víbora que come y revelado por
     el rayo, + salteo. *Verifica:* criterios 1-3 + Profiler (25 redibujos/s o menos).
 18. **Intro corta**. *Verifica:* criterio 13.

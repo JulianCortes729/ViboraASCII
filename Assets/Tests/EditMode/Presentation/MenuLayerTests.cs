@@ -382,5 +382,105 @@ namespace Vibora.Presentation.Tests
 
             Assert.AreEqual(CellKind.Empty, _canvas.KindAt(41, 12));
         }
+
+        // ---------------- intro (tarea 16) ----------------
+
+        /// <summary>Una intro armada a mano: cada test dice qué hay en cada celda.</summary>
+        private sealed class StubIntro : IIntroView
+        {
+            private readonly System.Func<int, int, IntroCell> _cells;
+
+            public StubIntro(System.Func<int, int, IntroCell> cells) => _cells = cells;
+
+            public IntroStage Stage => IntroStage.Frame;
+
+            public IntroCell CellAt(int x, int y) => _cells(x, y);
+        }
+
+        private static MenuTimings IntroTimings() => new MenuTimings
+        {
+            Black = 0.2f,
+            AnticipationBlinks = 2,
+            AnticipationBlink = 0.08f,
+            BuilderSpeed = 84f,
+            BuilderEaseStart = 0.6f,
+            BuilderEaseEnd = 1.4f,
+            BuilderLength = 4,
+            FloorSweep = 0.4f,
+            FloorSweepThickness = 2,
+        };
+
+        [Test]
+        public void Intro_EnElNegro_TapaTodoYNoHayPanelNiHudNiAyuda()
+        {
+            var intro = new IntroTimeline(IntroTimings(), 42, 27);
+            intro.Start();
+
+            Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
+
+            for (int row = 0; row < _canvas.Height; row++)
+            {
+                for (int column = 0; column < _canvas.Width; column++)
+                {
+                    Assert.AreEqual(' ', _canvas.GlyphAt(column, row), $"({column}, {row})");
+                    Assert.AreEqual(CellKind.Empty, _canvas.KindAt(column, row));
+                }
+            }
+        }
+
+        [Test]
+        public void Intro_CadaCeldaConSuGlifoYSuColor()
+        {
+            var intro = new StubIntro((x, y) => (x, y) switch
+            {
+                (5, 0) => IntroCell.BuilderHead,
+                (4, 0) => IntroCell.BuilderBody,
+                (3, 0) => IntroCell.Wall,
+                (41, 26) => IntroCell.WallFlash,
+                (10, 10) => IntroCell.Floor,
+                (11, 10) => IntroCell.FloorFront,
+                _ => IntroCell.Blank,
+            });
+
+            Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
+
+            Assert.AreEqual("# o @ ", Text(6, 0, 6));
+            Assert.AreEqual(CellKind.Wall, _canvas.KindAt(6, 0));
+            Assert.AreEqual(CellKind.SnakeBody, _canvas.KindAt(8, 0));
+            Assert.AreEqual(CellKind.SnakeHead, _canvas.KindAt(10, 0));
+            Assert.AreEqual(CellKind.SnakeHead, _canvas.KindAt(11, 0), "el relleno va del color de la celda");
+
+            Assert.AreEqual('#', _canvas.GlyphAt(82, 26), "el cierre del marco es un '#'...");
+            Assert.AreEqual(CellKind.Ray, _canvas.KindAt(82, 26), "...magenta");
+
+            Assert.AreEqual(". . ", Text(20, 10, 4));
+            Assert.AreEqual(CellKind.Empty, _canvas.KindAt(20, 10));
+            Assert.AreEqual(CellKind.Ray, _canvas.KindAt(22, 10), "el frente del piso es magenta");
+
+            Assert.AreEqual(' ', _canvas.GlyphAt(0, 0), "lo que no se construyó es negro");
+        }
+
+        // 📖 Lo último que muestra la intro tiene que ser idéntico al fondo del menú: si no,
+        //    al terminar se vería un salto.
+        [Test]
+        public void Intro_AlTerminar_EsIgualAlFondoDelMenu()
+        {
+            var intro = new IntroTimeline(IntroTimings(), 42, 27);
+            intro.Start();
+            intro.Skip();
+            Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
+
+            var background = new AsciiCanvas(_canvas.Width, _canvas.Height);
+            new BoardLayer(new GridModel(40, 25), _palette, drawBorder: true).DrawEmpty(background);
+
+            for (int row = 0; row < _canvas.Height; row++)
+            {
+                for (int column = 0; column < _canvas.Width; column++)
+                {
+                    Assert.AreEqual(background.GlyphAt(column, row), _canvas.GlyphAt(column, row), $"glifo en ({column}, {row})");
+                    Assert.AreEqual(background.KindAt(column, row), _canvas.KindAt(column, row), $"color en ({column}, {row})");
+                }
+            }
+        }
     }
 }

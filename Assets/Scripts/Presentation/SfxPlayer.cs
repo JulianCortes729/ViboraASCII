@@ -74,6 +74,13 @@ namespace Vibora.Presentation
         [Tooltip("Se quiso pasar del volumen 0 o 10.")]
         [SerializeField] private SfxTone _toneVolumeLimit = new SfxTone(220f, 0.03f, 0.6f);
 
+        [Header("Intro (Hz, segundos, volumen)")]
+        [Tooltip("Tic de las víboras que construyen el marco.")]
+        [SerializeField] private SfxTone _toneIntroFrameTick = new SfxTone(1760f, 0.012f, 0.25f);
+
+        [Tooltip("Las dos víboras se juntan y el marco queda cerrado.")]
+        [SerializeField] private SfxTone _toneIntroFrameClose = new SfxTone(330f, 0.04f, 0.8f);
+
         private AudioClip _clipEat = null!;
         private AudioClip _clipRecord = null!;
         private AudioClip _clipDead = null!;
@@ -82,6 +89,8 @@ namespace Vibora.Presentation
         private AudioClip _clipOpenPause = null!;
         private AudioClip _clipOpenConfirm = null!;
         private AudioClip _clipVolumeLimit = null!;
+        private AudioClip _clipIntroFrameTick = null!;
+        private AudioClip _clipIntroFrameClose = null!;
 
         // 📖 No es [SerializeField]: el volumen lo elige el jugador en Opciones y llega por
         //    SetVolume desde el bootstrap. Un valor en el Inspector se pisaría en Start.
@@ -108,6 +117,8 @@ namespace Vibora.Presentation
             _clipOpenPause = CrearTono("MenuOpenPause", _toneOpenPause.Frequency, _toneOpenPause.Duration);
             _clipOpenConfirm = CrearTono("MenuOpenConfirm", _toneOpenConfirm.Frequency, _toneOpenConfirm.Duration);
             _clipVolumeLimit = CrearTono("MenuVolumeLimit", _toneVolumeLimit.Frequency, _toneVolumeLimit.Duration);
+            _clipIntroFrameTick = CrearTono("IntroFrameTick", _toneIntroFrameTick.Frequency, _toneIntroFrameTick.Duration);
+            _clipIntroFrameClose = CrearTono("IntroFrameClose", _toneIntroFrameClose.Frequency, _toneIntroFrameClose.Duration);
         }
 
         /// <summary>Ganancia de 0 a 1 para todos los efectos. Afecta a los que suenen desde ahora.</summary>
@@ -163,6 +174,12 @@ namespace Vibora.Presentation
                 case MenuSound.Quit:
                     PlayClip(_clipDead, 1f);
                     break;
+                case MenuSound.IntroFrameTick:
+                    PlayClip(_clipIntroFrameTick, _toneIntroFrameTick.Volume);
+                    break;
+                case MenuSound.IntroFrameClose:
+                    PlayClip(_clipIntroFrameClose, _toneIntroFrameClose.Volume);
+                    break;
             }
         }
 
@@ -180,6 +197,12 @@ namespace Vibora.Presentation
 
         [ContextMenu("Play Menu Volume Limit")]
         private void PlayVolumeLimitFromMenu() => Play(MenuSound.VolumeLimit);
+
+        [ContextMenu("Play Intro Frame Tick")]
+        private void PlayIntroFrameTickFromMenu() => Play(MenuSound.IntroFrameTick);
+
+        [ContextMenu("Play Intro Frame Close")]
+        private void PlayIntroFrameCloseFromMenu() => Play(MenuSound.IntroFrameClose);
 
         /// <summary>El de comer al volumen actual, cortando la prueba anterior si seguía sonando.</summary>
         private void PlayVolumeTest()

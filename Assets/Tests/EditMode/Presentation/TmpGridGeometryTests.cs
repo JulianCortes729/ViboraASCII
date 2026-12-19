@@ -175,6 +175,29 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(leftGap, rightGap, geometry.ColumnWidth * 0.05f, "no está centrado a lo ancho");
         }
 
+        // 📖 Tarea 16: la intro arranca con el cuadro en negro, todo espacios. Si la geometría
+        //    se midiera en ese cuadro, tiene que dar lo mismo que con el cuadro lleno: queda
+        //    guardada hasta que cambie el tamaño de la ventana.
+        [TestCase(1920f, 1080f)]
+        [TestCase(1000.5f, 700.3f)]
+        public void ConElCuadroEnNegro_LaGeometriaEsLaMisma(float width, float height)
+        {
+            AsciiGridGeometry full = Measure(width, height);
+
+            var intro = new IntroTimeline(new MenuTimings { Black = 1f }, 42, 27);
+            intro.Start();
+            _frame.Compose(_board, 57, new StubMenuView(MenuScreen.Main) { Intro = intro }, headVisible: true);
+            Assert.AreEqual(' ', _frame.Canvas.GlyphAt(0, 0), "el cuadro está en negro");
+
+            AsciiGridGeometry blank = Measure(width, height);
+
+            float tolerance = full.ColumnWidth * 0.01f;
+            Assert.AreEqual(full.Left, blank.Left, tolerance, "izquierda");
+            Assert.AreEqual(full.Top, blank.Top, tolerance, "arriba");
+            Assert.AreEqual(full.ColumnWidth, blank.ColumnWidth, tolerance, "ancho de columna");
+            Assert.AreEqual(full.RowHeight, blank.RowHeight, tolerance, "alto de fila");
+        }
+
         [Test]
         public void SinTexto_NoHayGeometria()
         {

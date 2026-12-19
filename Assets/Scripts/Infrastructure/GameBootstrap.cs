@@ -138,8 +138,9 @@ namespace Vibora.Infrastructure
             BuildNewGame();
             _tickDriver.Pause();
 
-            // 📖 La sesión arranca en MainMenu (GameStateMachine), así que el menú arranca abierto.
-            OpenMenu(MenuScreen.Main);
+            // 📖 La sesión arranca en MainMenu (GameStateMachine), así que el menú arranca abierto,
+            //    y la primera vez con la intro completa (regla 1).
+            OpenMenu(MenuScreen.Main, withIntro: true);
         }
 
         // 📖 El ruteo depende del estado de la sesión: jugando solo importa la pausa; en el fin
@@ -407,12 +408,13 @@ namespace Vibora.Infrastructure
             }
         }
 
-        private void OpenMenu(MenuScreen screen)
+        /// <param name="withIntro">Solo al abrir el juego: el menú principal se construye con la intro.</param>
+        private void OpenMenu(MenuScreen screen, bool withIntro = false)
         {
             if (screen == MenuScreen.Pause)
                 _menu?.OpenPause();
             else
-                _menu?.OpenMain();
+                _menu?.OpenMain(withIntro);
 
             _inputReader?.SetMode(InputMode.Menu);
 

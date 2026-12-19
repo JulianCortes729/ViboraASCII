@@ -36,5 +36,7 @@ namespace Vibora.Presentation.Tests
         public float ScreenSwitchProgress { get; set; } = 1f;
 
         public MenuScreen SwitchedFrom { get; set; }
+
+        public IIntroView? Intro { get; set; }
     }
 }

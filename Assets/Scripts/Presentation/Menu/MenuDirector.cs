@@ -14,7 +14,8 @@ namespace Vibora.Presentation
     /// (cursor que sale de la pared, destello y rayo al confirmar, tope de volumen, SALIR).
     /// Tarea 15: el panel se abre, se cierra y cambia de pantalla con animación
     /// (<see cref="PanelTransition"/>), y Escape se ignora un rato después de volver de un
-    /// subpanel. Las tareas 16 a 18 le van sumando cosas sin cambiar su forma: entra un
+    /// subpanel. Tarea 16: la primera parte de la intro (<see cref="IntroTimeline"/>).
+    /// Las tareas 17 y 18 le van sumando cosas sin cambiar su forma: entra un
     /// <see cref="MenuInputFrame"/> y el tiempo, sale un <see cref="MenuStep"/>.
     /// 🔴GC Todo lo que usa se crea en el constructor: <see cref="Update"/> no aloca.
     /// </remarks>
@@ -69,6 +70,9 @@ namespace Vibora.Presentation
         // 📖 Caso límite "Spam de Escape saliendo de un subpanel": Escape no hace nada un rato.
         private float _escapeLockLeft;
 
+        // 📖 La intro al abrir el juego. Mientras corre, el menú no se ve ni responde.
+        private readonly IntroTimeline _intro;
+
         // 📖 Reloj propio del director, en double: en float, después de muchas horas abierto,
         //    sumar 16 ms dejaría de mover el número.
         private double _clock;
@@ -83,6 +87,9 @@ namespace Vibora.Presentation
 
             if (timings.MenuRaySpeed > 0f && timings.MenuRayThickness > 0)
                 _ray = new RayEffect(timings.MenuRaySpeed, timings.MenuRayThickness);
+
+            // 📖 La intro cubre el cuadro entero, en celdas del tablero (42×27).
+            _intro = new IntroTimeline(timings, layout.Columns / BoardLayer.CharsPerCell, layout.Rows);
 
             _lastSoundAt = new double[SoundCount];
             Array.Fill(_lastSoundAt, double.NegativeInfinity);
@@ -118,6 +125,11 @@ namespace Vibora.Presentation
 
         public MenuScreen SwitchedFrom => _panel.IsSwitching ? _switchFrom : MenuScreen.None;
 
+        public IIntroView? Intro => _intro.IsPlaying ? _intro : null;
+
+        /// <summary>Se está reproduciendo la intro: el menú todavía no se ve.</summary>
+        public bool IsIntroPlaying => _intro.IsPlaying;
+
         /// <summary>El panel está abierto y quieto: el menú responde a la entrada.</summary>
         public bool IsSettled => _panel.IsSettled;
 
@@ -139,13 +151,24 @@ namespace Vibora.Presentation
 
         private bool ShowsBoard => _flow.IsOpen && MenuLayout.ShowsBoard(this);
 
-        public void OpenMain()
+        /// <param name="withIntro">
+        /// true = el juego recién se abrió: primero la intro, y el menú aparece cuando termina.
+        /// Si el <see cref="MenuConfig"/> apaga todos sus tiempos, aparece armado igual.
+        /// </param>
+        public void OpenMain(bool withIntro = false)
         {
             _flow.OpenMain();
             ResetFeedback();
 
-            // 📖 Por ahora aparece armado. La intro (tareas 16 a 18) lo va a construir.
-            _panel.ShowOpen();
+            if (withIntro)
+                _intro.Start();
+
+            // 📖 Sin intro aparece armado. Al volver desde la pausa va a haber una intro corta
+            //    (tarea 18); hasta entonces, también aparece armado.
+            if (_intro.IsPlaying)
+                _panel.Hide();
+            else
+                _panel.ShowOpen();
         }
 
         public void OpenPause()
@@ -180,6 +203,9 @@ namespace Vibora.Presentation
 
             deltaTime = Math.Max(0f, deltaTime);
             _clock += deltaTime;
+
+            if (_intro.IsPlaying)
+                return AdvanceIntro(deltaTime);
 
             bool visualChanged = AdvanceHeadBlink(deltaTime);
             visualChanged |= AdvanceFeedback(deltaTime);
@@ -222,6 +248,28 @@ namespace Vibora.Presentation
                 RestartCursor();
 
             return new MenuStep(command, visualChanged, Limit(sound));
+        }
+
+        // ---------------- intro ----------------
+
+        /// <summary>
+        /// Un cuadro de la intro. La entrada se descarta: saltearla con cualquier tecla llega
+        /// en la tarea 17. Cuando termina, el menú aparece armado y el cursor sale de la pared.
+        /// </summary>
+        private MenuStep AdvanceIntro(float deltaTime)
+        {
+            bool visualChanged = _intro.Advance(deltaTime, out MenuSound sound);
+
+            if (!_intro.IsPlaying)
+            {
+                _panel.ShowOpen();
+                RestartCursor();
+                visualChanged = true;
+            }
+
+            // 📖 Sin Limit: los sonidos de la intro van con el reloj de la intro, no con lo que
+            //    aprieta el jugador. Ya vienen espaciados (como mucho uno cada 40 ms).
+            return new MenuStep(MenuCommand.None, visualChanged, sound);
         }
 
         // ---------------- panel ----------------
@@ -464,6 +512,7 @@ namespace Vibora.Presentation
             _shownScreen = _flow.Screen;
             _switchFrom = MenuScreen.None;
             _ray?.Stop();
+            _intro.Stop();
         }
 
         // ---------------- sonido ----------------

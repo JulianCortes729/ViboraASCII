@@ -1157,5 +1157,125 @@ namespace Vibora.Presentation.Tests
             Assert.IsTrue(director.IsSettled);
             Assert.AreEqual(MenuCommand.SelectionChanged, director.Update(Arrow(Direction.Down), 0.016f).Command);
         }
+
+        // ---------------- intro (tarea 16) ----------------
+
+        private static MenuTimings IntroTimings() => new MenuTimings
+        {
+            Black = 0.2f,
+            AnticipationBlinks = 2,
+            AnticipationBlink = 0.08f,
+            BuilderSpeed = 84f,
+            BuilderEaseStart = 0.6f,
+            BuilderEaseEnd = 1.4f,
+            BuilderLength = 4,
+            CornerBrake = 0.04f,
+            FrameTickEvery = 4,
+            FrameCloseFlash = 0.08f,
+            FloorSweep = 0.4f,
+            FloorSweepThickness = 2,
+            Pause1 = 0.15f,
+            CursorStep = 0.025f,
+            SameSoundMinInterval = 0.035f,
+        };
+
+        private static MenuDirector IntroDirector()
+            => new MenuDirector(new MenuFlow(new SfxVolume(new MemorySettingsRepository(), 7)), IntroTimings(),
+                new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows));
+
+        [Test]
+        public void ConIntro_ElMenuNoSeVeNiResponde()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenMain(withIntro: true);
+
+            Assert.IsTrue(director.IsIntroPlaying);
+            Assert.IsNotNull(director.Intro);
+            Assert.IsFalse(director.IsSettled);
+
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(submit: true), 0.016f).Command, "Enter no empieza la partida");
+            Assert.AreEqual(MenuCommand.None, director.Update(Arrow(Direction.Down), 0.016f).Command);
+            Assert.AreEqual(0, director.Selected, "la flecha no movió el cursor");
+            Assert.IsFalse(director.IsConfirming);
+        }
+
+        [Test]
+        public void AlTerminarLaIntro_ElMenuApareceYResponde()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenMain(withIntro: true);
+
+            float elapsed = 0f;
+            MenuStep last = default;
+
+            while (director.IsIntroPlaying && elapsed < 5f)
+            {
+                last = director.Update(Frame(), 0.016f);
+                elapsed += 0.016f;
+            }
+
+            Assert.AreEqual(1.83f, elapsed, 0.05f, "dura lo que dice IntroTimeline");
+            Assert.IsTrue(last.NeedsRedraw, "el cuadro en que termina se redibuja con el menú");
+            Assert.IsNull(director.Intro);
+            Assert.IsTrue(director.IsSettled);
+            Assert.AreEqual(1, director.CursorParts, "el cursor sale de la pared");
+
+            Assert.AreEqual(MenuCommand.SelectionChanged, director.Update(Arrow(Direction.Down), 0.016f).Command);
+        }
+
+        [Test]
+        public void LaIntro_MandaLosSonidosDelMarco()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenMain(withIntro: true);
+            int ticks = 0;
+            int closes = 0;
+
+            for (int frame = 0; frame < 200 && director.IsIntroPlaying; frame++)
+            {
+                MenuSound sound = director.Update(Frame(), 0.016f).Sound;
+                ticks += sound == MenuSound.IntroFrameTick ? 1 : 0;
+                closes += sound == MenuSound.IntroFrameClose ? 1 : 0;
+            }
+
+            Assert.Greater(ticks, 5);
+            Assert.AreEqual(1, closes);
+        }
+
+        [Test]
+        public void SinTiemposDeIntro_ElMenuApareceArmado()
+        {
+            _director.OpenMain(withIntro: true);
+
+            Assert.IsFalse(_director.IsIntroPlaying);
+            Assert.IsNull(_director.Intro);
+            Assert.IsTrue(_director.IsSettled);
+        }
+
+        [Test]
+        public void CerrarElMenuDuranteLaIntro_LaCorta()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenMain(withIntro: true);
+
+            director.Close();
+            Assert.IsFalse(director.IsIntroPlaying);
+
+            director.OpenPause();
+            Assert.IsNull(director.Intro, "la pausa no tiene intro");
+        }
+
+        // 📖 Volver al menú desde la partida todavía no tiene intro (la corta es la tarea 18).
+        [Test]
+        public void AbrirElMenuSinIntro_NoLaReproduce()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenMain(withIntro: true);
+
+            director.OpenMain();
+
+            Assert.IsNull(director.Intro);
+            Assert.IsTrue(director.IsSettled);
+        }
     }
 }

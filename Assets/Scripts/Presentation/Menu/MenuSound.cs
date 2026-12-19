@@ -32,5 +32,11 @@ namespace Vibora.Presentation
 
         /// <summary>SALIR: el de morir. La app se cierra cuando termina.</summary>
         Quit,
+
+        /// <summary>Intro: las víboras constructoras avanzaron 4 celdas más (1760 Hz, muy corto y bajo).</summary>
+        IntroFrameTick,
+
+        /// <summary>Intro: las dos víboras se juntaron y el marco quedó cerrado (330 Hz).</summary>
+        IntroFrameClose,
     }
 }
