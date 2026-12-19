@@ -1,14 +1,15 @@
 using System;
 using NUnit.Framework;
+using Vibora.Core;
 using UnityEngine.TestTools.Constraints;
 using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace Vibora.Presentation.Tests
 {
     /// <summary>
-    /// La intro completa en el cuadro de 42×27 celdas. Tarea 16: negro, '@' en la esquina,
+    /// La intro en el cuadro de 42×27 celdas. Tarea 16: negro, '@' en la esquina,
     /// víboras que construyen el marco y barrido del piso. Tarea 17: panel, título,
-    /// víbora del título que come y revelado.
+    /// víbora del título que come y revelado. Tarea 18: la intro corta.
     /// </summary>
     /// <remarks>
     /// 📖 El reloj de la intro avanza de a 40 ms: los tiempos de los tests caen un poco
@@ -58,6 +59,7 @@ namespace Vibora.Presentation.Tests
             RevealHud = 0.2f,
             RevealHelp = 0.32f,
             RevealFlash = 0.06f,
+            ShortIntro = 0.6f,
         };
 
         private static IntroTimeline Started(MenuTimings timings, int columns = Columns, int rows = Rows)
@@ -786,6 +788,308 @@ namespace Vibora.Presentation.Tests
                 _ = intro.TitleLength + intro.TitleSnakeHead;
             };
 
+            Assert.That(frame, Is.Not.AllocatingGCMemory());
+        }
+
+        // ---------------- intro corta (tarea 18) ----------------
+        // 📖 Con 600 ms: el panel que había se cierra hasta los 100, el barrido va de 100 a 300,
+        //    el panel se abre de 300 a 450 y a los 450 aparece el menú, con el cursor a los 540.
+        //    Con el reloj de 40 ms, cada cosa se ve en el primer salto después de su hora.
+
+        private static IntroTimeline StartedShort(MenuScreen closing = MenuScreen.ConfirmQuitToMenu, MenuTimings? timings = null)
+        {
+            var intro = new IntroTimeline(timings ?? SpecTimings(), Columns, Rows);
+            intro.StartShort(closing);
+            return intro;
+        }
+
+        [Test]
+        public void IntroCorta_Dura600msYTerminaSola()
+        {
+            IntroTimeline intro = StartedShort();
+
+            Assert.AreEqual(0.6f, intro.Duration, 0.0001f, "la corta dura 600 ms o menos");
+
+            AdvanceTo(intro, 0.59f);
+            Assert.IsTrue(intro.IsPlaying);
+
+            intro.Advance(0.02f, out _);
+            Assert.IsFalse(intro.IsPlaying);
+            Assert.AreEqual(IntroStage.Done, intro.Stage);
+            Assert.IsFalse(intro.ShowsBoard);
+        }
+
+        [Test]
+        public void IntroCorta_AlEmpezar_SeVeLaPartidaYElPanelQueHabia()
+        {
+            IntroTimeline intro = StartedShort(MenuScreen.ConfirmQuitToMenu);
+
+            Assert.AreEqual(IntroStage.PanelClose, intro.Stage);
+            Assert.IsTrue(intro.ShowsBoard, "detrás se ve la partida");
+            Assert.AreEqual(MenuScreen.ConfirmQuitToMenu, intro.ClosingScreen);
+            Assert.That(intro.ClosingOpenness, NUnit.Framework.Is.InRange(0.9f, 1f), "el cartel recién empieza a cerrarse");
+            Assert.AreEqual(0f, intro.PanelOpenness, "el panel del menú todavía no está");
+            Assert.AreEqual(IntroCell.Game, intro.CellAt(10, 10), "el interior es la partida");
+            Assert.AreEqual(IntroCell.Wall, intro.CellAt(0, 5));
+            Assert.AreEqual(IntroCell.Wall, intro.CellAt(20, 0));
+            Assert.AreEqual(IntroReveal.Shown, intro.RevealOf(IntroPart.Hud), "el HUD pasa a BEST n en el primer cuadro");
+            Assert.AreEqual(IntroReveal.Hidden, intro.RevealOf(IntroPart.Help));
+            Assert.AreEqual(IntroReveal.Hidden, intro.RevealOf(IntroPart.Item1));
+            Assert.AreEqual(0, intro.TitleLength);
+            Assert.AreEqual(-1, intro.TitleSnakeHead);
+            Assert.IsFalse(intro.IsInteractive);
+        }
+
+        [Test]
+        public void IntroCorta_DesdeElFinDePartida_NoHayPanelQueCerrar()
+        {
+            IntroTimeline intro = StartedShort(MenuScreen.None);
+
+            Assert.AreEqual(MenuScreen.None, intro.ClosingScreen);
+            Assert.AreEqual(IntroStage.PanelClose, intro.Stage, "los tiempos son los mismos");
+            Assert.IsTrue(intro.ShowsBoard);
+        }
+
+        [Test]
+        public void IntroCorta_ElPanelQueHabia_SeCierraEnLos100msYDespuesNoSeVe()
+        {
+            IntroTimeline intro = StartedShort();
+            float last = intro.ClosingOpenness;
+
+            while (intro.Stage == IntroStage.PanelClose)
+            {
+                intro.Advance(0.01f, out _);
+
+                if (intro.Stage == IntroStage.PanelClose)
+                {
+                    Assert.LessOrEqual(intro.ClosingOpenness, last, "se cierra, no se abre");
+                    last = intro.ClosingOpenness;
+                }
+            }
+
+            Assert.AreEqual(IntroStage.Floor, intro.Stage);
+            Assert.AreEqual(0.12f, intro.ShownTime, 0.001f, "100 ms, en el primer salto del reloj después");
+            Assert.AreEqual(0f, intro.ClosingOpenness);
+            Assert.Less(last, 0.5f, "llegó a verse casi cerrado");
+        }
+
+        [Test]
+        public void IntroCorta_ElBarrido_BorraLaPartidaYDejaPisoLimpio()
+        {
+            IntroTimeline intro = StartedShort();
+
+            // 📖 El barrido va de 100 a 300: a los 200 va por la mitad.
+            AdvanceTo(intro, 0.201f);
+            Assert.AreEqual(IntroStage.Floor, intro.Stage);
+            Assert.IsTrue(intro.ShowsBoard, "delante del barrido sigue la partida");
+
+            int firstFront = -1;
+            int fronts = 0;
+
+            for (int diagonal = 0; diagonal <= (Columns - 3) + (Rows - 3); diagonal++)
+            {
+                IntroCell cell = CellOnDiagonal(intro, diagonal);
+
+                if (cell == IntroCell.FloorFront)
+                {
+                    if (firstFront < 0)
+                        firstFront = diagonal;
+                    fronts++;
+                }
+
+                IntroCell expected = firstFront < 0 ? IntroCell.Floor
+                    : diagonal < firstFront + 2 ? IntroCell.FloorFront
+                    : IntroCell.Game;
+
+                Assert.AreEqual(expected, cell, $"diagonal {diagonal}");
+            }
+
+            Assert.AreEqual(2, fronts, "el frente magenta tiene 2 diagonales, como el del piso");
+            Assert.That(firstFront, NUnit.Framework.Is.InRange(20, 45), "va por la mitad");
+
+            AdvanceTo(intro, 0.12f);
+            Assert.AreEqual(IntroStage.Panel, intro.Stage);
+            Assert.IsFalse(intro.ShowsBoard, "la partida ya se borró");
+
+            for (int y = 1; y < Rows - 1; y++)
+            {
+                for (int x = 1; x < Columns - 1; x++)
+                    Assert.AreEqual(IntroCell.Floor, intro.CellAt(x, y), $"piso limpio en ({x}, {y})");
+            }
+        }
+
+        [Test]
+        public void IntroCorta_ElPanelSeAbreYElMenuRespondeALos450ms()
+        {
+            IntroTimeline intro = StartedShort();
+
+            // 📖 Criterio 13: usable a los 450 ms. Con el reloj de 40 ms se ve a los 480.
+            AdvanceTo(intro, 0.321f);
+            Assert.AreEqual(IntroStage.Panel, intro.Stage);
+            Assert.That(intro.PanelOpenness, NUnit.Framework.Is.GreaterThan(0f).And.LessThan(MenuLayout.OpenLinePart),
+                "primero la línea");
+
+            float elapsed = 0.321f;
+            float lastOpenness = intro.PanelOpenness;
+
+            while (!intro.IsInteractive && elapsed < 1f)
+            {
+                intro.Advance(0.01f, out _);
+                elapsed += 0.01f;
+
+                Assert.GreaterOrEqual(intro.PanelOpenness, lastOpenness, "el panel solo se abre");
+                lastOpenness = intro.PanelOpenness;
+            }
+
+            Assert.AreEqual(0.48f, intro.ShownTime, 0.001f, "responde en el primer salto después de los 450 ms");
+            Assert.AreEqual(1f, intro.PanelOpenness);
+            Assert.AreEqual(MenuLayout.MainTitle.Length, intro.TitleLength, "el título aparece de una");
+            Assert.AreEqual(50, intro.TitleSnakeHead, "la víbora del título aparece en su lugar");
+            Assert.IsFalse(intro.AppleVisible, "en la corta no hay manzana");
+            Assert.AreEqual(CellKind.Empty, intro.TitleNoise);
+            Assert.AreEqual(IntroReveal.Shown, intro.RevealOf(IntroPart.Item1));
+            Assert.AreEqual(IntroReveal.Shown, intro.RevealOf(IntroPart.Help), "la ayuda aparece cuando el menú responde");
+            Assert.AreEqual(IntroReveal.Hidden, intro.RevealOf(IntroPart.Cursor), "el cursor entra después");
+            Assert.IsTrue(intro.IsPlaying);
+        }
+
+        [Test]
+        public void IntroCorta_LosItemsAparecenEnOrdenYElCursorALos540ms()
+        {
+            IntroTimeline intro = StartedShort();
+            var firstSeen = new float[System.Enum.GetValues(typeof(IntroPart)).Length];
+            Array.Fill(firstSeen, -1f);
+            int cursorEntries = 0;
+
+            while (intro.IsPlaying)
+            {
+                intro.Advance(0.01f, out _);
+                cursorEntries += intro.CursorJustEntered ? 1 : 0;
+
+                for (int i = 0; i < firstSeen.Length; i++)
+                {
+                    IntroReveal reveal = intro.RevealOf((IntroPart)i);
+                    Assert.AreNotEqual(IntroReveal.Flashing, reveal, "en la corta no destella nada: no hay rayo");
+
+                    if (firstSeen[i] < 0f && reveal != IntroReveal.Hidden)
+                        firstSeen[i] = intro.ShownTime;
+                }
+            }
+
+            float item1 = firstSeen[(int)IntroPart.Item1];
+            float item2 = firstSeen[(int)IntroPart.Item2];
+            float item3 = firstSeen[(int)IntroPart.Item3];
+            float cursor = firstSeen[(int)IntroPart.Cursor];
+
+            Assert.AreEqual(0.48f, item1, 0.001f);
+            Assert.LessOrEqual(item1, item2);
+            Assert.Less(item2, item3, "SALIR después que OPCIONES");
+            Assert.Less(item3, cursor, "el cursor al final");
+            Assert.AreEqual(0.56f, cursor, 0.001f, "540 ms, en el primer salto después");
+            Assert.AreEqual(1, cursorEntries, "el cursor entra una sola vez");
+        }
+
+        [Test]
+        public void IntroCorta_NoSuenaNiDisparaElRayo()
+        {
+            IntroTimeline intro = StartedShort();
+
+            while (intro.IsPlaying)
+            {
+                intro.Advance(0.01f, out MenuSound sound);
+
+                Assert.AreEqual(MenuSound.None, sound, $"a los {intro.ShownTime:0.00} s");
+                Assert.IsFalse(intro.JustAte, "no hay víbora que coma");
+            }
+        }
+
+        [Test]
+        public void IntroCorta_ComoMucho25RedibujosPorSegundo()
+        {
+            IntroTimeline intro = StartedShort();
+            int redraws = 0;
+
+            for (int frame = 0; frame < 60; frame++)
+                redraws += intro.Advance(0.01f, out _) ? 1 : 0;
+
+            Assert.LessOrEqual(redraws, 15, "600 ms a 25 por segundo");
+        }
+
+        [Test]
+        public void IntroCorta_Saltear_DejaElMenuArmado()
+        {
+            IntroTimeline intro = StartedShort();
+            AdvanceTo(intro, 0.2f);
+
+            intro.Skip();
+
+            Assert.IsFalse(intro.IsPlaying);
+            Assert.IsFalse(intro.ShowsBoard);
+            Assert.AreEqual(0f, intro.ClosingOpenness);
+            Assert.AreEqual(1f, intro.PanelOpenness);
+            Assert.IsTrue(intro.IsInteractive);
+            Assert.AreEqual(IntroCell.Floor, intro.CellAt(10, 10));
+
+            for (int i = 0; i < System.Enum.GetValues(typeof(IntroPart)).Length; i++)
+                Assert.AreEqual(IntroReveal.Shown, intro.RevealOf((IntroPart)i));
+        }
+
+        [Test]
+        public void IntroCorta_ConDuracionCero_NoEmpieza()
+        {
+            MenuTimings timings = SpecTimings();
+            timings.ShortIntro = 0f;
+
+            IntroTimeline intro = StartedShort(timings: timings);
+
+            Assert.IsFalse(intro.IsPlaying);
+            Assert.AreEqual(IntroStage.Done, intro.Stage);
+        }
+
+        [Test]
+        public void DespuesDeLaCorta_LaCompletaEsIgualQueSiempre()
+        {
+            IntroTimeline fresh = Started(SpecTimings());
+            IntroTimeline reused = StartedShort();
+            AdvanceTo(reused, 0.3f);
+
+            reused.Start();
+
+            Assert.AreEqual(fresh.Duration, reused.Duration, 0.0001f);
+            Assert.AreEqual(MenuScreen.None, reused.ClosingScreen);
+            Assert.IsFalse(reused.ShowsBoard);
+
+            for (int step = 0; step < 120; step++)
+            {
+                bool a = fresh.Advance(0.04f, out MenuSound soundA);
+                bool b = reused.Advance(0.04f, out MenuSound soundB);
+
+                Assert.AreEqual(a, b, $"redibujo en el paso {step}");
+                Assert.AreEqual(soundA, soundB, $"sonido en el paso {step}");
+                Assert.AreEqual(fresh.Stage, reused.Stage, $"etapa en el paso {step}");
+                Assert.AreEqual(fresh.CellAt(41, 26), reused.CellAt(41, 26), $"celda en el paso {step}");
+            }
+        }
+
+        [Test]
+        public void IntroCorta_NoAlocaMemoria()
+        {
+            IntroTimeline intro = new IntroTimeline(SpecTimings(), Columns, Rows);
+
+            TestDelegate frame = () =>
+            {
+                intro.StartShort(MenuScreen.Pause);
+
+                for (int i = 0; i < 16; i++)
+                {
+                    intro.Advance(0.04f, out _);
+                    _ = intro.CellAt(10, 10);
+                    _ = intro.RevealOf(IntroPart.Item2);
+                    _ = intro.ClosingOpenness + intro.PanelOpenness;
+                }
+            };
+
+            frame();
             Assert.That(frame, Is.Not.AllocatingGCMemory());
         }
     }

@@ -829,6 +829,27 @@ Cada una de medio día o menos, en orden, y verificable.
       descarta Alt, Win, la tecla de menú y cualquier tecla con Alt apretado (Alt+Tab, Alt+Enter)
       (`InputSystemReader.IsSkipKey`). Al saltear, el cursor aparece ya afuera.
 18. **Intro corta**. *Verifica:* criterio 13.
+    **Hecho (código y tests; falta verla jugando):** `IntroTimeline.StartShort(pantalla que se cierra)`
+    usa la misma máquina que la completa con otro calendario: reusa las etapas `Floor`, `Panel`,
+    `Reveal` y `Done` y suma `PanelClose`. `MenuDirector.OpenMain(IntroKind)` reemplaza al `bool`;
+    el bootstrap pide `Full` al arrancar y `Short` en `ReturnedToMenu`. Decisiones y desvíos:
+    - **Tiempos:** el `MenuConfig` ajusta solo el total (600 ms); las fases son las proporciones de
+      la tabla (100/300/350/450/540 de 600). Con el reloj de 40 ms cada cosa se ve en el primer
+      salto después de su hora: el menú responde a los **480 ms** (no 450), OPCIONES aparece junto
+      con JUGAR y el cursor entra a los 560.
+    - **La partida detrás:** `IIntroView.ShowsBoard` hace que `MenuLayout.ShowsBoard` dibuje el
+      tablero hasta que termina el barrido; la intro pinta encima solo el marco y lo ya barrido
+      (`IntroCell.Game` = no tocar). El marco de arriba se repinta, así que el HUD pasa a `BEST n`
+      en el primer cuadro.
+    - **El panel que se cierra** es el que estaba abierto (el cartel de abandonar, con su borde de
+      `x`), sin título ni contenido mientras se cierra. Desde el fin de partida no hay panel: los
+      primeros 100 ms se ve la partida terminada tal cual.
+    - **El barrido** llena su ventana de 200 ms (2 veces más rápido que el del piso, no 3: con 3
+      quedaría un hueco de 67 ms que la tabla no tiene). Frente magenta de 2 diagonales, igual que E2.
+    - **Sin destellos ni sonido:** no hay rayo que revele. La ayuda aparece a los 450, cuando el
+      menú empieza a responder. El cursor sale de la pared cuando entra, no cuando el menú responde.
+    - Cualquier tecla o click antes de los 450 la saltea, como la completa (y Enter queda bloqueado
+      150 ms). Una acción entre 450 y 600 la completa de golpe.
 19. **Build de PC y cierre**: persistencia del volumen, Salir, GC en build; actualizar `docs/mapa.md`
     (sistemas nuevos, D3 resuelta, `OverlayText` borrado).
 

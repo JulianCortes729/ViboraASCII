@@ -129,14 +129,23 @@ namespace Vibora.Presentation
 
         /// <summary>
         /// ¿Se ve la partida detrás del panel? En el menú principal (y en Opciones abierta
-        /// desde ahí) solo hay marco y piso: no hay víbora ni manzana.
+        /// desde ahí) solo hay marco y piso: no hay víbora ni manzana. Con una intro, decide
+        /// ella: la corta empieza con la partida detrás y la borra con el barrido.
         /// </summary>
-        public static bool ShowsBoard(IMenuView menu) => menu.Screen switch
+        public static bool ShowsBoard(IMenuView menu)
         {
-            MenuScreen.Main => false,
-            MenuScreen.Options => menu.OptionsOrigin == MenuScreen.Pause,
-            _ => true
-        };
+            IIntroView? intro = menu.Intro;
+
+            if (intro != null)
+                return intro.ShowsBoard;
+
+            return menu.Screen switch
+            {
+                MenuScreen.Main => false,
+                MenuScreen.Options => menu.OptionsOrigin == MenuScreen.Pause,
+                _ => true
+            };
+        }
 
         public static bool IsConfirm(MenuScreen screen)
             => screen == MenuScreen.ConfirmRestart || screen == MenuScreen.ConfirmQuitToMenu;

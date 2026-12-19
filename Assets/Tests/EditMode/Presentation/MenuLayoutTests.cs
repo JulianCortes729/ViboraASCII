@@ -275,6 +275,19 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(expected, MenuLayout.ShowsBoard(menu));
         }
 
+        [Test]
+        public void ShowsBoard_ConLaIntroCorta_SeVeLaPartidaHastaQueTermina()
+        {
+            var intro = new IntroTimeline(new MenuTimings { ShortIntro = 0.6f }, 42, 27);
+            intro.StartShort(MenuScreen.Pause);
+            var menu = new StubMenuView(MenuScreen.Main) { Intro = intro };
+
+            Assert.IsTrue(MenuLayout.ShowsBoard(menu), "en el menú principal, pero la corta empieza con la partida detrás");
+
+            intro.Skip();
+            Assert.IsFalse(MenuLayout.ShowsBoard(menu));
+        }
+
         // ---------------- animaciones del panel (tarea 15) ----------------
         // 📖 La pausa: bordes en las filas 7 y 19, línea del medio en la 13, columnas 26 a 56.
 

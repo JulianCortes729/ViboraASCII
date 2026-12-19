@@ -1,10 +1,32 @@
 using System;
+using Vibora.Core;
 
 namespace Vibora.Presentation
 {
-    /// <summary>Las etapas de la intro completa, en orden (tabla "Intro" de la spec de menús).</summary>
+    /// <summary>Qué intro se reproduce al abrir el menú principal.</summary>
+    public enum IntroKind : byte
+    {
+        /// <summary>El menú aparece armado.</summary>
+        None,
+
+        /// <summary>La completa (~4 s): solo al abrir el juego.</summary>
+        Full,
+
+        /// <summary>La corta (600 ms): al volver desde la pausa o el fin de partida.</summary>
+        Short,
+    }
+
+    /// <summary>Las etapas de la intro, en orden (tabla "Intro" de la spec de menús).</summary>
+    /// <remarks>
+    /// 📖 La completa va de <see cref="Black"/> a <see cref="Done"/>. La corta usa
+    /// <see cref="PanelClose"/>, <see cref="Floor"/>, <see cref="Panel"/>, <see cref="Reveal"/> y
+    /// <see cref="Done"/>: el mismo orden, así que "más adelante" significa lo mismo en las dos.
+    /// </remarks>
     public enum IntroStage : byte
     {
+        /// <summary>Corta: el panel que estaba abierto se cierra sobre la partida.</summary>
+        PanelClose,
+
         /// <summary>Pantalla negra: margen para que la ventana y la fuente se acomoden.</summary>
         Black,
 
@@ -17,7 +39,7 @@ namespace Vibora.Presentation
         /// <summary>P1: las cabezas se juntaron abajo a la derecha y ese '#' destella.</summary>
         FrameClose,
 
-        /// <summary>E2: un barrido diagonal pinta el piso.</summary>
+        /// <summary>E2: un barrido diagonal pinta el piso (en la corta, borra la partida).</summary>
         Floor,
 
         /// <summary>P2: pausa.</summary>
@@ -51,6 +73,9 @@ namespace Vibora.Presentation
     {
         /// <summary>Negro: todavía no se construyó nada ahí.</summary>
         Blank,
+
+        /// <summary>Intro corta: se ve la partida de detrás, tal como la dibujó el tablero.</summary>
+        Game,
 
         Floor,
 
@@ -130,15 +155,27 @@ namespace Vibora.Presentation
         bool AppleVisible { get; }
 
         IntroReveal RevealOf(IntroPart part);
+
+        /// <summary>Detrás de la intro se ve la partida: la corta, hasta que el barrido la borra.</summary>
+        bool ShowsBoard { get; }
+
+        /// <summary>Intro corta: el panel que estaba abierto y se cierra al empezar. None = ninguno.</summary>
+        MenuScreen ClosingScreen { get; }
+
+        /// <summary>Cuánto le falta cerrarse a <see cref="ClosingScreen"/>: 1 = abierto, 0 = ya no se ve.</summary>
+        float ClosingOpenness { get; }
     }
 
     /// <summary>
-    /// La intro completa como función del tiempo transcurrido: negro, '@' que parpadea en la
-    /// esquina, víboras que construyen el marco, barrido del piso, el panel que se abre, el
-    /// título que se tipea con interferencia, la víbora del título que come y el revelado.
+    /// La intro como función del tiempo transcurrido. La completa: negro, '@' que parpadea en
+    /// la esquina, víboras que construyen el marco, barrido del piso, el panel que se abre, el
+    /// título que se tipea con interferencia, la víbora del título que come y el revelado. La
+    /// corta: el panel que había se cierra, un barrido borra la partida, el panel se abre y el
+    /// menú aparece de una.
     /// </summary>
     /// <remarks>
-    /// 📖 Tareas 16 (hasta el piso) y 17 (desde el panel) de la spec.
+    /// 📖 Tareas 16 (hasta el piso), 17 (desde el panel) y 18 (la corta) de la spec. Las dos son
+    /// la misma máquina con otro calendario (<see cref="UseFull"/> y <see cref="UseShort"/>).
     /// C# puro, como <see cref="PanelTransition"/>: se testea pasándole tiempos.
     /// El reloj avanza a saltos de <see cref="FrameStep"/> (25 por segundo, "Rendimiento" en
     /// la spec): cada redibujo cuesta un SetText de ~10 KB, y la intro no necesita 60.
@@ -169,6 +206,14 @@ namespace Vibora.Presentation
 
         private static readonly int PartCount = Enum.GetValues(typeof(IntroPart)).Length;
 
+        // 📖 La intro corta, como parte de su duración total (la tabla de la spec, sobre 600 ms).
+        //    El MenuConfig ajusta solo el total; las proporciones son las de la spec.
+        private const float ShortCloseEnd = 100f / 600f;
+        private const float ShortSweepEnd = 300f / 600f;
+        private const float ShortSplit = 350f / 600f;
+        private const float ShortContent = 450f / 600f;
+        private const float ShortItemStep = 30f / 600f;
+
         private readonly MenuTimings _timings;
         private readonly int _columns;
         private readonly int _rows;
@@ -179,18 +224,23 @@ namespace Vibora.Presentation
         private readonly BuilderPath _pathA;
         private readonly BuilderPath _pathB;
 
-        // 📖 Cuándo empieza cada etapa, en segundos desde Start.
-        private readonly float _frameStart;
-        private readonly float _closeStart;
-        private readonly float _floorStart;
-        private readonly float _floorEnd;
-        private readonly float _panelStart;
-        private readonly float _splitAt;
-        private readonly float _panelEnd;
-        private readonly float _titleStart;
-        private readonly float _titleEnd;
-        private readonly float _snakeStart;
-        private readonly float _eatAt;
+        // 📖 El calendario de la intro que se reproduce: cuándo empieza cada etapa, en segundos
+        //    desde que empezó. Lo arman UseFull y UseShort; en la corta, las etapas que no
+        //    tiene duran 0.
+        private bool _short;
+        private float _panelCloseEnd;
+        private float _frameStart;
+        private float _closeStart;
+        private float _floorStart;
+        private float _floorEnd;
+        private float _panelStart;
+        private float _splitAt;
+        private float _panelEnd;
+        private float _titleStart;
+        private float _titleEnd;
+        private float _snakeStart;
+        private float _eatAt;
+        private float _revealFlash;
 
         private readonly int _floorDiagonals;
         private readonly int _floorThickness;
@@ -260,37 +310,14 @@ namespace Vibora.Presentation
             _snakeSteps = Math.Max(0, (_snakeHeadColumn - _snakeStartColumn) / BoardLayer.CharsPerCell);
 
             _revealOffsets = new float[PartCount];
-            _revealOffsets[(int)IntroPart.Item1] = Positive(timings.RevealItem1);
-            _revealOffsets[(int)IntroPart.Item2] = Positive(timings.RevealItem2);
-            _revealOffsets[(int)IntroPart.Item3] = Positive(timings.RevealItem3);
-            _revealOffsets[(int)IntroPart.Cursor] = Positive(timings.RevealCursor);
-            _revealOffsets[(int)IntroPart.Hud] = Positive(timings.RevealHud);
-            _revealOffsets[(int)IntroPart.Help] = Positive(timings.RevealHelp);
-
-            // 📖 Cada etapa empieza donde termina la anterior. Un tiempo en 0 la saltea.
-            _frameStart = Positive(timings.Black) + AnticipationDuration(timings);
-            _closeStart = _frameStart + Math.Max(_pathA.Duration, _pathB.Duration);
-            _floorStart = _closeStart + Positive(timings.Pause1);
-            _floorEnd = _floorStart + Positive(timings.FloorSweep);
-            _panelStart = _floorEnd + Positive(timings.Pause2);
-            _splitAt = _panelStart + Positive(timings.PanelLine);
-            _panelEnd = _splitAt + Positive(timings.PanelOpen);
-            _titleStart = _panelEnd + Positive(timings.Pause3);
-            _titleEnd = _titleStart + _letterIndexes.Length * Positive(timings.TitleLetter);
-            _snakeStart = _titleEnd + Positive(timings.Pause4);
-            _eatAt = _snakeStart + _snakeSteps * Positive(timings.TitleSnakeStep);
-
-            // 📖 La intro termina cuando se apagó el destello de lo último que se revela (la
-            //    ayuda). El rayo sigue solo después: es decoración y no retiene nada.
-            float lastReveal = 0f;
-            for (int i = 0; i < PartCount; i++)
-                lastReveal = Math.Max(lastReveal, _revealOffsets[i] + Positive(timings.RevealFlash));
-
-            Duration = _eatAt + lastReveal;
+            UseFull();
         }
 
-        /// <summary>Cuánto dura la intro entera, en segundos. 0 = no hay intro (los tiempos están apagados).</summary>
-        public float Duration { get; }
+        /// <summary>
+        /// Cuánto dura la intro, en segundos: la última que empezó (la completa, si todavía no
+        /// empezó ninguna). 0 = no hay intro (los tiempos están apagados).
+        /// </summary>
+        public float Duration { get; private set; }
 
         public bool IsPlaying { get; private set; }
 
@@ -300,13 +327,19 @@ namespace Vibora.Presentation
         public float ShownTime => _shownStep * FrameStep;
 
         /// <summary>
-        /// El cursor ya entró en JUGAR: desde acá el menú responde y las teclas ya no saltean
-        /// la intro (falta solo que aparezcan el HUD y la ayuda).
+        /// Desde acá el menú responde y las teclas ya no saltean la intro. En la completa, cuando
+        /// el cursor entra en JUGAR (falta que aparezcan el HUD y la ayuda); en la corta, cuando
+        /// el panel terminó de abrirse (faltan los ítems de abajo y el cursor).
         /// </summary>
-        public bool IsInteractive => RevealOf(IntroPart.Cursor) != IntroReveal.Hidden;
+        public bool IsInteractive => _short
+            ? Stage == IntroStage.Done || _t >= _panelEnd
+            : RevealOf(IntroPart.Cursor) != IntroReveal.Hidden;
 
         /// <summary>En el último <see cref="Advance"/> la víbora del título se comió la manzana: sale el rayo.</summary>
         public bool JustAte { get; private set; }
+
+        /// <summary>En el último <see cref="Advance"/> apareció el cursor: tiene que salir de la pared.</summary>
+        public bool CursorJustEntered { get; private set; }
 
         /// <summary>Variante del sonido del último <see cref="Advance"/>: qué letra del título (0 a 9) para el blip.</summary>
         public int SoundVariant { get; private set; }
@@ -326,15 +359,25 @@ namespace Vibora.Presentation
 
         public bool AppleVisible => Stage == IntroStage.TitleSnake;
 
-        /// <summary>Empieza desde el negro. Si la intro dura 0, ni empieza.</summary>
+        public bool ShowsBoard => _short && (Stage == IntroStage.PanelClose || Stage == IntroStage.Floor);
+
+        public MenuScreen ClosingScreen { get; private set; }
+
+        public float ClosingOpenness { get; private set; }
+
+        /// <summary>La intro completa, desde el negro. Si dura 0, ni empieza.</summary>
         public void Start()
         {
-            _elapsed = 0.0;
-            _shownStep = 0;
-            JustAte = false;
-            SoundVariant = 0;
-            IsPlaying = Duration > 0f;
-            Evaluate(IsPlaying ? 0.0 : Duration);
+            UseFull();
+            Begin();
+        }
+
+        /// <summary>La intro corta. Si dura 0, ni empieza.</summary>
+        /// <param name="closing">El panel que estaba abierto (el cartel de abandonar), o None si no había.</param>
+        public void StartShort(MenuScreen closing)
+        {
+            UseShort(closing);
+            Begin();
         }
 
         /// <summary>Corta la intro donde esté (se cerró el menú).</summary>
@@ -342,6 +385,7 @@ namespace Vibora.Presentation
         {
             IsPlaying = false;
             JustAte = false;
+            CursorJustEntered = false;
         }
 
         /// <summary>Salta al final: todo construido y revelado.</summary>
@@ -349,6 +393,7 @@ namespace Vibora.Presentation
         {
             IsPlaying = false;
             JustAte = false;
+            CursorJustEntered = false;
             Evaluate(Duration);
         }
 
@@ -360,6 +405,7 @@ namespace Vibora.Presentation
         {
             sound = MenuSound.None;
             JustAte = false;
+            CursorJustEntered = false;
             SoundVariant = 0;
 
             if (!IsPlaying)
@@ -379,6 +425,7 @@ namespace Vibora.Presentation
             _shownStep = step;
 
             sound = SoundBetween(At(previous), At(now));
+            CursorJustEntered = Crossed(At(previous), At(now), _eatAt + _revealOffsets[(int)IntroPart.Cursor]);
 
             if (now + TimeEpsilon >= Duration)
             {
@@ -399,6 +446,9 @@ namespace Vibora.Presentation
 
             switch (Stage)
             {
+                case IntroStage.PanelClose:
+                    return border ? IntroCell.Wall : IntroCell.Game;
+
                 case IntroStage.Black:
                     return IntroCell.Blank;
 
@@ -435,10 +485,106 @@ namespace Vibora.Presentation
 
             float since = _t - _eatAt - _revealOffsets[(int)part];
 
-            if (_t < _eatAt || since < 0f)
+            if (since < 0f)
                 return IntroReveal.Hidden;
 
-            return since < _timings.RevealFlash ? IntroReveal.Flashing : IntroReveal.Shown;
+            return since < _revealFlash ? IntroReveal.Flashing : IntroReveal.Shown;
+        }
+
+        // ---------------- calendario ----------------
+
+        /// <summary>La completa: cada etapa empieza donde termina la anterior. Un tiempo en 0 la saltea.</summary>
+        private void UseFull()
+        {
+            MenuTimings timings = _timings;
+            _short = false;
+            ClosingScreen = MenuScreen.None;
+
+            _revealOffsets[(int)IntroPart.Item1] = Positive(timings.RevealItem1);
+            _revealOffsets[(int)IntroPart.Item2] = Positive(timings.RevealItem2);
+            _revealOffsets[(int)IntroPart.Item3] = Positive(timings.RevealItem3);
+            _revealOffsets[(int)IntroPart.Cursor] = Positive(timings.RevealCursor);
+            _revealOffsets[(int)IntroPart.Hud] = Positive(timings.RevealHud);
+            _revealOffsets[(int)IntroPart.Help] = Positive(timings.RevealHelp);
+            _revealFlash = Positive(timings.RevealFlash);
+
+            _panelCloseEnd = 0f;
+            _frameStart = Positive(timings.Black) + AnticipationDuration(timings);
+            _closeStart = _frameStart + Math.Max(_pathA.Duration, _pathB.Duration);
+            _floorStart = _closeStart + Positive(timings.Pause1);
+            _floorEnd = _floorStart + Positive(timings.FloorSweep);
+            _panelStart = _floorEnd + Positive(timings.Pause2);
+            _splitAt = _panelStart + Positive(timings.PanelLine);
+            _panelEnd = _splitAt + Positive(timings.PanelOpen);
+            _titleStart = _panelEnd + Positive(timings.Pause3);
+            _titleEnd = _titleStart + _letterIndexes.Length * Positive(timings.TitleLetter);
+            _snakeStart = _titleEnd + Positive(timings.Pause4);
+            _eatAt = _snakeStart + _snakeSteps * Positive(timings.TitleSnakeStep);
+
+            // 📖 La intro termina cuando se apagó el destello de lo último que se revela (la
+            //    ayuda). El rayo sigue solo después: es decoración y no retiene nada.
+            float lastReveal = 0f;
+            for (int i = 0; i < PartCount; i++)
+                lastReveal = Math.Max(lastReveal, _revealOffsets[i] + _revealFlash);
+
+            Duration = _eatAt + lastReveal;
+        }
+
+        /// <summary>
+        /// La corta (tabla "Corta" de la spec, sobre 600 ms): 0-100 se cierra el panel que había,
+        /// 100-300 el barrido borra la partida, 300-450 se abre el panel (50 de línea y 100 de
+        /// apertura) y a los 450 aparecen el título y la víbora del título, con los ítems de a
+        /// uno cada 30 ms y el cursor a los 540.
+        /// </summary>
+        private void UseShort(MenuScreen closing)
+        {
+            float total = Positive(_timings.ShortIntro);
+            _short = true;
+            ClosingScreen = closing;
+
+            _panelCloseEnd = total * ShortCloseEnd;
+
+            // 📖 Del marco no hay nada que construir: ya está.
+            _frameStart = 0f;
+            _closeStart = 0f;
+
+            _floorStart = _panelCloseEnd;
+            _floorEnd = total * ShortSweepEnd;
+            _panelStart = _floorEnd;
+            _splitAt = total * ShortSplit;
+            _panelEnd = total * ShortContent;
+
+            // 📖 El título y la víbora del título aparecen de una: sus etapas duran 0, sin
+            //    interferencia, sin glitch y sin manzana.
+            _titleStart = _panelEnd;
+            _titleEnd = _panelEnd;
+            _snakeStart = _panelEnd;
+            _eatAt = _panelEnd;
+
+            float step = total * ShortItemStep;
+            _revealOffsets[(int)IntroPart.Item1] = 0f;
+            _revealOffsets[(int)IntroPart.Item2] = step;
+            _revealOffsets[(int)IntroPart.Item3] = 2f * step;
+            _revealOffsets[(int)IntroPart.Cursor] = 3f * step;
+
+            // 📖 El HUD pasa a "BEST n" en el primer cuadro; la ayuda aparece cuando el menú
+            //    empieza a responder, que es cuando sirve. Sin rayo que revele, nada destella.
+            _revealOffsets[(int)IntroPart.Hud] = -_eatAt;
+            _revealOffsets[(int)IntroPart.Help] = 0f;
+            _revealFlash = 0f;
+
+            Duration = total;
+        }
+
+        private void Begin()
+        {
+            _elapsed = 0.0;
+            _shownStep = 0;
+            JustAte = false;
+            CursorJustEntered = false;
+            SoundVariant = 0;
+            IsPlaying = Duration > 0f;
+            Evaluate(IsPlaying ? 0.0 : Duration);
         }
 
         // ---------------- tiempo ----------------
@@ -485,6 +631,7 @@ namespace Vibora.Presentation
             bool oldFlash = _flashOn;
             int oldFront = _floorFront;
             float oldOpenness = PanelOpenness;
+            float oldClosing = ClosingOpenness;
             int oldTitle = TitleLength;
             CellKind oldNoise = TitleNoise;
             int oldShift = TitleShift;
@@ -505,6 +652,8 @@ namespace Vibora.Presentation
             _flashOn = Stage == IntroStage.FrameClose && t - _closeStart < _timings.FrameCloseFlash;
             _floorFront = Stage == IntroStage.Floor ? FloorFrontAt(t - _floorStart) : 0;
 
+            // 📖 El panel que había se cierra con la misma forma con la que se abre, al revés.
+            ClosingOpenness = Stage == IntroStage.PanelClose ? 1f - t / _panelCloseEnd : 0f;
             PanelOpenness = PanelOpennessAt(t);
             EvaluateTitle(t);
             TitleShift = IsGlitching(t) ? GlitchShift : 0;
@@ -512,13 +661,25 @@ namespace Vibora.Presentation
             _revealKey = RevealKey();
 
             return Stage != oldStage || _cornerOn != oldCorner || _headA != oldA || _headB != oldB
-                || _flashOn != oldFlash || _floorFront != oldFront
+                || _flashOn != oldFlash || _floorFront != oldFront || ClosingOpenness != oldClosing
                 || PanelOpenness != oldOpenness || TitleLength != oldTitle || TitleNoise != oldNoise
                 || TitleShift != oldShift || TitleSnakeHead != oldSnake || _revealKey != oldReveal;
         }
 
         private IntroStage StageAt(float t)
         {
+            if (_short)
+            {
+                if (t < _panelCloseEnd)
+                    return IntroStage.PanelClose;
+                if (t < _floorEnd)
+                    return IntroStage.Floor;
+                if (t < _panelEnd)
+                    return IntroStage.Panel;
+
+                return t < Duration ? IntroStage.Reveal : IntroStage.Done;
+            }
+
             if (t < _timings.Black)
                 return IntroStage.Black;
             if (t < _frameStart)
@@ -552,7 +713,7 @@ namespace Vibora.Presentation
         {
             // 📖 El frente llega hasta la última diagonal más su grosor: así, al terminar, ya
             //    no queda ninguna en magenta y el piso es todo del color normal.
-            float progress = Math.Clamp(t / _timings.FloorSweep, 0f, 1f);
+            float progress = Math.Clamp(t / (_floorEnd - _floorStart), 0f, 1f);
             return (int)Math.Ceiling(progress * (_floorDiagonals + _floorThickness));
         }
 
@@ -666,6 +827,10 @@ namespace Vibora.Presentation
         /// </summary>
         private MenuSound SoundBetween(float previous, float now)
         {
+            // 📖 La corta no suena: ya sonó el confirmar que la disparó (o nada, desde el fin de partida).
+            if (_short)
+                return MenuSound.None;
+
             if (Crossed(previous, now, _eatAt))
                 JustAte = true;
 
@@ -774,7 +939,11 @@ namespace Vibora.Presentation
             if (diagonal < _floorFront - _floorThickness)
                 return IntroCell.Floor;
 
-            return diagonal < _floorFront ? IntroCell.FloorFront : IntroCell.Blank;
+            if (diagonal < _floorFront)
+                return IntroCell.FloorFront;
+
+            // 📖 Delante del barrido: en la completa todavía no hay piso; en la corta sigue la partida.
+            return _short ? IntroCell.Game : IntroCell.Blank;
         }
 
         /// <summary>

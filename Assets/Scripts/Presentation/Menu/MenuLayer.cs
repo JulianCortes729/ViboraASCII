@@ -14,7 +14,8 @@ namespace Vibora.Presentation
     /// abandonar es la víbora muerta.
     /// 📖 Tarea 10: el dibujo estático. Tarea 14: el feedback que cuenta el director (cursor
     /// que sale de la pared, destello al confirmar, rayo, tope de volumen, víbora muerta).
-    /// Tareas 16 y 17: la intro (fondo que se construye, panel, título y revelado).
+    /// Tareas 16 y 17: la intro (fondo que se construye, panel, título y revelado). Tarea 18:
+    /// la intro corta (la partida detrás, el panel que se cierra y el barrido).
     /// 🔴GC No crea strings: los números se escriben con <see cref="AsciiCanvas.PutInt"/>.
     /// </remarks>
     public sealed class MenuLayer
@@ -38,70 +39,101 @@ namespace Vibora.Presentation
             if (screen == MenuScreen.None)
                 return;
 
-            // 📖 La intro pinta el fondo entero (también el negro), tapando el que haya
-            //    dibujado el tablero. Hasta que aparece el panel no hay nada más.
             IIntroView? intro = menu.Intro;
 
             if (intro != null)
-            {
-                DrawIntroBackground(canvas, intro);
-
-                if (intro.PanelOpenness <= 0f)
-                    return;
-            }
-
-            // 📖 Sin partida detrás no hay score que mostrar: el HUD dice solo el récord. En la
-            //    intro, el HUD y la ayuda aparecen al final, cada uno con su destello.
-            IntroReveal hud = RevealOf(intro, IntroPart.Hud);
-            if (!MenuLayout.ShowsBoard(menu) && hud != IntroReveal.Hidden)
-                DrawBestOnly(canvas, highScore, RevealKind(hud, CellKind.Hud));
-
-            IntroReveal help = RevealOf(intro, IntroPart.Help);
-            if (help != IntroReveal.Hidden)
-                DrawCentered(canvas, _layout.HelpRow, MenuLayout.HelpOf(screen), padded: true, RevealKind(help, CellKind.Hud));
-
-            // 📖 La forma del panel depende de la animación: abriéndose, cerrándose o
-            //    cambiando de pantalla. Quieto es el panel completo de las tablas. En la intro
-            //    se abre con la misma forma que la pausa, con sus propios tiempos.
-            PanelFrame frame = intro != null
-                ? _layout.PanelFrameAt(screen, MenuScreen.None, intro.PanelOpenness, 1f)
-                : _layout.PanelFrameAt(screen, menu.SwitchedFrom, menu.PanelOpenness, menu.ScreenSwitchProgress);
-
-            if (frame.IsVisible)
-            {
-                DrawPanel(canvas, screen, frame);
-
-                if (intro != null)
-                    DrawIntroTitle(canvas, screen, intro);
-                else
-                    DrawTitle(canvas, screen, frame.TitleLength, shift: 0);
-            }
-
-            if (intro != null)
-            {
-                if (frame.ShowContent)
-                    DrawIntroContent(canvas, menu, intro);
-            }
-            else if (frame.ShowContent)
-            {
-                if (screen == MenuScreen.Main)
-                    DrawTitleSnake(canvas, menu.TitleSnakeDead);
-
-                if (MenuLayout.IsConfirm(screen))
-                    DrawLoss(canvas, board.Score, highScore);
-
-                DrawItems(canvas, menu);
-
-                if (screen == MenuScreen.Options)
-                    DrawVolume(canvas, menu);
-            }
+                DrawIntro(canvas, menu, intro, highScore);
+            else
+                DrawMenu(canvas, menu, board, highScore);
 
             // 📖 Al final: el rayo solo pinta lo que quedó vacío (piso o interior del panel),
             //    nunca texto ni bordes. Por eso todo lo demás tiene que estar dibujado antes.
             DrawRay(canvas, menu);
         }
 
+        /// <summary>El menú sin intro: HUD, ayuda y el panel según su animación.</summary>
+        private void DrawMenu(AsciiCanvas canvas, IMenuView menu, IBoardView board, int highScore)
+        {
+            MenuScreen screen = menu.Screen;
+
+            // 📖 Sin partida detrás no hay score que mostrar: el HUD dice solo el récord.
+            if (!MenuLayout.ShowsBoard(menu))
+                DrawBestOnly(canvas, highScore, CellKind.Hud);
+
+            DrawCentered(canvas, _layout.HelpRow, MenuLayout.HelpOf(screen), padded: true);
+
+            // 📖 La forma del panel depende de la animación: abriéndose, cerrándose o
+            //    cambiando de pantalla. Quieto es el panel completo de las tablas.
+            PanelFrame frame = _layout.PanelFrameAt(screen, menu.SwitchedFrom, menu.PanelOpenness, menu.ScreenSwitchProgress);
+
+            if (frame.IsVisible)
+            {
+                DrawPanel(canvas, screen, frame);
+                DrawTitle(canvas, screen, frame.TitleLength, shift: 0);
+            }
+
+            if (!frame.ShowContent)
+                return;
+
+            if (screen == MenuScreen.Main)
+                DrawTitleSnake(canvas, menu.TitleSnakeDead);
+
+            if (MenuLayout.IsConfirm(screen))
+                DrawLoss(canvas, board.Score, highScore);
+
+            DrawItems(canvas, menu);
+
+            if (screen == MenuScreen.Options)
+                DrawVolume(canvas, menu);
+        }
+
         // ---------------- intro ----------------
+
+        /// <summary>
+        /// La intro: el fondo celda por celda, el HUD y la ayuda cuando aparecen, el panel que se
+        /// cierra (corta) y el panel del menú que se abre con su contenido.
+        /// </summary>
+        private void DrawIntro(AsciiCanvas canvas, IMenuView menu, IIntroView intro, int highScore)
+        {
+            MenuScreen screen = menu.Screen;
+
+            // 📖 El fondo tapa lo que dibujó el tablero (también con negro), salvo las celdas
+            //    donde la intro corta todavía deja ver la partida.
+            DrawIntroBackground(canvas, intro);
+
+            // 📖 En la completa el HUD y la ayuda aparecen al final, cada uno con su destello;
+            //    en la corta el HUD dice "BEST n" desde el primer cuadro.
+            IntroReveal hud = intro.RevealOf(IntroPart.Hud);
+            if (hud != IntroReveal.Hidden)
+                DrawBestOnly(canvas, highScore, RevealKind(hud, CellKind.Hud));
+
+            IntroReveal help = intro.RevealOf(IntroPart.Help);
+            if (help != IntroReveal.Hidden)
+                DrawCentered(canvas, _layout.HelpRow, MenuLayout.HelpOf(screen), padded: true, RevealKind(help, CellKind.Hud));
+
+            // 📖 Corta: el panel que estaba abierto se cierra sobre la partida, al revés de
+            //    como se abre. Cerrándose no tiene título ni contenido.
+            MenuScreen closing = intro.ClosingScreen;
+            if (closing != MenuScreen.None)
+            {
+                PanelFrame old = _layout.PanelFrameAt(closing, MenuScreen.None, intro.ClosingOpenness, 1f);
+
+                if (old.IsVisible)
+                    DrawPanel(canvas, closing, old);
+            }
+
+            // 📖 El panel del menú se abre con la misma forma que la pausa, con sus propios tiempos.
+            PanelFrame frame = _layout.PanelFrameAt(screen, MenuScreen.None, intro.PanelOpenness, 1f);
+
+            if (!frame.IsVisible)
+                return;
+
+            DrawPanel(canvas, screen, frame);
+            DrawIntroTitle(canvas, screen, intro);
+
+            if (frame.ShowContent)
+                DrawIntroContent(canvas, menu, intro);
+        }
 
         /// <summary>
         /// El fondo de la intro, celda por celda: lo que todavía no se construyó es negro, y lo
@@ -116,6 +148,11 @@ namespace Vibora.Presentation
                 for (int x = 0; x < columns; x++)
                 {
                     IntroCell cell = intro.CellAt(x, y);
+
+                    // 📖 Intro corta: ahí sigue la partida que dibujó el tablero.
+                    if (cell == IntroCell.Game)
+                        continue;
+
                     CellKind kind = IntroKind(cell);
 
                     // 📖 El frente del piso y el destello del cierre son el piso y el marco de

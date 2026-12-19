@@ -1200,6 +1200,7 @@ namespace Vibora.Presentation.Tests
             ConfirmLockAfterSkip = 0.15f,
             CursorStep = 0.025f,
             SameSoundMinInterval = 0.035f,
+            ShortIntro = 0.6f,
         };
 
         private static MenuDirector IntroDirector()
@@ -1224,7 +1225,7 @@ namespace Vibora.Presentation.Tests
         public void ConIntro_ElMenuTodaviaNoSeVe()
         {
             MenuDirector director = IntroDirector();
-            director.OpenMain(withIntro: true);
+            director.OpenMain(IntroKind.Full);
 
             Assert.IsTrue(director.IsIntroPlaying);
             Assert.IsNotNull(director.Intro);
@@ -1236,7 +1237,7 @@ namespace Vibora.Presentation.Tests
         public void EnterDuranteLaIntro_LaSalteaYNoEmpiezaLaPartida()
         {
             MenuDirector director = IntroDirector();
-            director.OpenMain(withIntro: true);
+            director.OpenMain(IntroKind.Full);
             RunUntil(director, () => director.Intro!.Stage >= IntroStage.Floor);
 
             MenuStep step = director.Update(Frame(submit: true), 0.016f);
@@ -1257,7 +1258,7 @@ namespace Vibora.Presentation.Tests
         public void DespuesDeSaltear_EnterNoConfirmaDurante150ms()
         {
             MenuDirector director = IntroDirector();
-            director.OpenMain(withIntro: true);
+            director.OpenMain(IntroKind.Full);
             director.Update(Frame(submit: true), 0.016f);
 
             Assert.AreEqual(MenuCommand.None, director.Update(Frame(submit: true), 0.05f).Command);
@@ -1280,7 +1281,7 @@ namespace Vibora.Presentation.Tests
         public void CualquierTeclaOClick_SalteaLaIntro(string what)
         {
             MenuDirector director = IntroDirector();
-            director.OpenMain(withIntro: true);
+            director.OpenMain(IntroKind.Full);
             director.Update(Frame(), 0.5f);
 
             MenuInputFrame input = what switch
@@ -1302,7 +1303,7 @@ namespace Vibora.Presentation.Tests
         public void MoverElMouseDuranteLaIntro_NoLaSaltea()
         {
             MenuDirector director = IntroDirector();
-            director.OpenMain(withIntro: true);
+            director.OpenMain(IntroKind.Full);
 
             director.Update(Move(12), 0.016f);
             director.Update(Move(14), 0.016f);
@@ -1315,7 +1316,7 @@ namespace Vibora.Presentation.Tests
         public void SinTocarNada_A3Coma8SegundosElMenuResponde()
         {
             MenuDirector director = IntroDirector();
-            director.OpenMain(withIntro: true);
+            director.OpenMain(IntroKind.Full);
 
             float elapsed = RunUntil(director, () => director.IsSettled);
 
@@ -1332,7 +1333,7 @@ namespace Vibora.Presentation.Tests
         public void SinTocarNada_LaIntroTerminaSola()
         {
             MenuDirector director = IntroDirector();
-            director.OpenMain(withIntro: true);
+            director.OpenMain(IntroKind.Full);
 
             float elapsed = RunUntil(director, () => !director.IsIntroPlaying);
 
@@ -1345,7 +1346,7 @@ namespace Vibora.Presentation.Tests
         public void LaIntro_MandaSusSonidos()
         {
             MenuDirector director = IntroDirector();
-            director.OpenMain(withIntro: true);
+            director.OpenMain(IntroKind.Full);
             var counts = new int[System.Enum.GetValues(typeof(MenuSound)).Length];
             var letterVariants = new System.Collections.Generic.List<int>();
 
@@ -1370,7 +1371,7 @@ namespace Vibora.Presentation.Tests
         public void AlComer_SaleElRayoDesdeLaCabezaDeLaViboraDelTitulo()
         {
             MenuDirector director = IntroDirector();
-            director.OpenMain(withIntro: true);
+            director.OpenMain(IntroKind.Full);
             bool ate = false;
 
             for (int frame = 0; frame < 600 && !ate; frame++)
@@ -1386,7 +1387,7 @@ namespace Vibora.Presentation.Tests
         public void LaIntro_RedibujaComoMucho25VecesPorSegundo()
         {
             MenuDirector director = IntroDirector();
-            director.OpenMain(withIntro: true);
+            director.OpenMain(IntroKind.Full);
             int redraws = 0;
             float elapsed = 0f;
 
@@ -1403,7 +1404,7 @@ namespace Vibora.Presentation.Tests
         [Test]
         public void SinTiemposDeIntro_ElMenuApareceArmado()
         {
-            _director.OpenMain(withIntro: true);
+            _director.OpenMain(IntroKind.Full);
 
             Assert.IsFalse(_director.IsIntroPlaying);
             Assert.IsNull(_director.Intro);
@@ -1414,7 +1415,7 @@ namespace Vibora.Presentation.Tests
         public void CerrarElMenuDuranteLaIntro_LaCorta()
         {
             MenuDirector director = IntroDirector();
-            director.OpenMain(withIntro: true);
+            director.OpenMain(IntroKind.Full);
 
             director.Close();
             Assert.IsFalse(director.IsIntroPlaying);
@@ -1423,17 +1424,123 @@ namespace Vibora.Presentation.Tests
             Assert.IsNull(director.Intro, "la pausa no tiene intro");
         }
 
-        // 📖 Volver al menú desde la partida todavía no tiene intro (la corta es la tarea 18).
+        // 📖 Sin intro (por ejemplo, SALIR en el editor) el menú aparece armado.
         [Test]
         public void AbrirElMenuSinIntro_NoLaReproduce()
         {
             MenuDirector director = IntroDirector();
-            director.OpenMain(withIntro: true);
+            director.OpenMain(IntroKind.Full);
 
             director.OpenMain();
 
             Assert.IsNull(director.Intro);
             Assert.IsTrue(director.IsSettled);
+        }
+
+        // ---------------- intro corta (tarea 18) ----------------
+        // 📖 Con 600 ms: el menú responde a los 450 (480 con el reloj de 40 ms), el cursor
+        //    entra a los 540 (560) y termina a los 600.
+
+        /// <summary>Se vuelve al menú desde la pausa: el panel que estaba abierto se cierra en la intro corta.</summary>
+        private static MenuDirector ReturnedFromPause()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenPause();
+            director.OpenMain(IntroKind.Short);
+            return director;
+        }
+
+        [Test]
+        public void VolverAlMenu_ReproduceLaIntroCortaConLaPartidaDetras()
+        {
+            MenuDirector director = ReturnedFromPause();
+
+            Assert.IsTrue(director.IsIntroPlaying);
+            Assert.IsNotNull(director.Intro);
+            Assert.AreEqual(IntroStage.PanelClose, director.Intro!.Stage);
+            Assert.AreEqual(MenuScreen.Pause, director.Intro.ClosingScreen, "se cierra el panel que estaba abierto");
+            Assert.IsTrue(MenuLayout.ShowsBoard(director), "detrás se ve la partida");
+            Assert.IsTrue(director.HeadVisible, "la cabeza no parpadea durante la intro");
+            Assert.IsFalse(director.IsSettled, "todavía no responde");
+        }
+
+        [Test]
+        public void DesdeElFinDePartida_LaIntroCortaNoTienePanelQueCerrar()
+        {
+            MenuDirector director = IntroDirector();
+            director.Close();
+
+            director.OpenMain(IntroKind.Short);
+
+            Assert.IsNotNull(director.Intro);
+            Assert.AreEqual(MenuScreen.None, director.Intro!.ClosingScreen);
+        }
+
+        // 📖 Criterio 13: el menú principal es usable a los 450 ms.
+        [Test]
+        public void IntroCorta_ElMenuRespondeALos450ms()
+        {
+            MenuDirector director = ReturnedFromPause();
+
+            float elapsed = RunUntil(director, () => director.IsSettled);
+
+            Assert.AreEqual(0.48f, elapsed, 0.02f, "450 ms, en el primer salto del reloj de 40 ms después");
+            Assert.IsTrue(director.IsIntroPlaying, "todavía faltan SALIR y el cursor");
+
+            MenuStep step = director.Update(Arrow(Direction.Down), 0.016f);
+
+            Assert.AreEqual(MenuCommand.SelectionChanged, step.Command, "la flecha ya es input del menú");
+            Assert.AreEqual(1, director.Selected);
+            Assert.IsFalse(director.IsIntroPlaying, "hacer algo completa la intro");
+        }
+
+        [Test]
+        public void IntroCorta_UnaTeclaAntesDeQueResponda_LaSaltea()
+        {
+            MenuDirector director = ReturnedFromPause();
+            RunUntil(director, () => director.Intro!.Stage >= IntroStage.Floor);
+
+            MenuStep step = director.Update(Frame(submit: true), 0.016f);
+
+            Assert.AreEqual(MenuCommand.None, step.Command, "la tecla que saltea se consume");
+            Assert.IsFalse(director.IsIntroPlaying);
+            Assert.IsTrue(director.IsSettled);
+            Assert.AreEqual(0, director.Selected, "JUGAR, sin empezar la partida");
+        }
+
+        [Test]
+        public void IntroCorta_ElCursorSaleDeLaParedCuandoEntra()
+        {
+            MenuDirector director = ReturnedFromPause();
+
+            float elapsed = RunUntil(director, () => director.Intro == null || director.Intro.RevealOf(IntroPart.Cursor) != IntroReveal.Hidden);
+
+            Assert.AreEqual(0.56f, elapsed, 0.02f, "540 ms, en el primer salto después");
+            Assert.AreEqual(1, director.CursorParts, "recién asoma la cabeza");
+
+            RunUntil(director, () => director.CursorParts == 3);
+            Assert.AreEqual(3, director.CursorParts);
+        }
+
+        [Test]
+        public void IntroCorta_NoSuenaYTerminaSolaALos600ms()
+        {
+            MenuDirector director = ReturnedFromPause();
+            float elapsed = 0f;
+
+            while (director.IsIntroPlaying && elapsed < 2f)
+            {
+                MenuStep step = director.Update(Frame(), 0.016f);
+                elapsed += 0.016f;
+
+                Assert.AreEqual(MenuSound.None, step.Sound, $"a los {elapsed:0.000} s");
+                Assert.AreEqual(MenuCommand.None, step.Command);
+            }
+
+            Assert.AreEqual(0.6f, elapsed, 0.02f);
+            Assert.IsNull(director.Intro);
+            Assert.IsTrue(director.IsSettled);
+            Assert.IsFalse(MenuLayout.ShowsBoard(director), "el menú principal, sin partida detrás");
         }
     }
 }

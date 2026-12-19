@@ -140,7 +140,7 @@ namespace Vibora.Infrastructure
 
             // 📖 La sesión arranca en MainMenu (GameStateMachine), así que el menú arranca abierto,
             //    y la primera vez con la intro completa (regla 1).
-            OpenMenu(MenuScreen.Main, withIntro: true);
+            OpenMenu(MenuScreen.Main, IntroKind.Full);
         }
 
         // 📖 El ruteo depende del estado de la sesión: jugando solo importa la pausa; en el fin
@@ -404,21 +404,22 @@ namespace Vibora.Infrastructure
                     _gameOverElapsed = 0f;
                     break;
                 case StateChange.ReturnedToMenu:
+                    // 📖 Regla 2: desde la pausa o el fin de partida, con la intro corta.
                     _tickDriver?.Pause();
-                    OpenMenu(MenuScreen.Main);
+                    OpenMenu(MenuScreen.Main, IntroKind.Short);
                     break;
                 case StateChange.None:
                     break;
             }
         }
 
-        /// <param name="withIntro">Solo al abrir el juego: el menú principal se construye con la intro.</param>
-        private void OpenMenu(MenuScreen screen, bool withIntro = false)
+        /// <param name="intro">Con qué intro se construye el menú principal (no aplica a la pausa).</param>
+        private void OpenMenu(MenuScreen screen, IntroKind intro = IntroKind.None)
         {
             if (screen == MenuScreen.Pause)
                 _menu?.OpenPause();
             else
-                _menu?.OpenMain(withIntro);
+                _menu?.OpenMain(intro);
 
             _inputReader?.SetMode(InputMode.Menu);
 

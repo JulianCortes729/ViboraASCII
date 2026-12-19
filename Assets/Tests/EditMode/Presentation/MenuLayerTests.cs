@@ -411,6 +411,28 @@ namespace Vibora.Presentation.Tests
             public IntroReveal[] Reveals { get; } = new IntroReveal[System.Enum.GetValues(typeof(IntroPart)).Length];
 
             public IntroReveal RevealOf(IntroPart part) => Reveals[(int)part];
+
+            public bool ShowsBoard { get; set; }
+
+            public MenuScreen ClosingScreen { get; set; }
+
+            public float ClosingOpenness { get; set; }
+        }
+
+        /// <summary>
+        /// La intro corta al empezar: el marco, la partida detrás (no se pinta) y el HUD ya con
+        /// el récord. Sin panel del menú todavía.
+        /// </summary>
+        private static StubIntro ShortIntroOverGame()
+        {
+            var intro = new StubIntro((x, y) => x == 0 || y == 0 || x == 41 || y == 26 ? IntroCell.Wall : IntroCell.Game)
+            {
+                Stage = IntroStage.PanelClose,
+                ShowsBoard = true,
+            };
+
+            intro.Reveals[(int)IntroPart.Hud] = IntroReveal.Shown;
+            return intro;
         }
 
         /// <summary>Una intro con el fondo ya construido (marco y piso) y el panel abierto.</summary>
@@ -432,6 +454,7 @@ namespace Vibora.Presentation.Tests
             BuilderLength = 4,
             FloorSweep = 0.4f,
             FloorSweepThickness = 2,
+            ShortIntro = 0.6f,
         };
 
         [Test]
@@ -599,6 +622,84 @@ namespace Vibora.Presentation.Tests
             StringAssert.Contains("BEST 12", Text(0, 0, _canvas.Width));
             Assert.AreEqual(CellKind.Ray, _canvas.KindAt(_canvas.Width / 2, 0), "el HUD recién revelado es magenta");
             StringAssert.DoesNotContain("FLECHAS", Text(0, 26, _canvas.Width), "la ayuda es lo último");
+        }
+
+        // ---------------- intro corta (tarea 18) ----------------
+
+        [Test]
+        public void IntroCorta_LaPartidaSigueDetras_YElHudDiceSoloElRecord()
+        {
+            // 📖 El canvas de prueba hace de tablero: una víbora en el interior y el HUD de la
+            //    partida en el marco de arriba.
+            _canvas.Put(20, 5, 'o', CellKind.SnakeBody);
+            _canvas.PutText(30, 0, "SCORE 5", CellKind.Hud);
+
+            Draw(new StubMenuView(MenuScreen.Main) { Intro = ShortIntroOverGame() });
+
+            Assert.AreEqual('o', _canvas.GlyphAt(20, 5), "la partida no se pinta encima");
+            Assert.AreEqual(CellKind.SnakeBody, _canvas.KindAt(20, 5));
+            Assert.AreEqual('.', _canvas.GlyphAt(40, 12), "sin panel del menú todavía");
+
+            string hud = Text(0, 0, _canvas.Width);
+            StringAssert.DoesNotContain("SCORE", hud, "el marco de arriba se repinta");
+            StringAssert.Contains(" BEST 12 ", hud, "el HUD dice solo el récord desde el primer cuadro");
+            StringAssert.DoesNotContain("ENTER", Text(0, 26, _canvas.Width), "la ayuda todavía no");
+        }
+
+        [Test]
+        public void IntroCorta_ElCartelQueHabia_SeCierraConSuBordeDeViboraMuerta()
+        {
+            StubIntro intro = ShortIntroOverGame();
+            intro.ClosingScreen = MenuScreen.ConfirmQuitToMenu;
+            intro.ClosingOpenness = 0.5f;
+
+            Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
+
+            PanelFrame closing = _layer.Layout.PanelFrameAt(MenuScreen.ConfirmQuitToMenu, MenuScreen.None, 0.5f, 1f);
+            Assert.Greater(closing.Top, 9, "a la mitad, el borde de arriba ya bajó");
+
+            Assert.AreEqual('x', _canvas.GlyphAt(closing.Left, closing.Top));
+            Assert.AreEqual(CellKind.SnakeDead, _canvas.KindAt(closing.Left, closing.Top));
+            Assert.AreEqual('x', _canvas.GlyphAt(closing.Right, closing.Bottom));
+            Assert.AreEqual('.', _canvas.GlyphAt(closing.Left, 9), "arriba de donde ya se cerró sigue la partida");
+
+            for (int row = 0; row < _canvas.Height; row++)
+                StringAssert.DoesNotContain("ABANDONAR", Text(0, row, _canvas.Width), "cerrándose no tiene título");
+        }
+
+        [Test]
+        public void IntroCorta_ElCartelYaCerrado_NoSeVe()
+        {
+            StubIntro intro = ShortIntroOverGame();
+            intro.ClosingScreen = MenuScreen.ConfirmQuitToMenu;
+            intro.ClosingOpenness = 0f;
+
+            Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
+
+            for (int row = 1; row < _canvas.Height - 1; row++)
+                StringAssert.DoesNotContain("x", Text(2, row, _canvas.Width - 4), $"fila {row}");
+        }
+
+        [Test]
+        public void IntroCorta_AlTerminar_EsIgualAlMenuArmado()
+        {
+            var intro = new IntroTimeline(IntroTimings(), 42, 27);
+            intro.StartShort(MenuScreen.ConfirmQuitToMenu);
+            intro.Skip();
+            Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
+
+            var expected = new AsciiCanvas(_canvas.Width, _canvas.Height);
+            new BoardLayer(new GridModel(40, 25), _palette, drawBorder: true).DrawEmpty(expected);
+            _layer.Draw(expected, new StubMenuView(MenuScreen.Main), _board, 12);
+
+            for (int row = 0; row < _canvas.Height; row++)
+            {
+                for (int column = 0; column < _canvas.Width; column++)
+                {
+                    Assert.AreEqual(expected.GlyphAt(column, row), _canvas.GlyphAt(column, row), $"glifo en ({column}, {row})");
+                    Assert.AreEqual(expected.KindAt(column, row), _canvas.KindAt(column, row), $"color en ({column}, {row})");
+                }
+            }
         }
     }
 }

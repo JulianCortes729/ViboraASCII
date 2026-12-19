@@ -15,8 +15,9 @@ namespace Vibora.Presentation
     /// Tarea 15: el panel se abre, se cierra y cambia de pantalla con animación
     /// (<see cref="PanelTransition"/>), y Escape se ignora un rato después de volver de un
     /// subpanel. Tareas 16 y 17: la intro completa (<see cref="IntroTimeline"/>), que se
-    /// saltea con cualquier tecla. La tarea 18 le suma la intro corta sin cambiar su forma: entra un
-    /// <see cref="MenuInputFrame"/> y el tiempo, sale un <see cref="MenuStep"/>.
+    /// saltea con cualquier tecla. Tarea 18: la intro corta al volver al menú, por el mismo
+    /// camino. La forma no cambia: entra un <see cref="MenuInputFrame"/> y el tiempo, sale un
+    /// <see cref="MenuStep"/>.
     /// 🔴GC Todo lo que usa se crea en el constructor: <see cref="Update"/> no aloca.
     /// </remarks>
     public sealed class MenuDirector : IMenuView
@@ -70,8 +71,9 @@ namespace Vibora.Presentation
         // 📖 Caso límite "Spam de Escape saliendo de un subpanel": Escape no hace nada un rato.
         private float _escapeLockLeft;
 
-        // 📖 La intro al abrir el juego. Hasta que entra el cursor, el menú no responde: cualquier
-        //    tecla o click la saltea. Desde ahí responde, mientras aparecen el HUD y la ayuda.
+        // 📖 La intro al abrir el juego (completa) o al volver al menú (corta). Hasta que se vuelve
+        //    interactiva, el menú no responde: cualquier tecla o click la saltea. Desde ahí
+        //    responde, mientras aparece lo que falta.
         private readonly IntroTimeline _intro;
 
         // 📖 Si en este cuadro el reloj de la intro dio un salto: mientras corre la intro, el rayo
@@ -117,7 +119,7 @@ namespace Vibora.Presentation
         /// Si se dibuja la cabeza de la víbora real. Con la partida detrás del menú, parpadea
         /// lento (prendida el 70 % de cada segundo, por defecto) para que se sepa dónde está.
         /// </summary>
-        public bool HeadVisible => !ShowsBoard || IsHeadOn(_pauseElapsed, _timings.HeadBlinkPeriod, _timings.HeadBlinkOnFraction);
+        public bool HeadVisible => _intro.IsPlaying || !ShowsBoard || IsHeadOn(_pauseElapsed, _timings.HeadBlinkPeriod, _timings.HeadBlinkOnFraction);
 
         public int CursorParts => CursorPartsAt(_cursorElapsed, _timings.CursorStep);
 
@@ -135,7 +137,7 @@ namespace Vibora.Presentation
 
         public IIntroView? Intro => _intro.IsPlaying ? _intro : null;
 
-        /// <summary>Se está reproduciendo la intro (el menú responde recién cuando entra el cursor).</summary>
+        /// <summary>Se está reproduciendo una intro (el menú responde recién cuando se vuelve interactiva).</summary>
         public bool IsIntroPlaying => _intro.IsPlaying;
 
         /// <summary>El panel está abierto y quieto: el menú responde a la entrada.</summary>
@@ -159,20 +161,25 @@ namespace Vibora.Presentation
 
         private bool ShowsBoard => _flow.IsOpen && MenuLayout.ShowsBoard(this);
 
-        /// <param name="withIntro">
-        /// true = el juego recién se abrió: primero la intro, y el menú aparece cuando termina.
-        /// Si el <see cref="MenuConfig"/> apaga todos sus tiempos, aparece armado igual.
+        /// <param name="intro">
+        /// La completa al abrir el juego; la corta al volver desde la pausa o el fin de partida.
+        /// Si el <see cref="MenuConfig"/> apaga sus tiempos, el menú aparece armado igual.
         /// </param>
-        public void OpenMain(bool withIntro = false)
+        public void OpenMain(IntroKind intro = IntroKind.None)
         {
+            // 📖 La corta cierra el panel que estaba abierto (el cartel de abandonar). Desde el
+            //    fin de partida no había menú: None.
+            MenuScreen previous = _flow.Screen;
+
             _flow.OpenMain();
             ResetFeedback();
 
-            if (withIntro)
+            if (intro == IntroKind.Full)
                 _intro.Start();
+            else if (intro == IntroKind.Short)
+                _intro.StartShort(previous);
 
-            // 📖 Sin intro aparece armado. Al volver desde la pausa va a haber una intro corta
-            //    (tarea 18); hasta entonces, también aparece armado.
+            // 📖 Sin intro aparece armado; con intro, el panel lo dibuja ella hasta que responde.
             if (_intro.IsPlaying)
                 _panel.Hide();
             else
@@ -283,7 +290,7 @@ namespace Vibora.Presentation
         // ---------------- intro ----------------
 
         /// <summary>
-        /// Un cuadro de la intro antes de que entre el cursor. Cualquier tecla o click la saltea
+        /// Un cuadro de la intro antes de que responda. Cualquier tecla o click la saltea
         /// y se consume: el Enter que salteó no elige JUGAR. Lo demás del cuadro se descarta.
         /// </summary>
         private MenuStep AdvanceIntro(in MenuInputFrame input, float deltaTime)
@@ -307,7 +314,7 @@ namespace Vibora.Presentation
             return new MenuStep(MenuCommand.None, visualChanged, sound, variant);
         }
 
-        /// <summary>El final de la intro (HUD y ayuda), con el menú ya respondiendo.</summary>
+        /// <summary>El final de la intro (en la completa, HUD y ayuda), con el menú ya respondiendo.</summary>
         /// <returns>true si algo de la intro cambió a la vista.</returns>
         private bool AdvanceIntroTail(float deltaTime, out MenuSound sound, out int variant)
         {
@@ -335,15 +342,22 @@ namespace Vibora.Presentation
             if (_intro.JustAte && _ray != null)
                 TriggerRay(_layout.TitleSnakeRow, _layout.TitleSnakeHeadColumn);
 
-            // 📖 Entró el cursor (o la intro terminó de golpe): desde acá el menú responde.
+            bool changed = false;
+
+            // 📖 La intro se volvió interactiva (o terminó de golpe): desde acá el menú responde.
             if ((!_intro.IsPlaying || _intro.IsInteractive) && _panel.Openness < 1f)
             {
                 _panel.ShowOpen();
                 RestartCursor();
-                return true;
+                changed = true;
             }
 
-            return false;
+            // 📖 En la corta el cursor entra después de que el menú ya responde: sale de la
+            //    pared recién ahora, no mientras no se veía.
+            if (_intro.CursorJustEntered)
+                RestartCursor();
+
+            return changed;
         }
 
         /// <summary>El rayo de comer viaja solo; durante la intro se redibuja con su reloj.</summary>
@@ -357,7 +371,7 @@ namespace Vibora.Presentation
         }
 
         /// <summary>
-        /// Cualquier tecla o click antes de que entre el cursor: el menú completo en el acto,
+        /// Cualquier tecla o click antes de que la intro responda: el menú completo en el acto,
         /// sin rayo ni sonido, y confirmar bloqueado un rato.
         /// </summary>
         private void SkipIntro()
