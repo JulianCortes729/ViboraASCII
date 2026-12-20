@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0e8bc1175a5d2f943aac8b222e5bfc08, type: 3}
   m_Name: MenuConfig
   m_EditorClassIdentifier: Vibora.Presentation::Vibora.Presentation.MenuConfig
+  _animationPacePercent: 120
   _blackMs: 200
   _anticipationBlinks: 2
   _anticipationBlinkMs: 80
@@ -50,6 +51,7 @@ MonoBehaviour:
   _cursorStepMs: 25
   _confirmFlashMs: 60
   _confirmDelayMs: 100
+  _volumeLimitFlashMs: 120
   _pauseOpenMs: 120
   _pauseCloseMs: 100
   _screenChangeMs: 150

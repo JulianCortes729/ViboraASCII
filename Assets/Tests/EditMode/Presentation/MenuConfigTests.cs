@@ -16,10 +16,18 @@ namespace Vibora.Presentation.Tests
         [TearDown]
         public void TearDown() => Object.DestroyImmediate(_config);
 
+        private const string PaceField = "_animationPacePercent";
+
         private static FieldInfo[] SerializedFields() => typeof(MenuConfig)
             .GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
             .Where(field => field.GetCustomAttribute<SerializeField>() != null)
             .ToArray();
+
+        /// <summary>Los campos que se copian a MenuTimings: todos menos el ritmo, que se aplica.</summary>
+        private static FieldInfo[] CopiedFields() => SerializedFields().Where(field => field.Name != PaceField).ToArray();
+
+        private void SetPace(int percent)
+            => typeof(MenuConfig).GetField(PaceField, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(_config, percent);
 
         // 📖 Si un valor inicial queda fuera de su [Range], el Inspector lo recorta en
         //    cuanto lo tocás y el juego cambia sin que nadie lo haya decidido.
@@ -47,7 +55,7 @@ namespace Vibora.Presentation.Tests
 
             PropertyInfo[] properties = typeof(MenuTimings).GetProperties();
 
-            Assert.AreEqual(SerializedFields().Length, properties.Length,
+            Assert.AreEqual(CopiedFields().Length, properties.Length,
                 "MenuConfig y MenuTimings tienen que tener la misma cantidad de valores");
 
             foreach (PropertyInfo property in properties)
@@ -57,6 +65,7 @@ namespace Vibora.Presentation.Tests
         [Test]
         public void ToTimings_PasaLosMilisegundosASegundos()
         {
+            SetPace(100);
             MenuTimings timings = _config.ToTimings();
 
             Assert.AreEqual(0.2f, timings.Black, 1e-6f);
@@ -66,8 +75,41 @@ namespace Vibora.Presentation.Tests
         }
 
         [Test]
+        public void ElRitmoPorDefecto_HaceLasAnimacionesUn20PorCientoMasLentas()
+        {
+            MenuTimings timings = _config.ToTimings();
+
+            Assert.AreEqual(0.72f, timings.ShortIntro, 1e-5f, "600 ms × 1,2");
+            Assert.AreEqual(0.072f, timings.TitleLetter, 1e-5f, "60 ms × 1,2");
+            Assert.AreEqual(0.144f, timings.PauseOpen, 1e-5f, "120 ms × 1,2");
+            Assert.AreEqual(0.03f, timings.CursorStep, 1e-5f, "25 ms × 1,2");
+            Assert.AreEqual(70f, timings.BuilderSpeed, 1e-3f, "las velocidades bajan: 84 / 1,2");
+            Assert.AreEqual(50f / 1.2f, timings.MenuRaySpeed, 1e-3f);
+        }
+
+        // 📖 El ritmo es de las animaciones: lo que no se ve moverse no cambia.
+        [Test]
+        public void ElRitmo_NoTocaLoQueNoEsAnimacion()
+        {
+            SetPace(200);
+            MenuTimings timings = _config.ToTimings();
+
+            Assert.AreEqual(0.2f, timings.Black, 1e-6f, "el negro es margen para la ventana");
+            Assert.AreEqual(0.15f, timings.ConfirmLockAfterSkip, 1e-6f);
+            Assert.AreEqual(0.3f, timings.ResumeGrace, 1e-6f, "la gracia es del juego");
+            Assert.AreEqual(1f, timings.HeadBlinkPeriod, 1e-6f);
+            Assert.AreEqual(0.2f, timings.EscapeIgnoreAfterSubpanel, 1e-6f);
+            Assert.AreEqual(0.3f, timings.EscapeIgnoreAfterDeath, 1e-6f);
+            Assert.AreEqual(0.035f, timings.SameSoundMinInterval, 1e-6f);
+            Assert.AreEqual(0.06f, timings.VolumeTestMinInterval, 1e-6f);
+            Assert.AreEqual(2, timings.AnticipationBlinks, "las cantidades no son tiempos");
+            Assert.AreEqual(10, timings.MenuRayThickness);
+        }
+
+        [Test]
         public void ToTimings_DejaIgualLoQueNoEsTiempo()
         {
+            SetPace(100);
             MenuTimings timings = _config.ToTimings();
 
             Assert.AreEqual(2, timings.AnticipationBlinks);

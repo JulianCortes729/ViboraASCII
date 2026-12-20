@@ -11,11 +11,19 @@ namespace Vibora.Presentation
     /// Inspector ("80" en vez de "0.08"). <see cref="ToTimings"/> los pasa a segundos.
     /// Solo comportamiento: colores y glifos siguen en <see cref="AsciiPalette"/>.
     /// Un 0 apaga el efecto donde el rango lo permite.
+    /// 📖 <see cref="_animationPacePercent"/> escala todas las animaciones de una vez, para
+    /// ajustar el ritmo sin tocar cada valor. No escala lo que no es animación: el negro del
+    /// arranque (margen para la ventana), los bloqueos, los intervalos de sonido, la gracia
+    /// antes de mover ni el parpadeo de la cabeza en la pausa.
     /// </remarks>
     [CreateAssetMenu(fileName = "MenuConfig", menuName = "Vibora/Config de menús")]
     public sealed class MenuConfig : ScriptableObject
     {
         private const float MsToSeconds = 0.001f;
+
+        [Header("Ritmo")]
+        [Tooltip("Escala todas las animaciones de los menús. 100 = los tiempos de abajo tal cual; 120 = un 20 % más lentas.")]
+        [SerializeField, Range(50, 200)] private int _animationPacePercent = 120;
 
         [Header("Intro completa (ms)")]
         [Tooltip("Pantalla en negro antes de arrancar.")]
@@ -146,65 +154,75 @@ namespace Vibora.Presentation
         [Tooltip("Intervalo mínimo entre dos pruebas de volumen.")]
         [SerializeField, Range(30, 200)] private int _volumeTestMinIntervalMs = 60;
 
-        /// <summary>Copia los valores a un <see cref="MenuTimings"/>, con los tiempos en segundos.</summary>
+        /// <summary>
+        /// Copia los valores a un <see cref="MenuTimings"/>, con los tiempos en segundos y las
+        /// animaciones al ritmo de <see cref="_animationPacePercent"/>.
+        /// </summary>
         /// <remarks>Se llama una vez al armar el menú, no por frame: crea un struct, no basura.</remarks>
-        public MenuTimings ToTimings() => new MenuTimings
+        public MenuTimings ToTimings()
         {
-            Black = _blackMs * MsToSeconds,
-            AnticipationBlinks = _anticipationBlinks,
-            AnticipationBlink = _anticipationBlinkMs * MsToSeconds,
-            BuilderSpeed = _builderSpeed,
-            BuilderEaseStart = _builderEaseStart,
-            BuilderEaseEnd = _builderEaseEnd,
-            BuilderLength = _builderLength,
-            CornerBrake = _cornerBrakeMs * MsToSeconds,
-            FrameTickEvery = _frameTickEvery,
-            FrameCloseFlash = _frameCloseFlashMs * MsToSeconds,
-            FloorSweep = _floorSweepMs * MsToSeconds,
-            FloorSweepThickness = _floorSweepThickness,
-            PanelLine = _panelLineMs * MsToSeconds,
-            PanelOpen = _panelOpenMs * MsToSeconds,
-            Pause1 = _pause1Ms * MsToSeconds,
-            Pause2 = _pause2Ms * MsToSeconds,
-            Pause3 = _pause3Ms * MsToSeconds,
-            Pause4 = _pause4Ms * MsToSeconds,
+            // 📖 Más lento = cada animación dura más y cada velocidad (celdas por segundo) baja.
+            float pace = _animationPacePercent / 100f;
+            float animation = MsToSeconds * pace;
 
-            TitleLetter = _titleLetterMs * MsToSeconds,
-            NoiseGlyphsPerLetter = _noiseGlyphsPerLetter,
-            NoiseGlyph = _noiseGlyphMs * MsToSeconds,
-            TitleGlitches = _titleGlitches,
-            Glitch = _glitchMs * MsToSeconds,
-            TitleSnakeStep = _titleSnakeStepMs * MsToSeconds,
-            MenuRaySpeed = _menuRaySpeed,
-            MenuRayThickness = _menuRayThickness,
+            return new MenuTimings
+            {
+                Black = _blackMs * MsToSeconds,
+                AnticipationBlinks = _anticipationBlinks,
+                AnticipationBlink = _anticipationBlinkMs * animation,
+                BuilderSpeed = _builderSpeed / pace,
+                BuilderEaseStart = _builderEaseStart,
+                BuilderEaseEnd = _builderEaseEnd,
+                BuilderLength = _builderLength,
+                CornerBrake = _cornerBrakeMs * animation,
+                FrameTickEvery = _frameTickEvery,
+                FrameCloseFlash = _frameCloseFlashMs * animation,
+                FloorSweep = _floorSweepMs * animation,
+                FloorSweepThickness = _floorSweepThickness,
+                PanelLine = _panelLineMs * animation,
+                PanelOpen = _panelOpenMs * animation,
+                Pause1 = _pause1Ms * animation,
+                Pause2 = _pause2Ms * animation,
+                Pause3 = _pause3Ms * animation,
+                Pause4 = _pause4Ms * animation,
 
-            RevealItem1 = _revealItem1Ms * MsToSeconds,
-            RevealItem2 = _revealItem2Ms * MsToSeconds,
-            RevealItem3 = _revealItem3Ms * MsToSeconds,
-            RevealCursor = _revealCursorMs * MsToSeconds,
-            RevealHud = _revealHudMs * MsToSeconds,
-            RevealHelp = _revealHelpMs * MsToSeconds,
-            RevealFlash = _revealFlashMs * MsToSeconds,
+                TitleLetter = _titleLetterMs * animation,
+                NoiseGlyphsPerLetter = _noiseGlyphsPerLetter,
+                NoiseGlyph = _noiseGlyphMs * animation,
+                TitleGlitches = _titleGlitches,
+                Glitch = _glitchMs * animation,
+                TitleSnakeStep = _titleSnakeStepMs * animation,
+                MenuRaySpeed = _menuRaySpeed / pace,
+                MenuRayThickness = _menuRayThickness,
 
-            ShortIntro = _shortIntroMs * MsToSeconds,
-            ConfirmLockAfterSkip = _confirmLockAfterSkipMs * MsToSeconds,
+                RevealItem1 = _revealItem1Ms * animation,
+                RevealItem2 = _revealItem2Ms * animation,
+                RevealItem3 = _revealItem3Ms * animation,
+                RevealCursor = _revealCursorMs * animation,
+                RevealHud = _revealHudMs * animation,
+                RevealHelp = _revealHelpMs * animation,
+                RevealFlash = _revealFlashMs * animation,
 
-            CursorStep = _cursorStepMs * MsToSeconds,
-            ConfirmFlash = _confirmFlashMs * MsToSeconds,
-            ConfirmDelay = _confirmDelayMs * MsToSeconds,
-            VolumeLimitFlash = _volumeLimitFlashMs * MsToSeconds,
+                ShortIntro = _shortIntroMs * animation,
+                ConfirmLockAfterSkip = _confirmLockAfterSkipMs * MsToSeconds,
 
-            PauseOpen = _pauseOpenMs * MsToSeconds,
-            PauseClose = _pauseCloseMs * MsToSeconds,
-            ScreenChange = _screenChangeMs * MsToSeconds,
-            ResumeGrace = _resumeGraceMs * MsToSeconds,
-            HeadBlinkPeriod = _headBlinkPeriodMs * MsToSeconds,
-            HeadBlinkOnFraction = _headBlinkOnPercent / 100f,
-            EscapeIgnoreAfterSubpanel = _escapeIgnoreAfterSubpanelMs * MsToSeconds,
-            EscapeIgnoreAfterDeath = _escapeIgnoreAfterDeathMs * MsToSeconds,
+                CursorStep = _cursorStepMs * animation,
+                ConfirmFlash = _confirmFlashMs * animation,
+                ConfirmDelay = _confirmDelayMs * animation,
+                VolumeLimitFlash = _volumeLimitFlashMs * animation,
 
-            SameSoundMinInterval = _sameSoundMinIntervalMs * MsToSeconds,
-            VolumeTestMinInterval = _volumeTestMinIntervalMs * MsToSeconds
-        };
+                PauseOpen = _pauseOpenMs * animation,
+                PauseClose = _pauseCloseMs * animation,
+                ScreenChange = _screenChangeMs * animation,
+                ResumeGrace = _resumeGraceMs * MsToSeconds,
+                HeadBlinkPeriod = _headBlinkPeriodMs * MsToSeconds,
+                HeadBlinkOnFraction = _headBlinkOnPercent / 100f,
+                EscapeIgnoreAfterSubpanel = _escapeIgnoreAfterSubpanelMs * MsToSeconds,
+                EscapeIgnoreAfterDeath = _escapeIgnoreAfterDeathMs * MsToSeconds,
+
+                SameSoundMinInterval = _sameSoundMinIntervalMs * MsToSeconds,
+                VolumeTestMinInterval = _volumeTestMinIntervalMs * MsToSeconds
+            };
+        }
     }
 }

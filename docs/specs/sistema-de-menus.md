@@ -322,6 +322,7 @@ se indica. "0" apaga el efecto donde tiene sentido.
 
 | Parámetro | Inicial | Rango | Unidad | Dónde vive |
 |---|---|---|---|---|
+| **Ritmo de las animaciones** (escala todas las de esta tabla; ver Decisión 4) | 120 | 50-200 | % | `MenuConfig` |
 | Negro inicial | 200 | 0-600 | ms | `MenuConfig` |
 | Parpadeos de anticipación | 2 | 0-4 | veces | `MenuConfig` |
 | Duración de un parpadeo de anticipación | 80 | 40-150 | ms | `MenuConfig` |
@@ -872,6 +873,13 @@ Cada una de medio día o menos, en orden, y verificable.
 1. **Cartel de abandonar con puntaje 0:** se muestra igual. Siempre se pide confirmación.
 2. **Tildes:** sí. Se regenera la fuente con Latin-1 (tarea 9) y los textos llevan tildes.
 3. **Pausa al perder el foco:** no. Queda fuera de alcance.
+4. **Animaciones un 20 % más lentas** (playtest del 2026-12-20, después de la tarea 18). En vez de
+   cambiar cada valor, `MenuConfig` suma "Ritmo de las animaciones" (120 %): multiplica las duraciones
+   y divide las velocidades (víboras constructoras y rayo). Los valores de esta spec siguen siendo
+   los de ritmo 100. No escala lo que no es animación: el negro inicial, los bloqueos (Enter tras
+   saltear, Escape tras un subpanel o tras morir), los intervalos de sonido, la gracia ni el parpadeo
+   de la cabeza en la pausa. Con 120: la intro completa responde a los ~4,6 s y termina a los ~4,9;
+   la corta dura 720 ms y responde a los ~560.
 
 ## Preguntas abiertas
 
