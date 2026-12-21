@@ -225,7 +225,15 @@ namespace Vibora.Infrastructure
             _lastNavigate = raw;
         }
 
-        private void OnConfirmPerformed(InputAction.CallbackContext context) => _confirmPending = true;
+        // 📖 Alt+Enter es el atajo de Unity para pantalla completa: no tiene que elegir la
+        //    opción marcada ni reiniciar la partida (B02).
+        private void OnConfirmPerformed(InputAction.CallbackContext context)
+        {
+            if (context.control?.device is Keyboard keyboard && keyboard.altKey.isPressed)
+                return;
+
+            _confirmPending = true;
+        }
 
         private void OnPausePerformed(InputAction.CallbackContext context) => _pausePending = true;
 

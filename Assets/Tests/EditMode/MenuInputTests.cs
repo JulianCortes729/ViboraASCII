@@ -175,4 +175,16 @@ namespace Vibora.Core.Tests
             Assert.IsFalse(InputSystemReader.IsSkipKey(key, altHeld: true));
         }
     }
+
+    /// <summary>La ventana del build (B02): se tiene que poder estirar, maximizar y pasar a pantalla completa.</summary>
+    [TestFixture]
+    public sealed class WindowSettingsTests
+    {
+        [Test]
+        public void LaVentana_SePuedeRedimensionarYPasarAPantallaCompleta()
+        {
+            Assert.IsTrue(UnityEditor.PlayerSettings.resizableWindow, "Player Settings > Resizable Window");
+            Assert.IsTrue(UnityEditor.PlayerSettings.allowFullscreenSwitch, "Player Settings > Allow Fullscreen Switch (Alt+Enter)");
+        }
+    }
 }

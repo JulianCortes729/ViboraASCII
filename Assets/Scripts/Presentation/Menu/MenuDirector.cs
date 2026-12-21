@@ -219,6 +219,12 @@ namespace Vibora.Presentation
             deltaTime = Math.Max(0f, deltaTime);
             _clock += deltaTime;
 
+            // 📖 Durante la intro, un cuadro cuenta como mucho un salto de la animación. En el
+            //    build, el primer cuadro dura lo que tardó en cargar el juego (casi 3 s): sin
+            //    este tope la intro lo daba por mostrado y arrancaba por el título (B01).
+            if (_intro.IsPlaying)
+                deltaTime = Math.Min(deltaTime, IntroTimeline.FrameStep);
+
             // 📖 Antes de que entre el cursor la intro es lo único que pasa, y cualquier tecla
             //    o click la saltea.
             if (_intro.IsPlaying && !_intro.IsInteractive)

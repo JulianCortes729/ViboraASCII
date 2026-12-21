@@ -1542,5 +1542,48 @@ namespace Vibora.Presentation.Tests
             Assert.IsTrue(director.IsSettled);
             Assert.IsFalse(MenuLayout.ShowsBoard(director), "el menú principal, sin partida detrás");
         }
+
+        // ---------------- cuadros largos durante la intro (B01) ----------------
+
+        // 📖 En el build, el primer cuadro dura lo que tardó en cargar el juego (2,84 s medidos)
+        //    y el cuarto trae otro tirón. La intro saltaba del negro al título.
+        [Test]
+        public void ConLaCargaEnElPrimerCuadro_LaIntroSeVeEntera()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenMain(IntroKind.Full);
+            var seen = new System.Collections.Generic.HashSet<IntroStage>();
+
+            foreach (float hitch in new[] { 2.844f, 0.017f, 0.008f, 0.325f })
+            {
+                director.Update(Frame(), hitch);
+                Assert.IsNotNull(director.Intro, "un cuadro largo no termina la intro");
+                seen.Add(director.Intro!.Stage);
+            }
+
+            Assert.AreEqual(IntroStage.Black, director.Intro!.Stage, "la carga no adelanta la intro");
+
+            RunUntil(director, () =>
+            {
+                if (director.Intro != null)
+                    seen.Add(director.Intro.Stage);
+
+                return !director.IsIntroPlaying;
+            });
+
+            for (IntroStage stage = IntroStage.Black; stage < IntroStage.Done; stage++)
+                CollectionAssert.Contains(seen, stage, $"no se vio la etapa {stage}");
+        }
+
+        [Test]
+        public void UnTironEnLaIntroCorta_NoLaSaltea()
+        {
+            MenuDirector director = ReturnedFromPause();
+
+            director.Update(Frame(), 1f);
+
+            Assert.IsTrue(director.IsIntroPlaying);
+            Assert.AreEqual(IntroStage.PanelClose, director.Intro!.Stage);
+        }
     }
 }

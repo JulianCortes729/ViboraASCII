@@ -28,9 +28,10 @@ intro corta (720 ms). Todo se saltea con cualquier tecla.
 
 **Controles:** flechas o WASD mueven y navegan; Enter o Espacio eligen y reinician al perder;
 Escape pausa y vuelve atrás; mouse en los menús (hover y click); cualquier tecla o click
-saltea la intro (Alt, Win y Alt+Tab no).
+saltea la intro (Alt, Win y Alt+Tab no). En el build, Alt+Enter alterna entre ventana y
+pantalla completa, y la ventana se puede estirar y maximizar.
 
-**Tests:** Window → General → Test Runner → EditMode → Run All. Hoy: **729 tests en verde**
+**Tests:** Window → General → Test Runner → EditMode → Run All. Hoy: **732 tests en verde**
 en dos asambleas. Por línea de comandos hay que cerrar el editor primero.
 
 **Chequeo rápido** (compilación + estilo), sin abrir Unity:
@@ -60,6 +61,7 @@ Assets/
   Tests/EditMode/Presentation/   Vibora.Presentation.Tests (con el golden del renderer viejo)
   TextMesh Pro/                  tercero, no tocar
 docs/mapa.md                     este archivo
+docs/bugs.md                     registro de bugs
 docs/specs/sistema-de-menus.md   la spec de los menús, con el registro de cada tarea
 ```
 
