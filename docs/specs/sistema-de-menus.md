@@ -853,21 +853,21 @@ Cada una de medio día o menos, en orden, y verificable.
       150 ms). Una acción entre 450 y 600 la completa de golpe.
 19. **Build de PC y cierre**: persistencia del volumen, Salir, GC en build; actualizar `docs/mapa.md`
     (sistemas nuevos, D3 resuelta, `OverlayText` borrado).
-    **Hecho (falta el playtest de Salir y de guardar el volumen en build):** build de release en
+    **Hecho (playtest en build aprobado el 2026-12-21, con Salir y el volumen):** build de release en
     `builds/windows/` (103 MB, 0 errores y 0 avisos) y un Development Build en `builds/windows-dev/`.
     `docs/mapa.md` reescrito. Medido en build con el Profiler del editor conectado (detalle en el
     mapa, "Rendimiento medido en build"):
-    - **Criterio 21:** menú quieto con 0 redibujos y 0 B de GC por cuadro ✅. La intro promedia ~23
-      redibujos por segundo; hubo cuartos de segundo con 8 (D11, sin explicar todavía).
+    - **Criterio 21:** menú quieto con 0 redibujos y 0 B de GC por cuadro ✅. La intro redibuja
+      entre 16 y 23 veces por segundo (medido de nuevo el 2026-12-21, con la intro entera).
     - **Hallazgo:** TMP reserva ~1 MB cada vez que el texto con etiquetas pasa su largo récord
       (`TMP.SetArraySizes`, fuera de `SetText`): ~26 MB durante la intro y nada después (D10). El
-      "~10 KB por `SetText`" medido en el Editor no vale para el build.
+      "~10 KB por `SetText`" medido en el Editor no vale para el build. **Resuelto el 2026-12-21**
+      reservando el arreglo al cargar: de 19,4 MB a 1,1 MB en 4,7 s de intro.
     - Al terminar la intro, el rayo sigue a un redibujo por cuadro (~100 por segundo a 120 Hz, medio
-      segundo), como se decidió en la tarea 17 (D11).
+      segundo), como se decidió en la tarea 17. Se deja así: a 25 por segundo se vería a saltos (D11).
     - **Volumen:** el build cargó el volumen guardado desde el editor (5/10), así que la lectura
-      funciona en build; guardar desde el build queda para el playtest.
-    - **Salir:** se intentó probar mandando Escape y Enter con `SendKeys`, pero las teclas simuladas
-      no llegaron al juego (no apareció el log de Salir). No es evidencia de un bug: queda para el playtest.
+      funciona en build; guardar desde el build lo comprobó el playtest.
+    - **Salir:** las teclas simuladas no llegaron al juego; lo comprobó el playtest.
 
 ## Riesgos
 

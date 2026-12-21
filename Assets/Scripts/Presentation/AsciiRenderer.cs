@@ -20,6 +20,11 @@ namespace Vibora.Presentation
     [DisallowMultipleComponent]
     public sealed class AsciiRenderer : MonoBehaviour
     {
+        // 📖 Cuántos caracteres de texto con tags se reservan por cada carácter del cuadro. Medido
+        //    con el cuadro de 84×27: la intro llega a 4.400 y una víbora enredada de 300, a 8.800.
+        //    Con 4 son 9.072, unos 3,3 MB. El peor caso teórico (24) costaría 20 MB y no pasa nunca.
+        private const int ReservedPerCharacter = 4;
+
         [SerializeField] private AsciiPalette? _palette;
 
         [Tooltip("Marco alrededor del tablero. Va POR FUERA de la grilla jugable, y arriba lleva el score.")]
@@ -106,7 +111,28 @@ namespace Vibora.Presentation
 
             _frame = new AsciiFrame(grid, _palette, _drawBorder);
             FitToRect(_label, _frame.Canvas.Width, _frame.Canvas.Height, this);
+            ReserveCharacters(_label, _frame.Canvas.Width, _frame.Canvas.Height);
             _geometryDirty = true;
+        }
+
+        /// <summary>
+        /// Reserva de una vez, al cargar, el arreglo de TMP que más pesa, para que no crezca
+        /// en medio de la intro o de la partida. Pública para que la pruebe su test.
+        /// </summary>
+        /// <remarks>
+        /// 🔴GC TMP dimensiona <c>characterInfo</c> por el largo del texto CON los tags de color,
+        /// y lo rehace entero (~1,5 MB) cada vez que ese largo pasa su récord: ~20 MB de basura
+        /// solo en la intro. Si algún cuadro pasa lo reservado, TMP lo agranda como siempre.
+        /// ⚠️API Depende de que TMP nunca achique el arreglo (vertexBufferAutoSizeReduction
+        /// apagado, como viene por defecto).
+        /// </remarks>
+        public static void ReserveCharacters(TMP_Text label, int columns, int rows)
+        {
+            int capacity = columns * rows * ReservedPerCharacter;
+            TMP_TextInfo info = label.textInfo;
+
+            if (info.characterInfo.Length < capacity)
+                TMP_TextInfo.Resize(ref info.characterInfo, capacity, false);
         }
 
         /// <summary>El carácter del cuadro que está bajo un punto de la pantalla.</summary>

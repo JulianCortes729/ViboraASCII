@@ -1,6 +1,6 @@
 # Mapa de ViboraASCII
 
-> Actualizado el 2026-12-20, al cerrar el sistema de menús (tarea 19 de `docs/specs/sistema-de-menus.md`).
+> Actualizado el 2026-12-21, al cerrar el sistema de menús (tarea 19 de `docs/specs/sistema-de-menus.md`).
 > Unity 6000.5.7f1 · URP · 2D · Input System (nuevo). Rama `feat/sistema-de-menus`.
 > Plataforma objetivo: **solo PC** (`.gamedev/config.json`). Web y móvil quedaron descartadas.
 > El relevamiento anterior es del 2026-12-14 (commit `1e38e66`), antes de los menús.
@@ -31,7 +31,7 @@ Escape pausa y vuelve atrás; mouse en los menús (hover y click); cualquier tec
 saltea la intro (Alt, Win y Alt+Tab no). En el build, Alt+Enter alterna entre ventana y
 pantalla completa, y la ventana se puede estirar y maximizar.
 
-**Tests:** Window → General → Test Runner → EditMode → Run All. Hoy: **732 tests en verde**
+**Tests:** Window → General → Test Runner → EditMode → Run All. Hoy: **736 tests en verde**
 en dos asambleas. Por línea de comandos hay que cerrar el editor primero.
 
 **Chequeo rápido** (compilación + estilo), sin abrir Unity:
@@ -158,19 +158,21 @@ y click (UI). Zona muerta de 0.5 y buffer de 2 giros. El lector tiene modo juego
 cambiar de modo descarta lo pendiente, así las flechas de la pausa no giran la víbora al
 continuar. Saltear filtra Alt, Win y cualquier tecla con Alt apretado (`IsSkipKey`).
 
-## Rendimiento medido en build (2026-12-20)
+## Rendimiento medido en build (2026-12-20 y 21)
 
 Development Build de Windows a 120 cuadros por segundo, con el Profiler del editor conectado:
 
 - **Menú quieto:** 0 redibujos y **0 B de GC por cuadro** (criterio 21 de la spec ✅).
 - **Nuestro código:** `BuildFrame` reservó menos de 1 KB en toda la intro (la compilación JIT
   de los primeros cuadros); después, 0 B.
-- **Intro:** ~23 redibujos por segundo de promedio (tope del reloj: 25). En algún cuarto de
-  segundo se contaron 8 (32 por segundo a ese ritmo): sin explicar todavía, ver D11.
-- **TextMesh Pro:** las reservas grandes no son de `SetText` sino de TMP armando la malla
-  después (`TMP Parse Text > TMP.SetArraySizes`). Cada vez que el texto con etiquetas pasa su
-  largo récord, TMP agranda sus arreglos internos de a 256 elementos y reserva de nuevo ~1 MB.
-  En la intro pasa ~28 veces (**~26 MB en total**) y después no pasa más. Ver D10.
+- **Intro:** entre 16 y 23 redibujos por segundo (tope del reloj: 25).
+- **TextMesh Pro:** las reservas grandes no son de `SetText` sino de TMP armando la malla después
+  (`TMP.SetArraySizes`). TMP dimensiona `characterInfo` (376 bytes por elemento) por el largo del
+  texto **con etiquetas**, y lo rehace entero cada vez que ese largo pasa su récord.
+  `AsciiRenderer.ReserveCharacters` lo reserva una vez al cargar: 9.072 elementos, 3,3 MB. En 4,7 s
+  de intro, la basura bajó de **19,4 MB a 1,1 MB** y las reservas de más de 100 KB, de 16 a 1.
+- **Largo del texto:** menú quieto 3.099, intro 4.387, víbora de 100 enredada 5.744, de 200 7.768,
+  de 300 8.757. Si algún cuadro pasa los 9.072, TMP agranda el arreglo como antes.
 - El dato anterior ("`SetText` aloca ~10 KB por llamada") era del Editor y no vale para el build.
 
 ## Terceros (no tocar)
@@ -185,8 +187,8 @@ Development Build de Windows a 120 cuadros por segundo, con el Profiler del edit
 | ~~D1~~ | ~~Build Settings no incluía el juego.~~ **Resuelta en `8e2abcb`.** | ✅ |
 | ~~D2~~ | ~~Escena de recuperación versionada.~~ **Borrada en `8e2abcb`.** | ✅ |
 | ~~D3~~ | ~~`AsciiRenderer` hacía tres trabajos.~~ **Resuelta en la spec de menús (tareas 5 a 10):** el cuadro se arma en `AsciiCanvas` con capas (`BoardLayer`, `MenuLayer`) y lo escribe `AsciiSerializer`; el renderer solo ajusta la fuente, mide y llama a `SetText`. El golden del renderer viejo controla que la partida se vea igual. | ✅ |
-| **D10** | TMP reserva ~1 MB cada vez que el texto pasa su largo récord: ~26 MB en la intro y, durante la partida, cada vez que la víbora arma un cuadro más largo que todos los anteriores. Arreglo propuesto: al inicializar, pasarle a TMP una vez un cuadro del peor largo posible, para que sus arreglos queden del tamaño máximo. | 🟡 Medio: puede notarse un tirón del GC al principio |
-| **D11** | Al terminar la intro, el rayo de comer sigue viajando y se redibuja en cada cuadro (a 120 Hz, ~100 redibujos por segundo durante medio segundo). Pasa igual con el rayo de confirmar. Es lo que se decidió en la tarea 17, pero excede el ritmo de la intro. También falta explicar los cuartos de segundo con 8 redibujos. | ⚪ Bajo: medio segundo, sin GC una vez resuelta D10 |
+| ~~D10~~ | ~~TMP reservaba ~1,5 MB cada vez que el texto pasaba su largo récord.~~ **Resuelta el 2026-12-21** con `AsciiRenderer.ReserveCharacters` (ver "Rendimiento medido en build"). | ✅ |
+| ~~D11~~ | **No es deuda (decisión del 2026-12-21).** Fuera de la intro, el rayo se redibuja en cada cuadro, durante medio segundo, para que se vea fluido. No genera basura. | ✅ |
 | **D4** | `Vibora.Core.Tests` testea **tres** capas: Core, `InputSystemReader` y los repositorios JSON. Separarlo obliga a mover tests que funcionan: es deuda elegida, no olvido. | 🟡 Bajo |
 | **D5** | `IConfirmReader` está implementado por `InputSystemReader`, pero el único consumidor (`GameBootstrap`) tiene el tipo concreto: la interfaz no desacopla nada. | 🟡 Bajo |
 | **D6** | Los valores por defecto de `AsciiPalette` en C# están desincronizados del `.asset`: el rayo es verde en el código y **magenta** en el asset. Cambiar el default no cambia el juego. | 🟡 Bajo, pero engaña |
@@ -201,13 +203,11 @@ No hay GDD; las features viven en `docs/specs/`. Lo verificable contra el códig
 
 - El bucle principal está **completo y jugable**, con menú principal, pausa, opciones de volumen,
   cartel de abandonar, intro y transiciones.
-- El build de **PC** compila sin errores ni avisos. Falta el playtest en build de Salir y de que
-  el volumen se guarde entre sesiones (checklist de la tarea 19 en la spec).
+- El build de **PC** compila sin errores ni avisos y pasó el playtest (Salir, volumen entre sesiones,
+  intro, ventana y pantalla completa).
 - Falta todo lo que agregue **variedad**: obstáculos, niveles, power-ups.
-- Versión del juego: `1.0` en Player Settings (sin cambiar desde el principio).
+- Versión del juego: `1.1` en Player Settings (la primera con menús).
 
 ## Preguntas abiertas
 
-1. **¿Se arregla D10** (precargar los arreglos de TMP) antes de publicar?
-2. **¿El rayo de los menús se redibuja a 25 por segundo también fuera de la intro** (D11), o se deja fluido?
-3. **¿Se sube la versión** (por ejemplo a 1.1) para el build con menús?
+Ninguna.
