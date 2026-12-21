@@ -1,28 +1,37 @@
 # Mapa de ViboraASCII
 
-> Relevamiento del 2026-12-14. Unity 6000.5.7f1 · URP · 2D · Input System (nuevo).
-> Commit de referencia: `1e38e66` en la rama `chore/tests-presentation`.
+> Actualizado el 2026-12-21, al cerrar el sistema de menús (tarea 19 de `docs/specs/sistema-de-menus.md`).
+> Unity 6000.5.7f1 · URP · 2D · Input System (nuevo). Rama `feat/sistema-de-menus`.
 > Plataforma objetivo: **solo PC** (`.gamedev/config.json`). Web y móvil quedaron descartadas.
+> El relevamiento anterior es del 2026-12-14 (commit `1e38e66`), antes de los menús.
 
 ## Qué es el juego
 
 El clásico juego de la víbora, dibujado **enteramente con caracteres ASCII** sobre un único
 componente de texto (TextMeshPro). No hay sprites ni tilemaps: el tablero, la víbora, la
-manzana, el marco, el HUD y los carteles de menú y pausa son todos glifos de una fuente
-monoespaciada, coloreados con etiquetas `<color=#hex>` dentro de un solo string que se
-regenera por frame. La víbora acelera a medida que come, guarda el récord en disco, suena
-con clips generados por código (sin assets de audio) y tira un destello en cruz al comer.
-Ganar es llenar el tablero entero.
+manzana, el marco, el HUD y los menús son glifos de una fuente monoespaciada, coloreados con
+etiquetas `<color=#hex>` dentro de un solo string. Cada celda del tablero ocupa 2 caracteres
+(así queda cuadrada), en un cuadro de 84×27. La víbora acelera a medida que come, guarda el
+récord y el volumen en disco, suena con clips generados por código (sin assets de audio) y
+tira un rayo en cruz al comer. Ganar es llenar el tablero entero.
+
+Al abrir el juego, el menú se **construye solo** (intro de ~4,9 s): dos víboras dibujan el
+marco, un barrido pinta el piso, se abre el panel, el título se tipea con interferencia y la
+víbora del título se come la manzana para revelar las opciones. Volver al menú tiene una
+intro corta (720 ms). Todo se saltea con cualquier tecla.
 
 ## Cómo correrlo
 
 1. Abrir el proyecto con Unity **6000.5.7f1**.
-2. Abrir `Assets/Scenes/Game.unity`. Es la única escena en Build Settings, así que también
-   es la que se compila en un build.
-3. Play. `Enter` arranca la partida, flechas o WASD mueven, `Escape` pausa, `Enter`
-   reinicia después de perder.
+2. Abrir `Assets/Scenes/Game.unity`. Es la única escena y la única en Build Settings.
+3. Play. Arranca con la intro y sigue al menú principal (JUGAR, OPCIONES, SALIR).
 
-**Tests:** Window → General → Test Runner → EditMode → Run All. Hoy: **128 tests en verde**
+**Controles:** flechas o WASD mueven y navegan; Enter o Espacio eligen y reinician al perder;
+Escape pausa y vuelve atrás; mouse en los menús (hover y click); cualquier tecla o click
+saltea la intro (Alt, Win y Alt+Tab no). En el build, Alt+Enter alterna entre ventana y
+pantalla completa, y la ventana se puede estirar y maximizar.
+
+**Tests:** Window → General → Test Runner → EditMode → Run All. Hoy: **736 tests en verde**
 en dos asambleas. Por línea de comandos hay que cerrar el editor primero.
 
 **Chequeo rápido** (compilación + estilo), sin abrir Unity:
@@ -31,20 +40,29 @@ en dos asambleas. Por línea de comandos hay que cerrar el editor primero.
 node "C:/Users/julia/Desktop/GameDev-IA/scripts/unity-check.js" "C:/Users/julia/Documents/GitHub/ViboraASCII"
 ```
 
+**Build de Windows:** `builds/windows/ViboraASCII.exe` (release, 103 MB). Hay un Development
+Build en `builds/windows-dev/` para conectar el Profiler. `builds/` no va al repositorio.
+
 ## Estructura
 
 ```
 Assets/
-  Scenes/Game.unity          la única escena del proyecto, y la única en Build Settings
-  Scripts/Core/              C# puro, sin UnityEngine: las reglas del juego
-  Scripts/Infrastructure/    el mundo real: input, tiempo, disco, cableado
-  Scripts/Presentation/      el dibujo y el sonido
-  Settings/AsciiPalette.asset  glifos y colores
-  Fonts/CASCADIAMONO SDF.asset fuente monoespaciada
-  Tests/EditMode/            Vibora.Core.Tests
-  Tests/EditMode/Presentation/ Vibora.Presentation.Tests
-  TextMesh Pro/              tercero, no tocar
-docs/mapa.md                 este archivo
+  Scenes/Game.unity              la única escena, y la única en Build Settings
+  Scripts/Core/                  C# puro, sin UnityEngine: las reglas del juego
+  Scripts/Core/Menus/            MenuFlow (qué pantalla, qué ítem) y MenuScreen
+  Scripts/Core/Settings/         SfxVolume y el puerto ISettingsRepository
+  Scripts/Infrastructure/        el mundo real: input, tiempo, disco, cableado
+  Scripts/Presentation/          el dibujo (canvas, capas, serializador) y el sonido
+  Scripts/Presentation/Menu/     el menú: director, capa, posiciones, intro y animaciones
+  Settings/AsciiPalette.asset    glifos y colores
+  Settings/MenuConfig.asset      tiempos y ritmo de los menús
+  Fonts/CASCADIAMONO SDF.asset   fuente monoespaciada (rangos 32-126 y 160-255, con tildes)
+  Tests/EditMode/                Vibora.Core.Tests
+  Tests/EditMode/Presentation/   Vibora.Presentation.Tests (con el golden del renderer viejo)
+  TextMesh Pro/                  tercero, no tocar
+docs/mapa.md                     este archivo
+docs/bugs.md                     registro de bugs
+docs/specs/sistema-de-menus.md   la spec de los menús, con el registro de cada tarea
 ```
 
 Cinco asambleas propias, con las dependencias apuntando siempre hacia adentro:
@@ -56,6 +74,8 @@ Vibora.Core  ←  Vibora.Presentation  ←  Vibora.Infrastructure
 ```
 
 `Core` no referencia a nadie y **no usa UnityEngine**: por eso se testea sin abrir el editor.
+La lógica con tiempos de Presentation (`IntroTimeline`, `PanelTransition`, `RayEffect`,
+`MenuDirector`) también es C# puro: recibe el `deltaTime` por parámetro.
 
 ## Sistemas
 
@@ -63,58 +83,97 @@ Vibora.Core  ←  Vibora.Presentation  ←  Vibora.Infrastructure
 |---|---|---|---|
 | Reglas de la partida | ✅ funciona | `Core/GameLoop.cs`, `Core/SnakeModel.cs` | Víbora en buffer circular; `PeekNext` decide si come **antes** de mover |
 | Grilla y posiciones | ✅ funciona | `Core/GridModel.cs`, `Core/GridPos.cs` | `GridPos` es un `struct` con `IEquatable`: cero allocations al comparar |
-| Estados del juego | ✅ funciona | `Core/GameStateMachine.cs`, `Core/GameState.cs` | MainMenu → Playing ↔ Paused → GameOver. Devuelve un `StateChange` y no ejecuta efectos |
-| Movimiento e input | ✅ funciona | `Core/DirectionBuffer.cs`, `Infrastructure/InputSystemReader.cs` | Buffer de 2 giros: permite encadenar dos curvas en un tick |
+| Estados de la sesión | ✅ funciona | `Core/GameStateMachine.cs`, `Core/GameState.cs` | MainMenu → Playing ↔ Paused → GameOver. Devuelve un `StateChange` y no ejecuta efectos |
+| Flujo de menús | ✅ funciona | `Core/Menus/MenuFlow.cs` | Pantalla, ítem elegido y qué pasa con cada tecla. Aparte de `GameStateMachine`, que solo sumó métodos |
+| Director de menús | ✅ funciona | `Presentation/Menu/MenuDirector.cs` | Entra un `MenuInputFrame` y el tiempo, sale un `MenuStep` (comando, sonido, redibujo). Feedback, bloqueos y la intro |
+| Intro | ✅ funciona | `Presentation/Menu/IntroTimeline.cs`, `AsciiNoise.cs` | Completa y corta: la misma máquina con dos calendarios. Reloj de 40 ms (25 redibujos/s como mucho) |
+| Animaciones del panel | ✅ funciona | `Presentation/Menu/PanelTransition.cs`, `MenuLayout.PanelFrameAt` | Abrir, cerrar y cambiar de pantalla |
+| Gracia al continuar | ✅ funciona | `Presentation/Menu/ResumeGrace.cs` | 300 ms quieta con la cabeza parpadeando antes del primer tick |
+| Posiciones del menú | ✅ funciona | `Presentation/Menu/MenuLayout.cs` | Única fuente para el dibujo y para el mouse. Reemplazó a `OverlayText` (borrado) |
+| Movimiento e input | ✅ funciona | `Core/DirectionBuffer.cs`, `Infrastructure/InputSystemReader.cs` | Buffer de 2 giros. Modo juego / modo menú: cambiar de modo descarta lo pendiente |
+| Mouse | ✅ funciona | `Presentation/TmpGridGeometry.cs`, `AsciiGridGeometry.cs` | Del píxel a la fila y columna del cuadro, midiendo lo que dibujó TMP |
 | Metrónomo | ✅ funciona | `Infrastructure/TickDriver.cs`, `Core/TickAccumulator.cs` | Tope de 4 pasos por frame contra la espiral de la muerte |
-| Velocidad | ✅ funciona | `Core/SpeedCurve.cs` | Se recalcula **desde el score**, nunca se incrementa: no se puede desincronizar |
+| Velocidad | ✅ funciona | `Core/SpeedCurve.cs` | Se recalcula **desde el score**, nunca se incrementa |
 | Manzana | ✅ funciona | `Core/FoodSpawner.cs`, `Core/IRandom.cs` | Respawn después de crecer; si no hay celda libre, se ganó |
-| Récord | ✅ funciona | `Core/HighScoreTracker.cs`, `Infrastructure/JsonScoreRepository.cs` | `highscore.json` en `Application.persistentDataPath` |
-| Render ASCII | ✅ funciona | `Presentation/AsciiRenderer.cs` (446 líneas) | Un solo `StringBuilder` por frame, color arrastrado entre celdas iguales. Ver D3 |
+| Récord | ✅ funciona | `Core/HighScoreTracker.cs`, `Infrastructure/JsonScoreRepository.cs` | `highscore.json`. Abandonar no lo guarda |
+| Volumen | ✅ funciona | `Core/Settings/SfxVolume.cs`, `Infrastructure/JsonSettingsRepository.cs` | 0 a 10 con curva, en `settings.json` (aparte del récord) |
+| Render ASCII | ✅ funciona | `Presentation/AsciiFrame.cs`, `AsciiCanvas.cs`, `BoardLayer.cs`, `Menu/MenuLayer.cs`, `AsciiSerializer.cs`, `AsciiRenderer.cs` | Canvas de glifos y colores → capas → un solo `SetText`. D3 resuelta |
 | Paleta | ✅ funciona | `Presentation/AsciiPalette.cs` + `Settings/AsciiPalette.asset` | ScriptableObject. Ver D6 |
-| Carteles menú/pausa | ✅ funciona | `Presentation/OverlayText.cs` | C# puro, centrado vertical, testeado |
-| Destello al comer | ✅ funciona | `Presentation/RayEffect.cs` | Onda que viaja por la fila y la columna. C# puro, recibe el `deltaTime` |
-| Sonido | ✅ funciona | `Presentation/SfxPlayer.cs` | Clips sintetizados en código: comer, récord, morir |
-| Cableado | ✅ funciona | `Infrastructure/GameBootstrap.cs` (243 líneas) | Composition root manual: el único que sabe quién usa a quién |
+| Tiempos de los menús | ✅ funciona | `Presentation/Menu/MenuConfig.cs` + `Settings/MenuConfig.asset` | En ms; llegan en segundos a `MenuTimings`. "Ritmo de las animaciones" (120 %) las escala todas |
+| Rayo | ✅ funciona | `Presentation/RayEffect.cs` | El de comer en el tablero y el de los menús (confirmar, intro). C# puro |
+| Sonido | ✅ funciona | `Presentation/SfxPlayer.cs`, `Menu/MenuSound.cs` | Clips sintetizados en código: partida, menús e intro |
+| Cableado | ✅ funciona | `Infrastructure/GameBootstrap.cs` (494 líneas) | Composition root manual: el único que sabe quién usa a quién |
 | Obstáculos / niveles | ⬜ no existe | — | — |
 | Power-ups | ⬜ no existe | — | — |
-| Menú de opciones | ⬜ no existe | — | `SfxPlayer` tiene `_volume` pero nadie lo expone |
 
-**Cómo se comunican.** Inyección por constructor en todo el Core; nadie llama a
-`FindObjectOfType` ni hay singletons. Las piezas de escena (`TickDriver`, `InputSystemReader`,
-`AsciiRenderer`, `SfxPlayer`) entran al bootstrap por `[SerializeField]`. El único evento es
-`TickDriver.Ticked`, al que `GameBootstrap` se suscribe en `OnEnable` y del que se
-desuscribe en `OnDisable`. Quien dibuja ve la partida solo a través de `IBoardView`, que es
-de lectura.
+**Cómo se comunican.** Inyección por constructor; nadie llama a `FindObjectOfType` ni hay
+singletons. Las piezas de escena (`TickDriver`, `InputSystemReader`, `AsciiRenderer`,
+`SfxPlayer`, `MenuConfig`) entran al bootstrap por `[SerializeField]`. **No hay eventos C#
+entre sistemas:** cada transición devuelve un enum que nombra el efecto (`StateChange`,
+`MenuCommand`, `GraceChange`, `PanelChange`) y `GameBootstrap` lo aplica en un solo lugar
+(`Apply`, `ApplyMenu`). El único evento es `TickDriver.Ticked`, con suscripción en `OnEnable`
+y baja en `OnDisable`. Quien dibuja ve la partida por `IBoardView` y el menú por `IMenuView`
+(e `IIntroView`), de solo lectura.
 
-**El ciclo de un frame.** `Update` del bootstrap lee confirmar y pausa → `TickDriver.Update`
-acumula tiempo y dispara `Ticked` las veces que corresponda → `OnTick` avanza un paso,
-recalcula la velocidad, dispara sonido y destello, y marca `_needsRedraw` → `LateUpdate`
-dibuja solo si hay algo nuevo **o** si el destello sigue vivo.
+**El ciclo de un frame.** `Update` del bootstrap lee el puntero una vez y rutea según la sesión:
+jugando, solo la pausa y la gracia; en el fin de partida, Enter reinicia y Escape vuelve al menú;
+con un menú abierto, todo va al `MenuDirector`, que devuelve un `MenuStep`. `TickDriver.Update`
+dispara `Ticked` si la partida corre. `LateUpdate` dibuja **solo si hay algo nuevo o un rayo
+vivo** (dirty flag), porque cada `SetText` es caro.
 
-## Flujo de escenas
+## Flujo de pantallas
 
-Hay una sola escena jugable y no hay transiciones: el menú y la pausa son **carteles
-dibujados sobre el mismo tablero**, no escenas ni canvas aparte. `GameStateMachine` decide
-qué cartel va y `OverlayText` qué línea toca en cada fila.
+Una sola escena. Los menús son un **panel dibujado sobre el mismo cuadro**, no escenas ni canvas
+aparte. `GameStateMachine` lleva la sesión y `MenuFlow` la pantalla del menú:
+
+```
+Abrir el juego → intro completa → Menú principal ─JUGAR→ Partida ─Escape→ Pausa
+                                     ↑   │ OPCIONES ↔ Opciones          │ CONTINUAR → gracia → Partida
+                                     │   └ SALIR → víbora muerta → cerrar │ REINICIAR / VOLVER AL MENÚ → cartel de abandonar
+                                     └──── intro corta ←── SÍ, IR AL MENÚ ┘
+                                     └──── intro corta ←── Escape en el fin de partida
+```
+
+Con la pausa (y sus Opciones y el cartel) la partida congelada se ve detrás del panel. En el
+menú principal solo hay marco y piso. La spec tiene las tablas de cada pantalla.
 
 ## Datos
 
 - **Configuración del juego:** campos `[SerializeField]` de `GameBootstrap` en la escena
-  (tamaño del tablero, largo inicial, velocidad base/incremento/techo, semilla fija para
-  reproducir bugs).
-- **Presentación:** `Assets/Settings/AsciiPalette.asset` — un glifo y un color por
-  `CellKind` (vacío, pared, cuerpo, cabeza, manzana, muerta, HUD, rayo).
-- **Guardado:** `highscore.json` en `Application.persistentDataPath`, un solo `int`.
-  Tolera que no exista, que esté vacío, que sea JSON roto y que tenga un número negativo:
-  en todos esos casos arranca de cero y loguea un warning. No hay guardado de partida.
+  (tablero, largo inicial, velocidades, semilla fija, volumen por defecto y su curva).
+- **Menús:** `Assets/Settings/MenuConfig.asset` — todos los tiempos en milisegundos, más el
+  ritmo general de las animaciones.
+- **Presentación:** `Assets/Settings/AsciiPalette.asset` — un glifo y un color por `CellKind`.
+- **Guardado** en `Application.persistentDataPath` (en Windows,
+  `%USERPROFILE%/AppData/LocalLow/JGameDev/ViboraASCII`; el editor y el build comparten la carpeta):
+  - `highscore.json`: un `int`. Tolera que falte, esté vacío, roto o negativo.
+  - `settings.json`: el volumen de efectos. Separado para que uno roto no arrastre al otro.
+  - No hay guardado de partida.
 
 ## Input
 
-Input System nuevo, con tres `InputActionReference` asignadas en el Inspector del
-`InputSystemReader`: mover, confirmar y pausar. Zona muerta de 0.5 y buffer de 2 giros.
-`TryToDirection` convierte el `Vector2` crudo a una de las cuatro direcciones y está
-testeada aparte. No hay input táctil, y siendo solo para PC no hace falta: teclado y
-gamepad alcanzan.
+Input System nuevo, con `InputActionReference` asignadas en el Inspector del
+`InputSystemReader`: mover, pausar y confirmar (Player), y navegar, cancelar, saltear, puntero
+y click (UI). Zona muerta de 0.5 y buffer de 2 giros. El lector tiene modo juego y modo menú;
+cambiar de modo descarta lo pendiente, así las flechas de la pausa no giran la víbora al
+continuar. Saltear filtra Alt, Win y cualquier tecla con Alt apretado (`IsSkipKey`).
+
+## Rendimiento medido en build (2026-12-20 y 21)
+
+Development Build de Windows a 120 cuadros por segundo, con el Profiler del editor conectado:
+
+- **Menú quieto:** 0 redibujos y **0 B de GC por cuadro** (criterio 21 de la spec ✅).
+- **Nuestro código:** `BuildFrame` reservó menos de 1 KB en toda la intro (la compilación JIT
+  de los primeros cuadros); después, 0 B.
+- **Intro:** entre 16 y 23 redibujos por segundo (tope del reloj: 25).
+- **TextMesh Pro:** las reservas grandes no son de `SetText` sino de TMP armando la malla después
+  (`TMP.SetArraySizes`). TMP dimensiona `characterInfo` (376 bytes por elemento) por el largo del
+  texto **con etiquetas**, y lo rehace entero cada vez que ese largo pasa su récord.
+  `AsciiRenderer.ReserveCharacters` lo reserva una vez al cargar: 9.072 elementos, 3,3 MB. En 4,7 s
+  de intro, la basura bajó de **19,4 MB a 1,1 MB** y las reservas de más de 100 KB, de 16 a 1.
+- **Largo del texto:** menú quieto 3.099, intro 4.387, víbora de 100 enredada 5.744, de 200 7.768,
+  de 300 8.757. Si algún cuadro pasa los 9.072, TMP agranda el arreglo como antes.
+- El dato anterior ("`SetText` aloca ~10 KB por llamada") era del Editor y no vale para el build.
 
 ## Terceros (no tocar)
 
@@ -125,31 +184,30 @@ gamepad alcanzan.
 
 | # | Deuda | Riesgo |
 |---|---|---|
-| ~~D1~~ | ~~Build Settings contenía solo `SampleScene.unity`, así que un build no incluía el juego.~~ **Resuelta en `8e2abcb`:** la única escena habilitada es `Game.unity`. | ✅ |
-| ~~D2~~ | ~~`Assets/_Recovery/0.unity`, basura de una recuperación de Unity, seguía versionada.~~ **Borrada en `8e2abcb`** (escena, su `.meta` y el `.meta` de la carpeta). | ✅ |
-| **D3** | `AsciiRenderer` (446 líneas) hace tres trabajos: armar el cuadro, escribir con color arrastrado y calcular el tamaño de fuente. Anda y es el camino caliente, pero es el archivo más difícil de tocar sin romper algo. | 🟡 Medio |
-| **D4** | `Vibora.Core.Tests` testea **tres** capas: Core, `InputSystemReader` y `JsonScoreRepository`. Separarlo obliga a mover tests que funcionan: es deuda elegida, no olvido. | 🟡 Bajo |
-| **D5** | `IConfirmReader` está implementado por `InputSystemReader`, pero el único consumidor (`GameBootstrap`) tiene el tipo concreto: hoy la interfaz no desacopla nada. | 🟡 Bajo |
+| ~~D1~~ | ~~Build Settings no incluía el juego.~~ **Resuelta en `8e2abcb`.** | ✅ |
+| ~~D2~~ | ~~Escena de recuperación versionada.~~ **Borrada en `8e2abcb`.** | ✅ |
+| ~~D3~~ | ~~`AsciiRenderer` hacía tres trabajos.~~ **Resuelta en la spec de menús (tareas 5 a 10):** el cuadro se arma en `AsciiCanvas` con capas (`BoardLayer`, `MenuLayer`) y lo escribe `AsciiSerializer`; el renderer solo ajusta la fuente, mide y llama a `SetText`. El golden del renderer viejo controla que la partida se vea igual. | ✅ |
+| ~~D10~~ | ~~TMP reservaba ~1,5 MB cada vez que el texto pasaba su largo récord.~~ **Resuelta el 2026-12-21** con `AsciiRenderer.ReserveCharacters` (ver "Rendimiento medido en build"). | ✅ |
+| ~~D11~~ | **No es deuda (decisión del 2026-12-21).** Fuera de la intro, el rayo se redibuja en cada cuadro, durante medio segundo, para que se vea fluido. No genera basura. | ✅ |
+| **D4** | `Vibora.Core.Tests` testea **tres** capas: Core, `InputSystemReader` y los repositorios JSON. Separarlo obliga a mover tests que funcionan: es deuda elegida, no olvido. | 🟡 Bajo |
+| **D5** | `IConfirmReader` está implementado por `InputSystemReader`, pero el único consumidor (`GameBootstrap`) tiene el tipo concreto: la interfaz no desacopla nada. | 🟡 Bajo |
 | **D6** | Los valores por defecto de `AsciiPalette` en C# están desincronizados del `.asset`: el rayo es verde en el código y **magenta** en el asset. Cambiar el default no cambia el juego. | 🟡 Bajo, pero engaña |
-| **D7** | Nada medido en un build real: los números de rendimiento salen del Editor. | ⚪ A confirmar |
-| **D8** | `unity-check` marca `IRandom.cs:24` por "método `this`". Es **falso positivo**: es encadenamiento de constructores (`: this(...)`), no un método. No arreglarlo. | ⚪ Ruido |
-| ~~D9~~ | **No aplica: web descartada.** Se deja el hallazgo por si web vuelve, para no investigarlo de nuevo. **En web el récord no se persiste.** `JsonScoreRepository` escribe con `File.WriteAllText` sobre `Application.persistentDataPath`, que en web es un sistema de archivos virtual sobre IndexedDB. El manual de 6000.5 dice que si `autoSyncPersistentDataPath` no está en `true` en la config del template, hay que llamar a mano a `JS_FileSystem_Sync()`; el template por defecto lo trae comentado. Hoy no se hace ninguna de las dos cosas, así que el récord se pierde al cerrar la pestaña. Arreglo si web vuelve: un template de web propio con esa opción en `true` (el bug UUM-87753 que la rompía está arreglado desde 6000.0.33f1). Falta confirmarlo en un build real. | ⚪ No aplica |
+| ~~D7~~ | ~~Nada medido en un build real.~~ **Medido el 2026-12-20:** ver "Rendimiento medido en build". | ✅ |
+| **D8** | `unity-check` marca "método `this`" en `IRandom.cs:24`, `MenuInputFrame.cs:17` y `RayEffect.cs:42`. Es **falso positivo**: es encadenamiento de constructores (`: this(...)`), no un método. No arreglarlo. | ⚪ Ruido |
+| **D12** | `runInBackground` está apagado en Player Settings: sin el foco, el juego entero se congela (no solo la partida). Coincide con no pausar por Alt+Tab, pero al volver la partida sigue sin aviso. | ⚪ A decidir si molesta |
+| ~~D9~~ | **No aplica: web descartada.** En web el récord no se persistiría sin sincronizar `persistentDataPath` (`autoSyncPersistentDataPath` o `JS_FileSystem_Sync()`). Se deja anotado por si web vuelve. | ⚪ No aplica |
 
 ## Qué falta para terminar
 
-No hay GDD ni backlog dentro del repo (`docs/` estaba vacío, y el `CLAUDE.md` que los tenía
-ya no está en el disco). Lo verificable contra el código:
+No hay GDD; las features viven en `docs/specs/`. Lo verificable contra el código:
 
-- El bucle principal está **completo y jugable**: arrancar, mover, comer, acelerar, perder,
-  ganar, récord, pausa, reinicio, sonido y efecto visual.
+- El bucle principal está **completo y jugable**, con menú principal, pausa, opciones de volumen,
+  cartel de abandonar, intro y transiciones.
+- El build de **PC** compila sin errores ni avisos y pasó el playtest (Salir, volumen entre sesiones,
+  intro, ventana y pantalla completa).
 - Falta todo lo que agregue **variedad**: obstáculos, niveles, power-ups.
-- El build de **PC** no tiene nada pendiente para ser publicable (la escena de Build Settings
-  ya es la correcta).
-- Falta que el **volumen sea configurable**: decidido, sin diseñar todavía.
+- Versión del juego: `1.1` en Player Settings (la primera con menús).
 
 ## Preguntas abiertas
 
-1. **¿Dónde vive el control de volumen?** Está decidido que sea configurable, pero el juego
-   no tiene capa de UI: el menú y la pausa son texto dibujado sobre el mismo tablero. Hay que
-   decidir si el control va en una pantalla de opciones en ASCII o en teclas directas, y si
-   el valor se guarda junto al récord o aparte.
+Ninguna.

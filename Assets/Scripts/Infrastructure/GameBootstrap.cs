@@ -40,6 +40,17 @@ namespace Vibora.Infrastructure
         [SerializeField] private bool _useFixedSeed;
         [SerializeField] private int _seed = 12345;
 
+        [Header("Sonido")]
+        [Tooltip("Volumen de los efectos si el jugador nunca lo cambió (0-10).")]
+        [SerializeField, Range(SfxVolume.MinLevel, SfxVolume.MaxLevel)] private int _defaultSfxVolume = 7;
+
+        [Tooltip("Curva del volumen: 1 = recta, 2 = los niveles bajos suenan más bajo.")]
+        [SerializeField, Range(1f, 3f)] private float _sfxVolumeExponent = 2f;
+
+        [Header("Menús")]
+        [Tooltip("Tiempos de los menús, de la gracia al continuar y del parpadeo de la cabeza.")]
+        [SerializeField] private MenuConfig? _menuConfig;
+
         [Header("Piezas de la escena")]
         [SerializeField] private TickDriver? _tickDriver;
         [SerializeField] private InputSystemReader? _inputReader;
@@ -50,8 +61,20 @@ namespace Vibora.Infrastructure
         private SpeedCurve? _speed;
         private GridModel? _grid;
         private HighScoreTracker? _highScoreTracker;
+        private SfxVolume? _sfxVolume;
+        private MenuDirector? _menu;
+        private MenuTimings _menuTimings;
+        private readonly ResumeGrace _grace = new ResumeGrace();
         private bool _needsRedraw;
+        private bool _reportedMenuMismatch;
+
+        // 📖 SALIR espera a que termine el sonido de morir. -1 = no se está saliendo.
+        private float _quitAt = -1f;
+
+        // 📖 Tiempo desde que terminó la partida: Escape se ignora un rato para que se vea la muerte.
+        private float _gameOverElapsed;
         private const string ScoreFileName = "highscore.json";
+        private const string SettingsFileName = "settings.json";
         private readonly GameStateMachine _states = new GameStateMachine();
 
 
@@ -95,22 +118,139 @@ namespace Vibora.Infrastructure
             string scorePath = Path.Combine(Application.persistentDataPath, ScoreFileName);
             _highScoreTracker = new HighScoreTracker(new JsonScoreRepository(scorePath));
 
+            // 📖 Antes de cualquier sonido: la intro del menú ya tiene que sonar al volumen guardado.
+            string settingsPath = Path.Combine(Application.persistentDataPath, SettingsFileName);
+            _sfxVolume = new SfxVolume(new JsonSettingsRepository(settingsPath), _defaultSfxVolume, _sfxVolumeExponent);
+            _sfx?.SetVolume(_sfxVolume.Gain);
+            Debug.Log($"[{nameof(GameBootstrap)}] Volumen de efectos: {_sfxVolume.Level}/{SfxVolume.MaxLevel} (ganancia {_sfxVolume.Gain:0.00}).");
+
+            // 📖 Sin MenuConfig todo queda en 0: sin gracia y sin parpadeo. El juego anda igual.
+            if (_menuConfig != null)
+                _menuTimings = _menuConfig.ToTimings();
+            else
+                Debug.LogWarning($"[{nameof(GameBootstrap)}] Falta el MenuConfig en el Inspector: menús sin gracia ni parpadeo.", this);
+
+            // 📖 El mouse usa las mismas posiciones con las que se dibuja el menú. Sin renderer
+            //    inicializado (falta la paleta) se usan las del cuadro de referencia.
+            MenuLayout layout = _renderer.MenuLayout ?? new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows);
+            _menu = new MenuDirector(new MenuFlow(_sfxVolume), _menuTimings, layout);
+
             BuildNewGame();
             _tickDriver.Pause();
+
+            // 📖 La sesión arranca en MainMenu (GameStateMachine), así que el menú arranca abierto,
+            //    y la primera vez con la intro completa (regla 1).
+            OpenMenu(MenuScreen.Main, IntroKind.Full);
         }
 
+        // 📖 El ruteo depende del estado de la sesión: jugando solo importa la pausa; en el fin
+        //    de partida, Enter reinicia y Escape vuelve al menú; con un menú abierto, todo va
+        //    al MenuDirector, que devuelve qué pasó.
         private void Update()
         {
-            if (_inputReader == null)
+            if (_inputReader == null || _menu == null)
                 return;
 
-            if (_inputReader.ConsumeConfirm())
-                Apply(_states.Confirm());
+            if (_quitAt >= 0f && Time.unscaledTime >= _quitAt)
+            {
+                _quitAt = -1f;
+                QuitGame();
+            }
 
-            if (_inputReader.ConsumePause())
-                Apply(_states.TogglePause());
+            // 📖 El puntero se lee una sola vez por cuadro: "se movió" se calcula comparando con
+            //    la lectura anterior, y una segunda lectura en el mismo cuadro daría siempre false.
+            bool pointerMoved = _inputReader.ReadPointer(out Vector2 pointer);
+            UpdatePointerMarker(pointer);
 
-         
+            switch (_states.Current)
+            {
+                case GameState.Playing:
+                    // 📖 Enter no hace nada jugando, pero se descarta igual: si quedara pendiente,
+                    //    al morir reiniciaría la partida solo.
+                    _inputReader.ConsumeConfirm();
+
+                    if (_inputReader.ConsumePause())
+                        Apply(_states.TogglePause());
+                    else
+                        AdvanceGrace(Time.unscaledDeltaTime);
+                    break;
+
+                case GameState.GameOver:
+                    _gameOverElapsed += Time.unscaledDeltaTime;
+
+                    // 📖 Volver al menú desde acá no pide confirmación: el récord ya se guardó.
+                    //    El Escape de los primeros 300 ms se consume igual, para que no quede
+                    //    pendiente y salte apenas termina el bloqueo.
+                    if (_inputReader.ConsumeConfirm())
+                        Apply(_states.Confirm());
+                    else if (_inputReader.ConsumePause() && _gameOverElapsed >= _menuTimings.EscapeIgnoreAfterDeath)
+                        Apply(_states.QuitToMainMenu());
+                    break;
+
+                default:
+                    // 📖 Escape está en UI/Cancel y en Player/Pause: se consumen los dos, con |
+                    //    y no con ||, para que no quede ninguno pendiente para el cuadro siguiente.
+                    bool back = _inputReader.ConsumeCancel() | _inputReader.ConsumePause();
+                    bool submit = _inputReader.ConsumeConfirm();
+                    bool hasDirection = _inputReader.TryConsumeNavigate(out Direction direction);
+
+                    // 📖 Saltear se consume siempre, aunque no haya intro: si quedara pendiente,
+                    //    saltearía la próxima.
+                    bool skip = _inputReader.ConsumeSkip();
+
+                    var frame = new MenuInputFrame(hasDirection, direction, submit, back, ReadMenuPointer(pointerMoved, pointer), skip);
+                    ApplyMenu(_menu.Update(frame, Time.unscaledDeltaTime));
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Marcador de depuración del renderer: un '+' en el carácter bajo el puntero, en
+        /// cualquier pantalla, si está prendido en el Inspector.
+        /// </summary>
+        private void UpdatePointerMarker(Vector2 pointer)
+        {
+            if (_renderer != null && _renderer.SetPointerMarker(_renderer.ShowPointerCell, pointer))
+                _needsRedraw = true;
+        }
+
+        /// <summary>El mouse de este cuadro, pasado a fila y columna del cuadro de texto.</summary>
+        private MenuPointer ReadMenuPointer(bool moved, Vector2 pointer)
+        {
+            if (_renderer == null || _inputReader == null)
+                return MenuPointer.None;
+
+            bool hasCell = _renderer.TryGetCellAt(pointer, out int row, out int column);
+            return new MenuPointer(moved, hasCell, row, column, _inputReader.ClickPressedThisFrame, _inputReader.ClickReleasedThisFrame);
+        }
+
+        /// <summary>
+        /// Arranca la gracia: la víbora espera quieta con la cabeza parpadeando y el primer
+        /// tick llega cuando termina (reglas 16 y 17 de la spec).
+        /// </summary>
+        private void BeginGrace()
+        {
+            // 📖 El metrónomo ya viene frenado (menú o fin de partida); se frena igual para
+            //    que ningún tick se cuele durante la gracia, venga de donde venga.
+            _tickDriver?.Pause();
+            _needsRedraw = true;
+
+            if (!_grace.Begin(_menuTimings.ResumeGrace))
+                _tickDriver?.Resume();
+        }
+
+        private void AdvanceGrace(float deltaTime)
+        {
+            switch (_grace.Advance(deltaTime))
+            {
+                case GraceChange.HeadChanged:
+                    _needsRedraw = true;
+                    break;
+                case GraceChange.Ended:
+                    _needsRedraw = true;
+                    _tickDriver?.Resume();
+                    break;
+            }
         }
 
         /// <summary>
@@ -195,35 +335,123 @@ namespace Vibora.Infrastructure
             
         }
 
+        /// <summary>Lo que pidió el menú: casi todo pasa por la máquina de estados y termina en <see cref="Apply"/>.</summary>
+        private void ApplyMenu(MenuStep step)
+        {
+            // 📖 El volumen nuevo se aplica ANTES de sonar: la prueba tiene que oírse al nivel nuevo.
+            if (step.Command == MenuCommand.VolumeChanged && _sfxVolume != null)
+                _sfx?.SetVolume(_sfxVolume.Gain);
+
+            _sfx?.Play(step.Sound, step.SoundVariant);
+
+            switch (step.Command)
+            {
+                case MenuCommand.StartGame:
+                    Apply(_states.StartGame());
+                    break;
+                case MenuCommand.Resume:
+                    Apply(_states.Resume());
+                    break;
+                case MenuCommand.Restart:
+                    // 📖 Restart nunca devuelve Ended: abandonar no envía el puntaje al récord.
+                    Apply(_states.Restart());
+                    break;
+                case MenuCommand.QuitToMainMenu:
+                    Apply(_states.QuitToMainMenu());
+                    break;
+                case MenuCommand.Quit:
+                    // 📖 Ya está sonando el de morir (step.Sound): la app se cierra cuando termina.
+                    _quitAt = Time.unscaledTime + (_sfx != null ? _sfx.QuitSoundDuration : 0f);
+                    break;
+            }
+
+            if (step.NeedsRedraw)
+                _needsRedraw = true;
+        }
+
+        /// <summary>
+        /// El único lugar que sincroniza la sesión, el menú, el input y el metrónomo. Si algo
+        /// cambia de estado, pasa por acá.
+        /// </summary>
         private void Apply(StateChange change)
         {
+            // 📖 Cualquier cambio de estado corta la gracia que estuviera corriendo. Si no, pausar
+            //    durante la gracia dejaría que su final reanude el metrónomo con la pausa abierta.
+            if (change != StateChange.None)
+                _grace.Stop();
+
             switch (change)
             {
                 case StateChange.GameStarted:
                     BuildNewGame();
-                    _tickDriver?.Resume();
+                    CloseMenu();
+                    BeginGrace();
                     break;
                 case StateChange.Paused:
                     _tickDriver?.Pause();
-                    _needsRedraw = true;
+                    OpenMenu(MenuScreen.Pause);
+                    _sfx?.Play(MenuSound.OpenPause);
                     break;
                 case StateChange.Resumed:
-                    // 📖 Durante la pausa el lector siguió encolando giros: el player loop de Unity
-                    //    no se entera de que el metrónomo está frenado. Se descartan al reanudar.
-                    _inputReader?.Clear();
-                    _tickDriver?.Resume();
-                    _needsRedraw = true;
+                    // 📖 CloseMenu pasa el lector a modo juego, y eso descarta lo pendiente: las
+                    //    flechas usadas para navegar la pausa no giran la víbora al continuar.
+                    //    Las que se aprieten durante la gracia sí cuentan, a propósito.
+                    CloseMenu();
+                    BeginGrace();
                     break;
                 case StateChange.Ended:
                     _tickDriver?.Pause();
+                    _gameOverElapsed = 0f;
+                    break;
+                case StateChange.ReturnedToMenu:
+                    // 📖 Regla 2: desde la pausa o el fin de partida, con la intro corta.
+                    _tickDriver?.Pause();
+                    OpenMenu(MenuScreen.Main, IntroKind.Short);
                     break;
                 case StateChange.None:
                     break;
             }
         }
 
+        /// <param name="intro">Con qué intro se construye el menú principal (no aplica a la pausa).</param>
+        private void OpenMenu(MenuScreen screen, IntroKind intro = IntroKind.None)
+        {
+            if (screen == MenuScreen.Pause)
+                _menu?.OpenPause();
+            else
+                _menu?.OpenMain(intro);
+
+            _inputReader?.SetMode(InputMode.Menu);
+
+            // 📖 Regla 21: el puntero se ve en los menús y se oculta jugando.
+            Cursor.visible = true;
+            _needsRedraw = true;
+        }
+
+        private void CloseMenu()
+        {
+            _menu?.Close();
+            _inputReader?.SetMode(InputMode.Game);
+            Cursor.visible = false;
+            _needsRedraw = true;
+        }
+
+        /// <summary>SALIR. En el editor Application.Quit no hace nada: queda solo el log (regla 20).</summary>
+        private void QuitGame()
+        {
+            Debug.Log($"[{nameof(GameBootstrap)}] Salir.");
+            Application.Quit();
+
+#if UNITY_EDITOR
+            // 📖 En el editor la app no se cierra: el menú vuelve a estar vivo para seguir probando.
+            OpenMenu(MenuScreen.Main);
+#endif
+        }
+
         private void LateUpdate()
         {
+            CheckMenuMatchesSession();
+
             if (_renderer == null) return;
             if (!_needsRedraw && !_renderer.HasActiveRayEffect) return;
             
@@ -236,7 +464,31 @@ namespace Vibora.Infrastructure
             if (_loop == null || _renderer == null || _highScoreTracker == null)
                 return;
 
-            _renderer.Render(_loop, _highScoreTracker.Best, _states.Current);
+            IMenuView? menu = _menu != null && _menu.IsOpen ? _menu : null;
+
+            // 📖 La cabeza parpadea en la pausa (lo cuenta el director) y en la gracia.
+            bool headVisible = menu != null ? _menu!.HeadVisible : _grace.HeadVisible;
+
+            _renderer.Render(_loop, _highScoreTracker.Best, menu, headVisible);
+        }
+
+        /// <summary>
+        /// Solo en el editor: avisa si la sesión y el menú se desincronizaron (por ejemplo,
+        /// Paused sin menú abierto). Avisa una vez, no en cada cuadro.
+        /// </summary>
+        [System.Diagnostics.Conditional("UNITY_EDITOR")]
+        private void CheckMenuMatchesSession()
+        {
+            if (_menu == null || _reportedMenuMismatch)
+                return;
+
+            bool shouldBeOpen = _states.Current == GameState.MainMenu || _states.Current == GameState.Paused;
+
+            if (shouldBeOpen == _menu.IsOpen)
+                return;
+
+            _reportedMenuMismatch = true;
+            Debug.LogError($"[{nameof(GameBootstrap)}] Sesión en {_states.Current} y menú en {_menu.Screen}: no coinciden.", this);
         }
     }
 }

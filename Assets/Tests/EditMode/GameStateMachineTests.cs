@@ -163,6 +163,99 @@ namespace Vibora.Core.Tests
             Assert.AreEqual(GameState.MainMenu, stateMachine.Current);
         }
 
+        // --- Métodos del menú ---
+
+        [Test]
+        public void StartGame_Desde_MainMenu_Transiciona_A_Playing()
+        {
+            var stateMachine = MachineIn(GameState.MainMenu);
+            var result = stateMachine.StartGame();
+            Assert.AreEqual(GameState.Playing, stateMachine.Current);
+            Assert.AreEqual(StateChange.GameStarted, result);
+        }
+
+        [TestCase(GameState.Playing)]
+        [TestCase(GameState.Paused)]
+        [TestCase(GameState.GameOver)]
+        public void StartGame_Fuera_De_MainMenu_No_Cambia_Estado(GameState state)
+        {
+            var stateMachine = MachineIn(state);
+            var result = stateMachine.StartGame();
+            Assert.AreEqual(state, stateMachine.Current);
+            Assert.AreEqual(StateChange.None, result);
+        }
+
+        [Test]
+        public void Resume_Desde_Paused_Transiciona_A_Playing()
+        {
+            var stateMachine = MachineIn(GameState.Paused);
+            var result = stateMachine.Resume();
+            Assert.AreEqual(GameState.Playing, stateMachine.Current);
+            Assert.AreEqual(StateChange.Resumed, result);
+        }
+
+        [TestCase(GameState.MainMenu)]
+        [TestCase(GameState.Playing)]
+        [TestCase(GameState.GameOver)]
+        public void Resume_Fuera_De_Paused_No_Cambia_Estado(GameState state)
+        {
+            var stateMachine = MachineIn(state);
+            var result = stateMachine.Resume();
+            Assert.AreEqual(state, stateMachine.Current);
+            Assert.AreEqual(StateChange.None, result);
+        }
+
+        [Test]
+        public void Restart_Desde_Paused_Empieza_Partida_Nueva_Sin_Pasar_Por_Ended()
+        {
+            var stateMachine = MachineIn(GameState.Paused);
+            var result = stateMachine.Restart();
+            Assert.AreEqual(GameState.Playing, stateMachine.Current);
+            Assert.AreEqual(StateChange.GameStarted, result);
+        }
+
+        [TestCase(GameState.MainMenu)]
+        [TestCase(GameState.Playing)]
+        [TestCase(GameState.GameOver)]
+        public void Restart_Fuera_De_Paused_No_Cambia_Estado(GameState state)
+        {
+            var stateMachine = MachineIn(state);
+            var result = stateMachine.Restart();
+            Assert.AreEqual(state, stateMachine.Current);
+            Assert.AreEqual(StateChange.None, result);
+        }
+
+        [TestCase(GameState.Paused)]
+        [TestCase(GameState.GameOver)]
+        public void QuitToMainMenu_Desde_Paused_O_GameOver_Vuelve_Al_Menu(GameState state)
+        {
+            var stateMachine = MachineIn(state);
+            var result = stateMachine.QuitToMainMenu();
+            Assert.AreEqual(GameState.MainMenu, stateMachine.Current);
+            Assert.AreEqual(StateChange.ReturnedToMenu, result);
+        }
+
+        [TestCase(GameState.MainMenu)]
+        [TestCase(GameState.Playing)]
+        public void QuitToMainMenu_Desde_MainMenu_O_Playing_No_Cambia_Estado(GameState state)
+        {
+            var stateMachine = MachineIn(state);
+            var result = stateMachine.QuitToMainMenu();
+            Assert.AreEqual(state, stateMachine.Current);
+            Assert.AreEqual(StateChange.None, result);
+        }
+
+        [Test]
+        public void Volver_Al_Menu_Y_Jugar_De_Nuevo_Funciona_Como_La_Primera_Vez()
+        {
+            var stateMachine = MachineIn(GameState.Paused);
+            stateMachine.QuitToMainMenu();
+            var result = stateMachine.StartGame();
+            Assert.AreEqual(GameState.Playing, stateMachine.Current);
+            Assert.AreEqual(StateChange.GameStarted, result);
+            Assert.AreEqual(StateChange.Ended, stateMachine.NotifyGameOver());
+        }
+
         private static GameStateMachine MachineIn(GameState state)
         {
             var machine = new GameStateMachine();

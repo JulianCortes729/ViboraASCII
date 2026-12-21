@@ -1,0 +1,99 @@
+using System;
+using System.Text;
+using Vibora.Core;
+
+namespace Vibora.Presentation
+{
+    /// <summary>
+    /// Arma un cuadro completo: borra el canvas, pinta las capas en orden y lo pasa a
+    /// texto con tags de color. El resultado queda en <see cref="Text"/>, listo para TMP.
+    /// </summary>
+    /// <remarks>
+    /// C# puro y sin TMP a propósito: el <see cref="AsciiRenderer"/> solo le pasa el tiempo
+    /// y copia el texto al label. Así el cuadro entero se puede testear en EditMode, que es
+    /// lo que hace el test del volcado (criterio 22 de la spec de menús).
+    /// 🔴GC Todo se crea en el constructor: <see cref="Compose"/> no aloca nada.
+    /// </remarks>
+    public sealed class AsciiFrame
+    {
+        public const char MarkerGlyph = '+';
+
+        private readonly AsciiPalette _palette;
+
+        // 📖 Los colores se copian de la paleta en cada cuadro (son referencias a strings
+        //    ya cacheados, no se crea nada). Así un cambio en el Inspector se ve enseguida.
+        private readonly string[] _hexByKind;
+
+        // 📖 Marcador de depuración: un '+' en la celda bajo el puntero. -1 = sin marcador.
+        private int _markerRow = -1;
+        private int _markerColumn = -1;
+
+        public AsciiFrame(GridModel grid, AsciiPalette palette, bool drawBorder)
+        {
+            if (grid == null)
+                throw new ArgumentNullException(nameof(grid));
+
+            _palette = palette != null ? palette : throw new ArgumentNullException(nameof(palette));
+
+            Board = new BoardLayer(grid, palette, drawBorder);
+            Canvas = new AsciiCanvas(Board.Columns, Board.Rows);
+            Menu = new MenuLayer(new MenuLayout(Canvas.Width, Canvas.Height), palette);
+            Text = new StringBuilder(AsciiSerializer.WorstCaseLength(Canvas.Width, Canvas.Height));
+            _hexByKind = new string[AsciiPalette.KindCount];
+        }
+
+        public BoardLayer Board { get; }
+
+        public MenuLayer Menu { get; }
+
+        public AsciiCanvas Canvas { get; }
+
+        /// <summary>El último cuadro armado. Se reusa: no guardes la referencia esperando que no cambie.</summary>
+        public StringBuilder Text { get; }
+
+        /// <summary>Marcador de depuración: un '+' encima de todo en esa celda. Fila o columna negativas lo sacan.</summary>
+        /// <returns>true si cambió (hay que redibujar).</returns>
+        public bool SetMarker(int row, int column)
+        {
+            if (row < 0 || column < 0)
+            {
+                row = -1;
+                column = -1;
+            }
+
+            if (row == _markerRow && column == _markerColumn)
+                return false;
+
+            _markerRow = row;
+            _markerColumn = column;
+            return true;
+        }
+
+        /// <param name="menu">El menú a dibujar encima, o null si no hay (jugando o fin de partida).</param>
+        /// <param name="headVisible">false = la cabeza de la víbora está apagada en su parpadeo.</param>
+        public void Compose(IBoardView board, int highScore, IMenuView? menu, bool headVisible)
+        {
+            Canvas.Fill(' ', CellKind.Empty);
+
+            // 📖 En el menú principal todavía no hay partida: marco y piso, sin víbora ni
+            //    manzana. En la pausa se ve la partida congelada detrás del panel.
+            if (menu == null || MenuLayout.ShowsBoard(menu))
+                Board.Draw(Canvas, board, highScore, headVisible);
+            else
+                Board.DrawEmpty(Canvas);
+
+            if (menu != null)
+                Menu.Draw(Canvas, menu, board, highScore);
+
+            // 📖 Encima de todo, en un color que no usa el tablero en el piso. Si está fuera
+            //    del cuadro, el canvas lo recorta sin decir nada.
+            if (_markerRow >= 0)
+                Canvas.Put(_markerColumn, _markerRow, MarkerGlyph, CellKind.Hud);
+
+            for (int kind = 0; kind < _hexByKind.Length; kind++)
+                _hexByKind[kind] = _palette.HexOf((CellKind)kind);
+
+            AsciiSerializer.Write(Canvas, _hexByKind, Text);
+        }
+    }
+}

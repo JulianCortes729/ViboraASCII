@@ -1,75 +1,102 @@
-using System.Text;
 using TMPro;
+using Unity.Profiling;
 using UnityEngine;
 using Vibora.Core;
-using Unity.Profiling;
-using System;
-
 
 namespace Vibora.Presentation
 {
     /// <summary>
-    /// Dibuja el tablero como un único bloque de texto con tags de color,
-    /// con el score escrito sobre el marco de arriba.
+    /// Muestra el juego en un único TMP: le pide el cuadro a <see cref="AsciiFrame"/> y lo
+    /// copia al label. Además ajusta el tamaño de fuente para que el cuadro entre.
     /// </summary>
     /// <remarks>
     /// Solo LEE el estado del juego, por eso recibe <see cref="IBoardView"/> y no el
     /// GameLoop: desde acá es imposible hacer avanzar la partida. ⚠️SOLID
+    /// 📖 Hasta la tarea 5 este archivo armaba el string a mano (446 líneas). El dibujo
+    /// ahora vive en <see cref="BoardLayer"/>, el canvas y el serializer; acá queda solo
+    /// lo que necesita Unity: el TMP, el tiempo y el tamaño del rect.
     /// </remarks>
     [RequireComponent(typeof(TMP_Text))]
     [DisallowMultipleComponent]
     public sealed class AsciiRenderer : MonoBehaviour
     {
-        // 📖 Medido en Fase 0: un glifo de Cascadia Mono da una celda de relación
-        //    alto/ancho 1.98; dos glifos la dejan en 0.99, o sea cuadrada.
-        private const int CharsPerCell = 2;
-        private const string ScoreLabel = "SCORE ";
-        private const string BestScoreLabel = " BEST ";  
-        private const string LostLabel = "FIN";
-        private const string WonLabel = "GANASTE";
+        // 📖 Cuántos caracteres de texto con tags se reservan por cada carácter del cuadro. Medido
+        //    con el cuadro de 84×27: la intro llega a 4.400 y una víbora enredada de 300, a 8.800.
+        //    Con 4 son 9.072, unos 3,3 MB. El peor caso teórico (24) costaría 20 MB y no pasa nunca.
+        private const int ReservedPerCharacter = 4;
+
         [SerializeField] private AsciiPalette? _palette;
 
         [Tooltip("Marco alrededor del tablero. Va POR FUERA de la grilla jugable, y arriba lleva el score.")]
         [SerializeField] private bool _drawBorder = true;
 
+        [Header("Depuración")]
+        [Tooltip("Dibuja un + en el carácter que está bajo el puntero, para comprobar que el mouse queda alineado con el texto.")]
+        [SerializeField] private bool _showPointerCell;
+
         private TMP_Text _label = null!;
-        private StringBuilder _buffer = null!;
-        private GridModel? _grid;
+        private AsciiFrame? _frame;
 
-        // 📖 Estado del armado: qué color está abierto y si ya se escribió alguna fila.
-        //    Son campos y no parámetros para no arrastrarlos por seis métodos.
-        private string? _openHex;
-        private bool _anyRowWritten;
-
-        // 📖 Buffer fijo para pasar un int a dígitos sin crear strings. Un int no pasa
-        //    de 10 dígitos. Sin esto, cada tick generaría basura solo por dibujar el score. 🔴GC
-        private readonly char[] _digits = new char[10];
+        // 📖 Dónde quedó la grilla dentro del rect. Solo cambia con el tamaño de fuente o
+        //    del rect, no con el texto (la fuente es monoespaciada): se lee una vez y se
+        //    vuelve a leer cuando cambia el tamaño de la ventana.
+        private AsciiGridGeometry _geometry;
+        private bool _geometryDirty = true;
 
         private static readonly ProfilerMarker _setTextMarker = new ProfilerMarker("AsciiRenderer.SetText");
         private static readonly ProfilerMarker _buildMarker = new ProfilerMarker("AsciiRenderer.BuildFrame");
-        private readonly RayEffect _rayEffect = new RayEffect();
 
-        public bool HasActiveRayEffect => _rayEffect.IsActive;
+        public bool HasActiveRayEffect => _frame != null && _frame.Board.HasActiveRay;
 
-        private int TotalColumns => (_grid!.Width + (_drawBorder ? 2 : 0)) * CharsPerCell;
+        /// <summary>
+        /// Las posiciones del menú en el cuadro que se dibuja. El director las usa para el
+        /// mouse: así lo que se clickea es exactamente lo que se ve. null antes de Initialize.
+        /// </summary>
+        public MenuLayout? MenuLayout => _frame?.Menu.Layout;
 
-        private int TotalRows => _grid!.Height + (_drawBorder ? 2 : 0);
+        /// <summary>Si está prendido el marcador de depuración del puntero (Inspector).</summary>
+        public bool ShowPointerCell => _showPointerCell;
 
         private void Awake()
         {
             _label = GetComponent<TMP_Text>();
-
-            // ⚠️API En TMP de Unity 6 el no-wrap es 'textWrappingMode'. En versiones
-            //       viejas era enableWordWrapping = false.
-            _label.textWrappingMode = TextWrappingModes.NoWrap;
-            _label.richText = true;
-            _label.enableAutoSizing = false;
-            _label.lineSpacing = 0f;
-            _label.characterSpacing = 0f;
-            _label.alignment = TextAlignmentOptions.Center;
+            ConfigureLabel(_label);
 
             if (_palette == null)
                 Debug.LogError($"[{nameof(AsciiRenderer)}] Falta la paleta en el Inspector.", this);
+        }
+
+        /// <summary>
+        /// La configuración del TMP que necesita el cuadro ASCII. Pública para que los tests
+        /// de la geometría usen exactamente la misma.
+        /// </summary>
+        public static void ConfigureLabel(TMP_Text label)
+        {
+            // ⚠️API En TMP de Unity 6 el no-wrap es 'textWrappingMode'. En versiones
+            //       viejas era enableWordWrapping = false.
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.richText = true;
+            label.enableAutoSizing = false;
+            label.lineSpacing = 0f;
+            label.characterSpacing = 0f;
+
+            // 📖 Alineado a la IZQUIERDA y centrado con el margen que pone FitToRect, no con
+            //    Center. Center centra cada línea por separado y no cuenta los espacios del
+            //    final: como todas las filas terminan en "# ", una fila con algo visible en la
+            //    última columna (el '+' del marcador, por ejemplo) quedaba medio carácter más
+            //    a la izquierda que las demás. Vertical sigue en el medio: son siempre 27 líneas.
+            label.alignment = TextAlignmentOptions.Left;
+        }
+
+        // 📖 Unity lo llama cuando cambia el tamaño del rect (por ejemplo, al cambiar la
+        //    resolución o el tamaño de la ventana). Puede llegar antes de Initialize.
+        private void OnRectTransformDimensionsChange()
+        {
+            if (_frame == null || _label == null)
+                return;
+
+            FitToRect(_label, _frame.Canvas.Width, _frame.Canvas.Height, this);
+            _geometryDirty = true;
         }
 
         /// <summary>
@@ -78,368 +105,169 @@ namespace Vibora.Presentation
         /// </summary>
         public void Initialize(GridModel grid)
         {
-            _grid = grid;
+            // 📖 Sin paleta no hay nada que dibujar. El error ya lo avisó Awake.
+            if (_palette == null)
+                return;
 
-            int estimated = (TotalColumns + 24) * TotalRows + 256;
-            _buffer = new StringBuilder(estimated);
-
-            FitFontSize();
+            _frame = new AsciiFrame(grid, _palette, _drawBorder);
+            FitToRect(_label, _frame.Canvas.Width, _frame.Canvas.Height, this);
+            ReserveCharacters(_label, _frame.Canvas.Width, _frame.Canvas.Height);
+            _geometryDirty = true;
         }
 
-        /// <summary>Vuelca el estado actual del tablero a la pantalla.</summary>
-        public void Render(IBoardView board, int highScore, GameState state)
+        /// <summary>
+        /// Reserva de una vez, al cargar, el arreglo de TMP que más pesa, para que no crezca
+        /// en medio de la intro o de la partida. Pública para que la pruebe su test.
+        /// </summary>
+        /// <remarks>
+        /// 🔴GC TMP dimensiona <c>characterInfo</c> por el largo del texto CON los tags de color,
+        /// y lo rehace entero (~1,5 MB) cada vez que ese largo pasa su récord: ~20 MB de basura
+        /// solo en la intro. Si algún cuadro pasa lo reservado, TMP lo agranda como siempre.
+        /// ⚠️API Depende de que TMP nunca achique el arreglo (vertexBufferAutoSizeReduction
+        /// apagado, como viene por defecto).
+        /// </remarks>
+        public static void ReserveCharacters(TMP_Text label, int columns, int rows)
         {
-            
+            int capacity = columns * rows * ReservedPerCharacter;
+            TMP_TextInfo info = label.textInfo;
 
-            if (_grid == null)
+            if (info.characterInfo.Length < capacity)
+                TMP_TextInfo.Resize(ref info.characterInfo, capacity, false);
+        }
+
+        /// <summary>El carácter del cuadro que está bajo un punto de la pantalla.</summary>
+        /// <param name="screenPosition">En píxeles de pantalla, como lo da el Input System.</param>
+        /// <returns>false si el punto cae fuera del cuadro o todavía no se dibujó nada.</returns>
+        public bool TryGetCellAt(Vector2 screenPosition, out int row, out int column)
+        {
+            row = -1;
+            column = -1;
+
+            if (_frame == null)
+                return false;
+
+            if (_geometryDirty)
+                RefreshGeometry(_frame);
+
+            if (!_geometry.IsValid)
+                return false;
+
+            // 📖 Con un canvas Overlay no hay cámara: se pasa null. Con Screen Space -
+            //    Camera hay que pasar la del canvas, o el punto queda corrido.
+            Canvas? canvas = _label.canvas;
+            Camera? eventCamera = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_label.rectTransform, screenPosition, eventCamera, out Vector2 local))
+                return false;
+
+            return _geometry.TryHit(local.x, local.y, out row, out column);
+        }
+
+        /// <summary>
+        /// Mueve el marcador de depuración a la celda bajo el puntero, o lo saca si
+        /// <paramref name="show"/> es false o el puntero está fuera del cuadro.
+        /// </summary>
+        /// <returns>true si el marcador cambió (hay que redibujar).</returns>
+        public bool SetPointerMarker(bool show, Vector2 screenPosition)
+        {
+            if (_frame == null)
+                return false;
+
+            if (show && TryGetCellAt(screenPosition, out int row, out int column))
+                return _frame.SetMarker(row, column);
+
+            return _frame.SetMarker(-1, -1);
+        }
+
+        private void RefreshGeometry(AsciiFrame frame)
+        {
+            // 📖 textInfo se completa cuando TMP genera la malla, que normalmente pasa al
+            //    final del cuadro. Se fuerza acá para medir ya. Pasa solo al arrancar y al
+            //    cambiar el tamaño de la ventana, no en cada cuadro.
+            _label.ForceMeshUpdate();
+            _geometryDirty = !TmpGridGeometry.TryRead(_label.textInfo, frame.Canvas.Width, frame.Canvas.Height, out _geometry);
+        }
+
+        /// <summary>Vuelca el estado actual del tablero, y el menú si hay uno abierto, a la pantalla.</summary>
+        /// <param name="menu">El menú abierto, o null si se está jugando o en el fin de partida.</param>
+        /// <param name="headVisible">false = la cabeza de la víbora está apagada en su parpadeo.</param>
+        public void Render(IBoardView board, int highScore, IMenuView? menu, bool headVisible)
+        {
+            if (_palette == null)
+                return;
+
+            if (_frame == null)
             {
                 Debug.LogError($"[{nameof(AsciiRenderer)}] Render sin Initialize.", this);
                 return;
             }
 
-            if (_palette == null)
-                return;
-
-            _rayEffect.Advance(Time.deltaTime);
+            _frame.Board.AdvanceRay(Time.deltaTime);
 
             using (_buildMarker.Auto())
             {
-                BuildFrame(board, highScore, state);
+                _frame.Compose(board, highScore, menu, headVisible);
             }
-
 
             using (_setTextMarker.Auto())
             {
                 // ⚠️API Confirmá el overload SetText(StringBuilder) en tu TMP.
-                _label.SetText(_buffer);
+                _label.SetText(_frame.Text);
             }
         }
 
         public void TriggerRayEffect(GridPos origin)
         {
-            if (_grid == null)
+            if (_frame == null)
             {
                 Debug.LogError($"[{nameof(AsciiRenderer)}] TriggerRayEffect sin Initialize.", this);
                 return;
             }
 
-            // Distancia hasta los cuatro bordes en coordenadas de celda.
-            int distanceToLeft = origin.X; // hasta x = -border
-            int distanceToRight = (_grid.Width - 1 - origin.X) ; // hasta x = Width
-            int distanceToTop = origin.Y; // hasta y = -border
-            int distanceToBottom = (_grid.Height - 1 - origin.Y); // hasta y = Height
-
-            int maxHorizontal = Math.Max(distanceToLeft, distanceToRight);
-            int maxVertical = Math.Max(distanceToTop, distanceToBottom);
-
-            int distanceMax = Math.Max(maxHorizontal, maxVertical);
-
-            _rayEffect.Trigger(origin, distanceMax);
+            _frame.Board.TriggerRay(origin);
         }
 
-        // ---------------- armado del cuadro ----------------
-
-        private void BuildFrame(IBoardView board, int highScore, GameState state)
+        /// <summary>
+        /// Pone el fontSize más grande con el que el cuadro entra completo en el rect, y el
+        /// margen izquierdo que lo centra a lo ancho. Pública para que los tests de la
+        /// geometría midan con exactamente el mismo ajuste.
+        /// </summary>
+        /// <param name="context">Para los mensajes de error en la consola (opcional).</param>
+        /// <returns>false si la fuente no sirve (sin Font Asset o sin '#').</returns>
+        public static bool FitToRect(TMP_Text label, int columns, int rows, Object? context = null)
         {
-            _buffer.Clear();
-            _openHex = null;
-            _anyRowWritten = false;
-
-            bool hasFood = board.TryGetFood(out GridPos food);
-            int border = _drawBorder ? 1 : 0;
-
-            if (_drawBorder)
-                AppendHudRow(board, highScore);
-
-
-            for (int y = 0; y < _grid!.Height; y++)
-            {
-                StartRow();
-                string? overlay = OverlayText.LineFor(y, state, _grid.Height);
-
-                if (overlay != null)
-                {
-                    AppendOverlayRow(overlay);
-                    continue;   // 📖 esta fila ya está completa: saltearse el loop de celdas
-                }
-
-                for (int x = -border; x < _grid.Width + border; x++)
-                    AppendCell(KindAt(new GridPos(x, y), board, hasFood, food));
-            }
-
-            if (_drawBorder)
-                AppendWallRow();
-
-            CloseColor();
-        }
-
-        /// <summary>El marco de arriba, con el score centrado encima.</summary>
-        private void AppendHudRow(IBoardView board, int highScore)
-        {
-            StartRow();
-
-            int labelWidth = HudWidth(board, highScore);
-            int left = (TotalColumns - labelWidth) / 2;
-
-            // 📖 Si el tablero fuera tan angosto que el texto no entra, se prioriza el
-            //    texto y el marco se pierde: mejor un score legible que un marco prolijo.
-            if (left < 0)
-                left = 0;
-
-            AppendWallRun(0, left);
-            AppendHudLabel(board, highScore);
-            AppendWallRun(left + labelWidth, TotalColumns);
-
-        }
-        private void AppendWallRow()
-        {
-            StartRow();
-            AppendWallRun(0, TotalColumns);
-        }
-
-        /// <summary>Escribe columnas de marco entre dos índices absolutos.</summary>
-        // 📖 El patrón depende de la columna ABSOLUTA, no de cuántas van escritas: así
-        //    el glifo del marco cae siempre en la misma mitad de cada celda y el borde
-        //    no se desfasa al lado del texto del score.
-        private void AppendWallRun(int fromColumn, int toColumn)
-        {
-            string hex = _palette!.HexOf(CellKind.Wall);
-            char glyph = _palette.GlyphOf(CellKind.Wall);
-
-            for (int column = fromColumn; column < toColumn; column++)
-                Write(hex, column % CharsPerCell == 0 ? glyph : ' ');
-        }
-
-        /// <summary>Cuántos caracteres ocupa el texto del score. Debe coincidir con lo que escribe <see cref="AppendHudLabel"/>.</summary>
-        private int HudWidth(IBoardView board, int highScore)
-        {
-            // Un espacio a cada lado para que el texto no toque el marco.
-            int width = 1 + ScoreLabel.Length + DigitCount(board.Score) + 1 + BestScoreLabel.Length + DigitCount(highScore) + 1;
-
-            if (board.IsOver)
-                width += 1 + (board.IsWon ? WonLabel.Length : LostLabel.Length);
-
-            return width;
-        }
-
-        private void AppendHudLabel(IBoardView board, int highScore)
-        {
-            string hex = _palette!.HexOf(CellKind.Hud);
-
-            Write(hex, ' ');
-            WriteText(hex, ScoreLabel);
-            WriteInt(hex, board.Score);
-
-            Write(hex, ' ');
-            WriteText(hex, BestScoreLabel);
-            WriteInt(hex, highScore);
-
-            if (board.IsOver)
-            {
-                Write(hex, ' ');
-                WriteText(hex, board.IsWon ? WonLabel : LostLabel);
-            }
-
-            Write(hex, ' ');
-        }
-
-        private void AppendCell(CellKind kind)
-        {
-            string hex = _palette!.HexOf(kind);
-
-            Write(hex, _palette.GlyphOf(kind));
-
-            // 📖 El relleno que hace la celda cuadrada: un espacio, del color que sea.
-            for (int pad = 1; pad < CharsPerCell; pad++)
-                Write(hex, ' ');
-        }
-
-        private CellKind KindAt(GridPos position, IBoardView board, bool hasFood, GridPos food)
-        {
-            // 📖 Fuera de la grilla = marco. La pared no ocupa celdas jugables, así que
-            //    la víbora no puede caminar sobre ella: choca al intentar salir.
-            if (!_grid!.Contains(position))
-                return CellKind.Wall;
-
-            if (board.SnakeOccupies(position))
-            {
-                // 📖 Toda la víbora cambia de color al perder. No es una decisión de juego:
-                //    el "está muerta" ya lo decidió el Core, acá solo se elige cómo se ve.
-                if (board.IsOver)
-                    return CellKind.SnakeDead;
-
-                return position == board.SnakeHead ? CellKind.SnakeHead : CellKind.SnakeBody;
-            }
-
-            if (hasFood && position == food)
-                return CellKind.Food;
-
-            if (_rayEffect.Covers(position))
-                return CellKind.Ray;
-
-            return CellKind.Empty;
-        }
-
-        // ---------------- escritura con color arrastrado ----------------
-
-        private void StartRow()
-        {
-            if (_anyRowWritten)
-                _buffer.Append('\n');
-
-            _anyRowWritten = true;
-        }
-
-        // 📖 El tag de color solo se emite cuando CAMBIA. Uno por celda serían ~23 KB
-        //    de string por tick, casi todo repetido. Así una fila de fondo cuesta un tag. 🟡PERF
-        private void Write(string hex, char character)
-        {
-            if (hex != _openHex)
-            {
-                CloseColor();
-                _buffer.Append("<color=").Append(hex).Append('>');
-                _openHex = hex;
-            }
-
-            _buffer.Append(character);
-        }
-
-        private void WriteText(string hex, string text)
-        {
-            for (int i = 0; i < text.Length; i++)
-                Write(hex, text[i]);
-        }
-
-        /// <summary>Escribe un entero dígito por dígito, sin crear ni un string.</summary>
-        private void WriteInt(string hex, int value)
-        {
-            if (value < 0)
-            {
-                Write(hex, '-');
-                value = -value;
-            }
-
-            if (value == 0)
-            {
-                Write(hex, '0');
-                return;
-            }
-
-            int count = 0;
-
-            // 📖 Los dígitos salen al revés (unidades primero), por eso se guardan y
-            //    después se escriben de atrás para adelante.
-            while (value > 0 && count < _digits.Length)
-            {
-                _digits[count++] = (char)('0' + (value % 10));
-                value /= 10;
-            }
-
-            for (int i = count - 1; i >= 0; i--)
-                Write(hex, _digits[i]);
-        }
-
-        private static int DigitCount(int value)
-        {
-            if (value < 0)
-                return 1 + DigitCount(-value);
-
-            int digits = 1;
-
-            while (value >= 10)
-            {
-                value /= 10;
-                digits++;
-            }
-
-            return digits;
-        }
-
-        private void CloseColor()
-        {
-            if (_openHex == null)
-                return;
-
-            _buffer.Append("</color>");
-            _openHex = null;
-        }
-
-        // ---------------- ajuste de tamaño ----------------
-
-        /// <summary>El fontSize más grande con el que el tablero entra completo en el rect.</summary>
-        private void FitFontSize()
-        {
-            TMP_FontAsset? font = _label.font;
+            TMP_FontAsset? font = label.font;
 
             if (font == null)
             {
-                Debug.LogError($"[{nameof(AsciiRenderer)}] El TMP no tiene Font Asset.", this);
-                return;
+                Debug.LogError($"[{nameof(AsciiRenderer)}] El TMP no tiene Font Asset.", context);
+                return false;
             }
 
             if (!font.characterLookupTable.TryGetValue('#', out TMP_Character sample) || sample.glyph == null)
             {
-                Debug.LogError($"[{nameof(AsciiRenderer)}] La fuente no tiene '#'. ¿Generaste el rango 32-126?", this);
-                return;
+                Debug.LogError($"[{nameof(AsciiRenderer)}] La fuente no tiene '#'. ¿Generaste el rango 32-126?", context);
+                return false;
             }
 
             float pointSize = font.faceInfo.pointSize;
             float charWidthRatio = sample.glyph.metrics.horizontalAdvance / pointSize;
             float lineHeightRatio = font.faceInfo.lineHeight / pointSize;
 
-            Rect rect = _label.rectTransform.rect;
-            float byWidth = rect.width / (TotalColumns * charWidthRatio);
-            float byHeight = rect.height / (TotalRows * lineHeightRatio);
+            Rect rect = label.rectTransform.rect;
+            float byWidth = rect.width / (columns * charWidthRatio);
+            float byHeight = rect.height / (rows * lineHeightRatio);
+            float fontSize = Mathf.Min(byWidth, byHeight);
 
-            _label.fontSize = Mathf.Min(byWidth, byHeight);
-        }
-        
-        /// <summary>Una fila entera de cartel: marco, fondo, y el texto centrado encima.</summary>
-        /// <remarks>
-        /// 📖 La única fila que se arma contando CARACTERES en vez de celdas. Una fila normal
-        /// recorre celdas y escribe CharsPerCell caracteres por cada una; acá se recorre de a
-        /// un carácter, porque una palabra como "PAUSA" mide 5 y no cae en un borde de celda.
-        /// El total sigue siendo TotalColumns, o la grilla de abajo se desfasa.
-        /// </remarks>
-        private void AppendOverlayRow(string text)
-        {
-            int left = (TotalColumns - text.Length) / 2;
+            // 📖 Lo que sobra a lo ancho se reparte a los dos lados. Como el fontSize es el
+            //    mínimo de los dos, el bloque nunca es más ancho que el rect: el margen no
+            //    puede dar negativo.
+            float blockWidth = columns * charWidthRatio * fontSize;
+            float sideMargin = Mathf.Max(0f, (rect.width - blockWidth) / 2f);
 
-            // 📖 Con un texto más ancho que el tablero, left daría negativo y text[column - left]
-            //    se saldría del string. Mismo criterio que AppendHudRow: gana el texto.
-            if (left < 0)
-                left = 0;
-
-            int right = left + text.Length;
-
-            string wallHex = _palette!.HexOf(CellKind.Wall);
-            char wallGlyph = _palette.GlyphOf(CellKind.Wall);
-            string emptyHex = _palette.HexOf(CellKind.Empty);
-            char emptyGlyph = _palette.GlyphOf(CellKind.Empty);
-            string hudHex = _palette.HexOf(CellKind.Hud);
-
-            // 📖 El marco ocupa una celda entera de cada lado, o sea CharsPerCell columnas.
-            int borderColumns = _drawBorder ? CharsPerCell : 0;
-
-            for (int column = 0; column < TotalColumns; column++)
-            {
-                // 📖 El texto tapa lo que haya debajo. El - left traduce "columna de la
-                //    pantalla" a "índice dentro de la palabra".
-                if (column >= left && column < right)
-                {
-                    Write(hudHex, text[column - left]);
-                    continue;
-                }
-
-                bool isBorder = column < borderColumns || column >= TotalColumns - borderColumns;
-
-                string hex = isBorder ? wallHex : emptyHex;
-                char glyph = isBorder ? wallGlyph : emptyGlyph;
-
-                // 📖 El % reconstruye la mitad de celda que se perdió al contar caracteres:
-                //    columna par = primera mitad (ahí va el glifo), impar = relleno.
-                Write(hex, column % CharsPerCell == 0 ? glyph : ' ');
-            }
+            label.fontSize = fontSize;
+            label.margin = new Vector4(sideMargin, 0f, 0f, 0f);
+            return true;
         }
     }
 }

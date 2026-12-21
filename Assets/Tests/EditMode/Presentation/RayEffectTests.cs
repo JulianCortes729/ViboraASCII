@@ -176,5 +176,38 @@ namespace Vibora.Presentation.Tests
             Assert.IsTrue(rayEffect.Covers(nuevoOrigen),
                 "después de re-disparar, el frente no arrancó de cero en el origen nuevo");
         }
+
+        // ---------------- rayo de los menús (velocidad y grosor propios) ----------------
+
+        [Test]
+        public void ConOtraVelocidad_ElFrenteAvanzaAEsaVelocidad()
+        {
+            var ray = new RayEffect(100f, 2);
+            ray.Trigger(new GridPos(OriginX, OriginY), DistanciaMaxima);
+
+            ray.Advance(0.05f);   // frente a 5 celdas, grosor 2: cubre las distancias 4 y 5
+
+            Assert.IsTrue(ray.Covers(new GridPos(OriginX + 5, OriginY)));
+            Assert.IsTrue(ray.Covers(new GridPos(OriginX + 4, OriginY)));
+            Assert.IsFalse(ray.Covers(new GridPos(OriginX + 3, OriginY)), "detrás del grosor");
+        }
+
+        [Test]
+        public void Stop_LoApagaEnElActo()
+        {
+            RayEffect rayEffect = RayoDisparado();
+
+            rayEffect.Stop();
+
+            Assert.IsFalse(rayEffect.IsActive);
+            Assert.IsFalse(rayEffect.Covers(new GridPos(OriginX, OriginY)));
+        }
+
+        [TestCase(0f, 10)]
+        [TestCase(50f, 0)]
+        public void ConVelocidadOGrosorCero_NoSeCrea(float speed, int thickness)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new RayEffect(speed, thickness));
+        }
     }
 }

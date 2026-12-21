@@ -11,7 +11,11 @@ namespace Vibora.Infrastructure
     /// <remarks>
     /// Es una cáscara fina a propósito: toda la cuenta vive en <see cref="TickAccumulator"/>,
     /// que es C# puro y testeable. Acá solo queda lo que obliga a existir Unity.
+    /// 📖 Corre DESPUÉS de GameBootstrap (orden 100 contra 0). Si en el mismo cuadro llegan
+    /// la pausa y un paso, el bootstrap procesa la pausa primero y este Update ya encuentra
+    /// el metrónomo frenado: gana la pausa y el jugador no muere en el tick que pausó.
     /// </remarks>
+    [DefaultExecutionOrder(100)]
     [DisallowMultipleComponent]
     public sealed class TickDriver : MonoBehaviour
     {
