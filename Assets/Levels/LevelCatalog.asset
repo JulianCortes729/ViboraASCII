@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2eab0af8b47797c4091a9d26b8c09783, type: 3}
+  m_Name: LevelCatalog
+  m_EditorClassIdentifier: Vibora.Infrastructure::Vibora.Infrastructure.LevelCatalog
+  _levels:
+  - {fileID: 11400000, guid: dd3b4010347e1e243a3619ae4ff480a0, type: 2}
+  - {fileID: 11400000, guid: e1875bbf269fc1640a591e48ab255575, type: 2}
+  - {fileID: 11400000, guid: e9daf9ec139a61f4aa85d5ce5fce182a, type: 2}
+  - {fileID: 11400000, guid: dbc4dce4c7f391e46a3ba8f894ba1c8f, type: 2}
+  - {fileID: 11400000, guid: 7a9e75d4b5356954699b7631d498118d, type: 2}
+  - {fileID: 11400000, guid: 71b3fd926a4fdb04bac994c96f5cf9aa, type: 2}
+  - {fileID: 11400000, guid: 01fa0185b292a834daa89f6f408d31af, type: 2}
+  - {fileID: 11400000, guid: 3c18b2e91fbcd9c4398e5e690129f922, type: 2}

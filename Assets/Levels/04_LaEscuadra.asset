@@ -1,0 +1,68 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 38327b04171270e49896868e2bb8aa00, type: 3}
+  m_Name: 04_LaEscuadra
+  m_EditorClassIdentifier: Vibora.Infrastructure::Vibora.Infrastructure.LevelAsset
+  _displayName: LA ESCUADRA
+  _map: '#######
+
+    #.....#
+
+    #.....#
+
+    #.....#
+
+    #..@..#
+
+    #.....#
+
+    #.....#
+
+    #.....#
+
+    #.....#
+
+    #.....#
+
+    #.....#
+
+    #.....#
+
+    #.....#
+
+    #.....#
+
+    #.....#
+
+    #.....#
+
+    #.....#
+
+    #.....################################
+
+    #....................................#
+
+    #....................................#
+
+    #................................0...#
+
+    #....................................#
+
+    #....................................#
+
+    ######################################'
+  _startDirection: 2
+  _initialLength: 3
+  _foodTarget: 12
+  _baseTicksPerSecond: 7.5
+  _speedPerFood: 0.2
+  _maxTicksPerSecond: 10

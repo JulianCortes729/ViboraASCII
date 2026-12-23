@@ -50,11 +50,13 @@ Build en `builds/windows-dev/` para conectar el Profiler. `builds/` no va al rep
 Assets/
   Scenes/Game.unity              la única escena, y la única en Build Settings
   Scripts/Core/                  C# puro, sin UnityEngine: las reglas del juego
+  Scripts/Core/Levels/           mapa de texto de un nivel (parser), LevelDefinition y validador
   Scripts/Core/Menus/            MenuFlow (qué pantalla, qué ítem) y MenuScreen
   Scripts/Core/Settings/         SfxVolume y el puerto ISettingsRepository
   Scripts/Infrastructure/        el mundo real: input, tiempo, disco, cableado
   Scripts/Presentation/          el dibujo (canvas, capas, serializador) y el sonido
   Scripts/Presentation/Menu/     el menú: director, capa, posiciones, intro y animaciones
+  Levels/                        los 8 LevelAsset y LevelCatalog.asset (el orden de juego)
   Settings/AsciiPalette.asset    glifos y colores
   Settings/MenuConfig.asset      tiempos y ritmo de los menús
   Fonts/CASCADIAMONO SDF.asset   fuente monoespaciada (rangos 32-126 y 160-255, con tildes)
@@ -64,6 +66,7 @@ Assets/
 docs/mapa.md                     este archivo
 docs/bugs.md                     registro de bugs
 docs/specs/sistema-de-menus.md   la spec de los menús, con el registro de cada tarea
+docs/specs/sistema-de-niveles.md la spec de los niveles (en curso), con el registro de cada tarea
 ```
 
 Cinco asambleas propias, con las dependencias apuntando siempre hacia adentro:
@@ -142,6 +145,9 @@ menú principal solo hay marco y piso. La spec tiene las tablas de cada pantalla
 
 - **Configuración del juego:** campos `[SerializeField]` de `GameBootstrap` en la escena
   (tablero, largo inicial, velocidades, semilla fija, volumen por defecto y su curva).
+- **Niveles:** `Assets/Levels/` — un `LevelAsset` por nivel (mapa en texto, objetivo, largo,
+  dirección y velocidad) y `LevelCatalog.asset` con el orden. Solo se agregan al final. Hasta la
+  tarea 8 de la spec de niveles el juego todavía usa el tablero del `GameBootstrap`.
 - **Menús:** `Assets/Settings/MenuConfig.asset` — todos los tiempos en milisegundos, más el
   ritmo general de las animaciones.
 - **Presentación:** `Assets/Settings/AsciiPalette.asset` — un glifo y un color por `CellKind`.
