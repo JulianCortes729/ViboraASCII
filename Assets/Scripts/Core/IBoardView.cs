@@ -27,6 +27,10 @@ namespace Vibora.Core
 
         bool IsOver { get; }
 
+        /// <summary>Se cumplió el nivel (o, sin objetivo, se llenó el tablero).</summary>
         bool IsWon { get; }
+
+        /// <summary>Manzanas para ganar el nivel. 0 = sin objetivo, el juego clásico.</summary>
+        int FoodTarget { get; }
     }
 }

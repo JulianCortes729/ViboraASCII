@@ -19,21 +19,49 @@ namespace Vibora.Core
         private GridPos _food;
         private bool _hasFood;
 
-        public GameLoop(SnakeModel snake, IInputReader input, IFoodSpawner spawner)
+        /// <param name="foodTarget">Manzanas para ganar el nivel. 0 = el juego clásico: se gana
+        /// llenando el tablero.</param>
+        /// <param name="firstFood">Dónde va la primera manzana (el '0' del mapa). null = al azar,
+        /// como las demás.</param>
+        public GameLoop(SnakeModel snake, IInputReader input, IFoodSpawner spawner, int foodTarget = 0, GridPos? firstFood = null)
         {
             _snake = snake ?? throw new ArgumentNullException(nameof(snake));
             _input = input ?? throw new ArgumentNullException(nameof(input));
             _spawner = spawner ?? throw new ArgumentNullException(nameof(spawner));
 
-            SpawnFood();
+            if (foodTarget < 0)
+                throw new ArgumentOutOfRangeException(nameof(foodTarget), foodTarget, "El objetivo no puede ser negativo.");
+
+            FoodTarget = foodTarget;
+
+            if (firstFood.HasValue)
+            {
+                // 📖 El validador del nivel ya lo garantiza; si igual llega mal, es un error de
+                //    programación y conviene que salte acá y no como una manzana invisible.
+                if (!_snake.Grid.IsWalkable(firstFood.Value) || _snake.Occupies(firstFood.Value))
+                    throw new ArgumentException($"La primera manzana en {firstFood.Value} no cae en una celda libre del piso.", nameof(firstFood));
+
+                _food = firstFood.Value;
+                _hasFood = true;
+            }
+            else
+            {
+                SpawnFood();
+            }
         }
 
         public int Score { get; private set; }
 
         public bool IsOver { get; private set; }
 
-        /// <summary>Ganar es llenar el tablero: no queda una sola celda libre.</summary>
+        /// <summary>
+        /// Se cumplió el nivel: se comieron <see cref="FoodTarget"/> manzanas o, sin objetivo
+        /// (o antes de llegar), la víbora llenó todo el piso.
+        /// </summary>
         public bool IsWon { get; private set; }
+
+        /// <summary>Manzanas para ganar el nivel. 0 = sin objetivo: se gana llenando el tablero.</summary>
+        public int FoodTarget { get; }
 
         public StepOutcome LastOutcome { get; private set; } = StepOutcome.Moved;
 
@@ -87,13 +115,24 @@ namespace Vibora.Core
 
             Score++;
 
+            // 📖 Regla 13 de la spec de niveles: la manzana que cumple el objetivo gana el nivel
+            //    en este mismo paso, sin hacer aparecer otra (el próximo Step ya no hace nada).
+            if (FoodTarget > 0 && Score >= FoodTarget)
+            {
+                _hasFood = false;
+                IsWon = true;
+                IsOver = true;
+                return LastOutcome;
+            }
+
             // 📖 Respawn DESPUÉS de crecer, nunca antes: si no, la manzana nueva podría
             //    caer en la celda que la víbora acaba de ocupar y quedar inalcanzable.
             SpawnFood();
 
             if (!_hasFood)
             {
-                // No quedó una sola celda libre: la víbora es el tablero.
+                // No quedó una sola celda libre: la víbora es el tablero. Con objetivo también
+                // gana (regla 14): no hay dónde poner la manzana que falta.
                 IsWon = true;
                 IsOver = true;
             }

@@ -224,6 +224,9 @@ namespace Vibora.Presentation.Tests
             public bool IsOver { get; }
 
             public bool IsWon { get; }
+
+            // 📖 El golden es del juego clásico: sin objetivo.
+            public int FoodTarget => 0;
         }
     }
 }

@@ -231,6 +231,149 @@ namespace Vibora.Core.Tests
             Assert.IsFalse(loop.TryGetFood(out _), "ya no hay dónde poner una manzana");
         }
 
+        // ---------- objetivo de manzanas (niveles, tarea 4) ----------
+
+        private static GameLoop LevelLoop(int target, IFoodSpawner spawner, GridPos? firstFood = null)
+        {
+            var grid = new GridModel(10, 10);
+            var snake = new SnakeModel(grid, new GridPos(5, 5), Direction.Right, 3);
+            return new GameLoop(snake, new ScriptedInputReader(), spawner, target, firstFood);
+        }
+
+        // 📖 Criterio 8 de la spec de niveles.
+        [Test]
+        public void ConObjetivoDe3_LaTerceraGanaYNoApareceOtra()
+        {
+            var loop = LevelLoop(3, new ScriptedFoodSpawner(new GridPos(6, 5), new GridPos(7, 5), new GridPos(8, 5), new GridPos(0, 0)));
+
+            loop.Step();
+            loop.Step();
+            Assert.IsFalse(loop.IsOver, "con 2 de 3 se sigue jugando");
+            Assert.IsTrue(loop.TryGetFood(out _));
+
+            Assert.AreEqual(StepOutcome.Moved, loop.Step());
+
+            Assert.AreEqual(3, loop.Score);
+            Assert.IsTrue(loop.IsWon, "cumplió el nivel");
+            Assert.IsTrue(loop.IsOver);
+            Assert.IsFalse(loop.TryGetFood(out _), "no aparece una cuarta manzana");
+        }
+
+        [Test]
+        public void DespuesDeGanarElNivel_LosPasosNoHacenNada()
+        {
+            var loop = LevelLoop(1, new ScriptedFoodSpawner(new GridPos(6, 5), new GridPos(0, 0)));
+
+            loop.Step();
+            int steps = loop.StepCount;
+            GridPos head = loop.SnakeHead;
+
+            loop.Step();
+            loop.Step();
+
+            Assert.AreEqual(steps, loop.StepCount);
+            Assert.AreEqual(head, loop.SnakeHead);
+            Assert.AreEqual(1, loop.Score);
+        }
+
+        // 📖 Criterio 9: sin objetivo, el juego de siempre.
+        [Test]
+        public void SinObjetivo_ComerNoTerminaLaPartida()
+        {
+            var loop = LevelLoop(0, new ScriptedFoodSpawner(new GridPos(6, 5), new GridPos(7, 5), new GridPos(8, 5), new GridPos(0, 0)));
+
+            loop.Step();
+            loop.Step();
+            loop.Step();
+
+            Assert.AreEqual(0, loop.FoodTarget);
+            Assert.AreEqual(3, loop.Score);
+            Assert.IsFalse(loop.IsOver);
+            Assert.IsTrue(loop.TryGetFood(out GridPos food));
+            Assert.AreEqual(new GridPos(0, 0), food);
+        }
+
+        // 📖 Regla 14: si se llena el piso antes del objetivo, también se gana.
+        [Test]
+        public void ConObjetivo_LlenarElPisoAntes_TambienGana()
+        {
+            var grid = new GridModel(1, 2);
+            var snake = new SnakeModel(grid, new GridPos(0, 0), Direction.Down, 1);
+            var loop = new GameLoop(snake, new ScriptedInputReader(), new FoodSpawner(grid, new SystemRandom(1)), foodTarget: 5);
+
+            loop.Step();
+
+            Assert.AreEqual(1, loop.Score);
+            Assert.IsTrue(loop.IsWon);
+            Assert.IsTrue(loop.IsOver);
+        }
+
+        [Test]
+        public void ElObjetivo_SeVeDesdeElTablero()
+        {
+            IBoardView board = LevelLoop(12, new NoFoodSpawner());
+
+            Assert.AreEqual(12, board.FoodTarget);
+        }
+
+        [Test]
+        public void ObjetivoNegativo_Explota()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => LevelLoop(-1, new NoFoodSpawner()));
+        }
+
+        // ---------- primera manzana (niveles, tarea 4) ----------
+
+        // 📖 Criterio 7: la primera manzana va en el '0' del mapa; las demás, del spawner.
+        [Test]
+        public void ConPrimeraManzana_ArrancaAhiYLaSiguienteSaleDelSpawner()
+        {
+            var loop = LevelLoop(0, new ScriptedFoodSpawner(new GridPos(0, 0)), firstFood: new GridPos(8, 5));
+
+            Assert.IsTrue(loop.TryGetFood(out GridPos first));
+            Assert.AreEqual(new GridPos(8, 5), first, "la del mapa, sin pedirle nada al spawner");
+
+            loop.Step();
+            loop.Step();
+            loop.Step();
+
+            Assert.AreEqual(1, loop.Score);
+            Assert.IsTrue(loop.TryGetFood(out GridPos second));
+            Assert.AreEqual(new GridPos(0, 0), second, "la segunda es la primera del spawner");
+        }
+
+        [Test]
+        public void ConPrimeraManzana_ElAzarNoSeGastaEnElla()
+        {
+            // Un azar de un solo número: si GameLoop lo usara para la primera, no quedaría para la segunda.
+            var grid = new GridModel(10, 10);
+            var snake = new SnakeModel(grid, new GridPos(5, 5), Direction.Right, 3);
+            var loop = new GameLoop(snake, new ScriptedInputReader(), new FoodSpawner(grid, new ScriptedRandom(0)), 0, new GridPos(6, 5));
+
+            loop.Step();
+
+            Assert.IsTrue(loop.TryGetFood(out GridPos second));
+            Assert.AreEqual(new GridPos(0, 0), second);
+        }
+
+        [TestCase(4, 5)]     // sobre el cuerpo
+        [TestCase(5, 5)]     // sobre la cabeza
+        [TestCase(10, 5)]    // fuera del tablero
+        public void UnaPrimeraManzanaQueNoCaeEnUnaCeldaLibre_Explota(int x, int y)
+        {
+            Assert.Throws<ArgumentException>(() => LevelLoop(0, new NoFoodSpawner(), new GridPos(x, y)));
+        }
+
+        [Test]
+        public void UnaPrimeraManzanaEnUnHueco_Explota()
+        {
+            GridModel grid = TestMaps.WithHole();
+            var snake = new SnakeModel(grid, new GridPos(5, 0), Direction.Right, 1);
+
+            Assert.Throws<ArgumentException>(
+                () => new GameLoop(snake, new ScriptedInputReader(), new NoFoodSpawner(), 0, new GridPos(2, 2)));
+        }
+
         // ---------- construcción ----------
 
         [Test]

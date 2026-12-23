@@ -28,6 +28,8 @@ namespace Vibora.Presentation.Tests
 
         public bool IsWon { get; set; }
 
+        public int FoodTarget { get; set; }
+
         public bool SnakeOccupies(GridPos position)
         {
             foreach (GridPos segment in Body)
