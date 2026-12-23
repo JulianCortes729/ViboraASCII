@@ -7,9 +7,9 @@ namespace Vibora.Core
     /// que comer y a qué velocidad. Inmutable y sin reglas.
     /// </summary>
     /// <remarks>
-    /// 📖 Quién lo arma: el <c>LevelAsset</c> del Inspector (tarea 7), después de que
-    /// <see cref="LevelMapParser"/> lea el mapa y el validador (tarea 3) lo apruebe. Acá no
-    /// se valida nada más que las referencias: un nivel que llega hasta acá ya es correcto.
+    /// 📖 Quién lo arma: el <c>LevelAsset</c> del Inspector (tarea 7). Lee el mapa con
+    /// <see cref="LevelMapParser"/>, arma esto y lo pasa por <see cref="LevelValidator"/>
+    /// antes de entregarlo al juego. Acá no se valida nada más que las referencias.
     /// </remarks>
     public sealed class LevelDefinition
     {

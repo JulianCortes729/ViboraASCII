@@ -120,7 +120,8 @@ namespace Vibora.Core
             map = new LevelMap(
                 new GridModel(width, height, walkable),
                 head + origin,
-                food.HasValue ? food.Value + origin : (GridPos?)null);
+                food.HasValue ? food.Value + origin : (GridPos?)null,
+                new GridPos(minX, minY));
 
             return true;
         }

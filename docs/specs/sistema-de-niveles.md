@@ -98,7 +98,7 @@ Cada nivel es un ScriptableObject con el mapa dibujado en ASCII en el Inspector.
 7. Todas las celdas transitables están conectadas (4 vecinos) con la `@`.
 8. El cuerpo inicial (`InitialLength` celdas hacia atrás de la dirección) cae en celdas transitables. Hay al menos 6 celdas libres en línea recta delante de la cabeza.
 9. `1 ≤ FoodTarget ≤ celdas transitables − InitialLength`. El `0` no cae sobre el cuerpo inicial.
-10. Se informan todos los errores juntos, en español, con el nombre del nivel.
+10. Se informan todos los errores juntos, en español, con el nombre del nivel. El parser y el validador dan los errores con la fila y la columna del texto; el nombre lo antepone `LevelAsset` (tarea 7), que sabe de qué asset vienen. El validador también revisa el nombre: no vacío, hasta 14 caracteres, Latin-1 y sin `<`.
 
 ### El juego
 11. La víbora choca (`HitWall`) al entrar en una celda no transitable, igual que hoy con el borde. El movimiento no cambia.
@@ -486,7 +486,7 @@ Sigue las convenciones del proyecto:
 | `LevelDefinition` | Inmutable: `Name`, `Map` (y de él `Grid`, `Start`, `FirstFood?`), `StartDirection`, `InitialLength`, `FoodTarget`, `Speed` (`SpeedCurve`). Sin lógica |
 | `LevelMap` | Lo que sale del texto: `Grid` (la caja de lo que se pisa), `Start` y `FirstFood?` |
 | `LevelMapParser` | Estática: `TryParse(texto, out LevelMap, errores)`. Reglas 1, 2, 3 (recorte a la caja) y 6, porque es el único que ve los caracteres: un mapa con dos `@` no tiene una cabeza que entregar. Errores con fila y columna del texto tal como se escribió, contando desde 1 |
-| `LevelValidator` | Estática: reglas 7 a 9 y el tamaño, todos los errores juntos. El tamaño máximo (46×25) lo pasa quien conoce el cuadro |
+| `LevelValidator` | Estática: `Validate(nivel, ancho máx., alto máx., errores)`. Reglas 7 a 9, el tamaño y el nombre, todos los errores juntos. El tamaño máximo (46×25) lo pasa quien conoce el cuadro |
 | `LevelProgression` | `Count`, `Current`, `Highest`, `Completed`, `CurrentLevel`, `IsLast`, `HasProgress`. `Select(int)` para CONTINUAR o el nivel 1. `CompleteCurrent()` guarda y devuelve `LevelAdvance { NextLevel, CampaignCompleted }`. Al morir no se toca |
 | `IProgressRepository`, `LevelProgress` | Puerto y struct, como `ISettingsRepository` y `GameSettings` |
 | `GameState` y `StateChange` | Estados `LevelCompleted` y `CampaignCompleted`. Cambios `LevelCompleted`, `CampaignCompleted` y `LevelStarted` |
@@ -621,6 +621,7 @@ Cada tarea deja el juego jugable y termina con los tests en verde.
 2. **`LevelMapParser` y `LevelDefinition`**, con tests de mapas literales: L, cruz, filas desparejas, `\r\n`, `0`, y errores.
    **Hecha (2026-12-23):** `LevelMap`, `LevelMapParser` y `LevelDefinition` en `Core/Levels/`. El parser también cubre la regla 6 (una `@`, como mucho un `0`). 24 tests: L, cruz sin contorno, contorno dibujado o no, recorte a la caja, filas cortas, `\r\n`, líneas vacías, EL PATIO de la tabla, y errores con fila y columna (carácter raro, tabulador, sin `@`, dos `@`, dos `0`, nada que se pise, varios juntos). 804 de 804. Todavía no lo usa el juego.
 3. **`LevelValidator`**, con un test por regla.
+   **Hecha (2026-12-23):** `LevelValidator.Validate`. `LevelMap` guarda `TextOffset` y `WhereInText` para que los errores nombren la fila y la columna del texto, también después del recorte. 34 tests: conexión (zonas sueltas y esquinas), cuerpo inicial en las 4 direcciones, 5 contra 6 libres delante, objetivo 0, justo e imposible, `0` sobre el cuerpo, tamaño máximo, nombre, todos los errores juntos y LA DONA. 838 de 838. Además, los 8 mapas de la tabla pasan el parser y el validador reales con sus medidas y celdas.
 4. **Objetivo y primera manzana en `GameLoop`**, más `IBoardView.FoodTarget` (se actualizan los stubs). Golden verde.
 5. **`LevelBackdrop` y `BoardLayer.SetLevel`** centrado, con `AsciiFrame` por tamaño y el helper del golden. El bootstrap sigue con su rectángulo. Golden verde y `Compose` sin memoria.
 6. **`AsciiRenderer.Initialize()` y `ShowLevel`**, y `DrawEmpty` desde el cuadro. Los tests de geometría y de reserva de TMP sin cambios de expectativa.

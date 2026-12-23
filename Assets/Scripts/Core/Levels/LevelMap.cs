@@ -13,12 +13,22 @@ namespace Vibora.Core
     /// </remarks>
     public sealed class LevelMap
     {
-        public LevelMap(GridModel grid, GridPos start, GridPos? firstFood)
+        /// <param name="textOffset">Dónde cae la celda (0, 0) en el texto del mapa (línea y
+        /// columna desde 0). Sirve para que los errores nombren la fila y la columna del texto.</param>
+        public LevelMap(GridModel grid, GridPos start, GridPos? firstFood, GridPos textOffset = default)
         {
             Grid = grid ?? throw new ArgumentNullException(nameof(grid));
             Start = start;
             FirstFood = firstFood;
+            TextOffset = textOffset;
         }
+
+        /// <summary>Dónde cae la celda (0, 0) en el texto del mapa: X es la columna e Y la línea, desde 0.</summary>
+        public GridPos TextOffset { get; }
+
+        /// <summary>"Fila r, columna c" de una celda, contadas desde 1 en el texto tal como se escribió.</summary>
+        public string WhereInText(GridPos cell)
+            => $"Fila {cell.Y + TextOffset.Y + 1}, columna {cell.X + TextOffset.X + 1}";
 
         public GridModel Grid { get; }
 
