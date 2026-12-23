@@ -1,7 +1,7 @@
 # Sistema de niveles
 
 - Estado: borrador
-- Fecha: 2026-12-21 (cuadro de 96×27: 2026-12-22)
+- Fecha: 2026-12-21 (cuadro de 96×27: 2026-12-22; niveles a cuadro completo: 2026-12-23)
 - Motor: Unity 6000.5.7f1 (C#, URP 2D, Input System)
 - Base: `docs/mapa.md` (2026-12-21) y `docs/specs/sistema-de-menus.md` (terminada)
 
@@ -31,7 +31,8 @@ Cada nivel es un ScriptableObject con el mapa dibujado en ASCII en el Inspector.
 | 1 | Al morir se reintenta el mismo nivel | Julián | Con niveles diseñados, repetir los ya superados aburre |
 | 2 | Se guarda el progreso; JUGAR permite seguir desde el nivel más lejano | Julián | — |
 | 3 | Los niveles reemplazan al modo clásico | Julián | Lo pedido: pasar del Snake tradicional a niveles |
-| 4 | El cuadro queda fijo en 96×27 (48×27 celdas, tarea 0). El nivel se dibuja centrado, con hasta 46×25 celdas transitables | Julián y spec | 96×27 es la proporción de 16:9: llena 1920×1080 (hoy, con 84×27, sobran 113 px negros de cada lado). Las letras miden lo mismo que hoy. Fijo porque la fuente, los menús, la intro, el mouse y la reserva de TMP dependen del tamaño del cuadro. Así un nivel chico se ve chico |
+| 4 | El cuadro queda fijo en 96×27 (48×27 celdas, tarea 0). El nivel se dibuja centrado, con hasta 46×25 celdas transitables | Julián y spec | 96×27 es la proporción de 16:9: llena 1920×1080 (hoy, con 84×27, sobran 113 px negros de cada lado). Las letras miden lo mismo que hoy. Fijo porque la fuente, los menús, la intro, el mouse y la reserva de TMP dependen del tamaño del cuadro |
+| 4b | Cada nivel usa el cuadro: toca todo el ancho (46) o todo el alto (25), con la forma en su proporción. Ancho par y alto impar | Julián (2026-12-23) | Con los mapas del primer borrador (de 14×9 a 40×25) los niveles se veían chicos. Los anchos que son la lección (pasillos de 5, de 2 y de 1, callejones de 3) no se escalan. Par e impar dejan el negro igual a los dos lados |
 | 5 | Cada nivel es un ScriptableObject con el mapa en un `TextArea`, más un catálogo ordenado | Spec | Se dibuja en el Inspector, se valida con tests EditMode y no cuesta nada al jugar. Comparación abajo |
 | 6 | Con progreso, JUGAR abre una pantalla: CONTINUAR o DESDE EL NIVEL 1 | Spec | No cambia el menú principal ni la intro (calculados para 3 ítems). No borra nada, así que no hace falta cartel |
 | 7 | El nivel completado espera a SEGUIR en un cartel | Spec | Es el corte natural de la sesión: invita a "un nivel más" y deja respirar |
@@ -85,7 +86,7 @@ Cada nivel es un ScriptableObject con el mapa dibujado en ASCII en el Inspector.
 
    Cualquier otro carácter es un error, que se informa con su fila y su columna.
 2. Las líneas vacías del principio y del final se ignoran, igual que los `\r`. Las filas más cortas se completan con no transitable.
-3. El área del nivel es la caja que encierra las celdas transitables, y mide como mucho 46×25 celdas.
+3. El área del nivel es la caja que encierra las celdas transitables, y mide como mucho 46×25 celdas. Los niveles del juego tocan todo el ancho o todo el alto (decisión 4b; lo controla `LevelCatalogTests`, no el validador: un nivel de prueba puede ser chico).
 4. El contorno no se dibuja a mano: sale solo.
    - Una celda no transitable que toca una transitable (8 vecinos) se ve `#`.
    - El resto se ve negro.
@@ -159,92 +160,128 @@ Reemplaza a "Ignorar Escape al morir" (`EscapeIgnoreAfterDeath`), que hoy bloque
 
 | # | Nombre | Caja | Transitables | Manzanas | Base | + por manzana | Tope | Largo | Mira | Qué enseña |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | EL PATIO | 24×14 | 336 | 6 | 7,0 | 0,10 | 8 | 3 | derecha | El objetivo y el contador. La 1ª manzana está en línea recta delante |
-| 2 | LA CRUZ | 30×20 | 336 | 10 | 8,0 | 0,15 | 10 | 3 | arriba | El borde no es un rectángulo: las esquinas hacia adentro matan |
-| 3 | LA DONA | 32×20 | 512 | 12 | 8,0 | 0,20 | 11 | 3 | derecha | Rodear un hueco: elegir por qué lado ir |
-| 4 | LA ESCUADRA | 36×22 | 265 | 12 | 7,5 | 0,20 | 10 | 3 | abajo | Pasillos de 5: dar la vuelta en U cuesta lugar |
-| 5 | LA CELDA | 14×9 | 126 | 12 | 6,0 | 0,10 | 7,5 | 6 | derecha | Poco lugar y víbora larga: el peligro es uno mismo |
-| 6 | DOS SALAS | 38×18 | 402 | 16 | 9,0 | 0,20 | 12 | 3 | derecha | Un pasillo seguro de 2 o un atajo arriesgado de 1 |
-| 7 | EL PEINE | 36×19 | 426 | 18 | 9,0 | 0,25 | 13 | 4 | derecha | Callejones de 3 de ancho: decidir antes de entrar |
+| 1 | EL PATIO | 42×25 | 1050 | 9 | 7,0 | 0,10 | 8 | 3 | derecha | El objetivo y el contador. La 1ª manzana está 16 pasos en línea recta delante |
+| 2 | LA CRUZ | 38×25 | 502 | 14 | 8,0 | 0,15 | 10 | 3 | arriba | El borde no es un rectángulo: las esquinas hacia adentro matan |
+| 3 | LA DONA | 40×25 | 780 | 16 | 8,0 | 0,20 | 11 | 3 | derecha | Rodear un hueco: elegir por qué lado ir |
+| 4 | LA ESCUADRA | 42×25 | 310 | 14 | 7,5 | 0,20 | 10 | 3 | abajo | Pasillos de 5: dar la vuelta en U cuesta lugar |
+| 5 | LA CELDA | 10×25 | 250 | 24 | 6,0 | 0,10 | 7,5 | 8 | abajo | Poco lugar y víbora larga: el peligro es uno mismo |
+| 6 | DOS SALAS | 46×21 | 558 | 18 | 9,0 | 0,20 | 12 | 3 | derecha | Un pasillo seguro de 2 o un atajo arriesgado de 1, que ahorra unos 10 pasos |
+| 7 | EL PEINE | 46×25 | 724 | 20 | 9,0 | 0,25 | 13 | 4 | derecha | Callejones de 3 de ancho: decidir antes de entrar |
 | 8 | LA FORTALEZA | 40×25 | 820 | 24 | 10,0 | 0,25 | 15 | 6 | derecha | Todo junto, a velocidad alta |
 
 **La curva.** La velocidad base sube en dientes de sierra: 7, 8, 8, 7,5, 6, 9, 9, 10. Cada forma nueva llega con aire, y en los niveles 6 a 8 se aprieta.
 
-Antes de escribir la spec, los 8 mapas se validaron con un script: medidas, celdas, conexión, contorno cerrado, cuerpo inicial y primera manzana.
+**Los números con los mapas grandes (2026-12-23, con el agente game-designer).** La velocidad no cambió: lo que se camina de más lo compensan las manzanas. Cuenta: entre manzanas, t = 1,25 × distancia media ÷ velocidad media (el 1,25 es el margen por giros); por nivel, T = manzanas × t. Distancia media medida por el piso entre dos celdas al azar.
+
+| # | Distancia media | Entre manzanas | Nivel | Ocupación final |
+|---|---|---|---|---|
+| 1 | 22,2 | 3,75 s | 34 s | 1,1 % |
+| 2 | 16,5 | 2,30 s | 32 s | 3,4 % |
+| 3 | 22,6 | 2,97 s | 48 s | 2,4 % |
+| 4 | 19,7 | 2,80 s | 39 s | 5,5 % |
+| 5 | 11,3 | 2,02 s | 48 s | 12,8 % |
+| 6 | 23,6 | 2,77 s | 50 s | 3,8 % |
+| 7 | 24,4 | 2,70 s | 54 s | 3,3 % |
+| 8 | 24,5 | 2,39 s | 57 s | 3,9 % |
+
+LA CELDA pasa a largo 8: con 6 arrancaría con la mitad de la ocupación del diseño viejo y dejaría de ser una celda. Mira hacia abajo porque con 10 de ancho no entran 6 de largo y 6 libres delante a lo ancho.
+
+Los 8 mapas se validaron con el parser y el validador reales: medidas, celdas, conexión, cuerpo inicial, 6 libres delante y primera manzana. Son los que tienen los assets de `Assets/Levels/`.
 
 **1 · EL PATIO** (mira derecha, largo 3)
 
 ```
-##########################
-#........................#
-#........................#
-#........................#
-#........................#
-#........................#
-#........................#
-#........................#
-#.......@........0.......#
-#........................#
-#........................#
-#........................#
-#........................#
-#........................#
-#........................#
-##########################
+############################################
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#.............@...............0............#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+#..........................................#
+############################################
 ```
 
 **2 · LA CRUZ** (mira arriba, largo 3)
 
 ```
-           ##########
-           #........#
-           #........#
-           #........#
-           #........#
-           #........#
-############........############
-#..............................#
-#..............................#
-#..............................#
-#..0...........................#
-#..............................#
-#..............................#
-#..............................#
-#..............................#
-############........############
-           #........#
-           #........#
-           #...@....#
-           #........#
-           #........#
-           ##########
+              ############
+              #..........#
+              #..........#
+              #..........#
+              #..........#
+              #..........#
+              #..........#
+              #..........#
+###############..........###############
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#..0...................................#
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+###############..........###############
+              #..........#
+              #..........#
+              #..........#
+              #..........#
+              #....@.....#
+              #..........#
+              #..........#
+              ############
 ```
 
 **3 · LA DONA** (mira derecha, largo 3)
 
 ```
-##################################
-#................................#
-#................................#
-#....@...........................#
-#................................#
-#................................#
-#................................#
-#........################........#
-#........#              #........#
-#........#              #........#
-#........#              #........#
-#........#              #........#
-#........#              #........#
-#........#              #........#
-#........################........#
-#................................#
-#................................#
-#..........................0.....#
-#................................#
-#................................#
-#................................#
-##################################
+##########################################
+#........................................#
+#........................................#
+#........................................#
+#.....@..................................#
+#........................................#
+#........................................#
+#........................................#
+#..........####################..........#
+#..........#                  #..........#
+#..........#                  #..........#
+#..........#                  #..........#
+#..........#                  #..........#
+#..........#                  #..........#
+#..........#                  #..........#
+#..........#                  #..........#
+#..........#                  #..........#
+#..........#                  #..........#
+#..........####################..........#
+#........................................#
+#........................................#
+#.................................0......#
+#........................................#
+#........................................#
+#........................................#
+#........................................#
+##########################################
 ```
 
 **4 · LA ESCUADRA** (mira abajo, largo 3)
@@ -267,80 +304,108 @@ Antes de escribir la spec, los 8 mapas se validaron con un script: medidas, celd
 #.....#
 #.....#
 #.....#
-#.....################################
-#....................................#
-#....................................#
-#................................0...#
-#....................................#
-#....................................#
-######################################
+#.....#
+#.....#
+#.....#
+#.....######################################
+#..........................................#
+#..........................................#
+#.....................................0....#
+#..........................................#
+#..........................................#
+############################################
 ```
 
-**5 · LA CELDA** (mira derecha, largo 6)
+**5 · LA CELDA** (mira abajo, largo 8)
 
 ```
-################
-#..............#
-#...........0..#
-#..............#
-#..............#
-#......@.......#
-#..............#
-#..............#
-#..............#
-#..............#
-################
+############
+#..........#
+#..........#
+#..........#
+#..........#
+#..........#
+#..........#
+#..........#
+#..........#
+#.....@....#
+#..........#
+#..........#
+#..........#
+#..........#
+#..........#
+#..........#
+#..........#
+#..........#
+#..........#
+#..........#
+#..........#
+#..0.......#
+#..........#
+#..........#
+#..........#
+#..........#
+############
 ```
 
 **6 · DOS SALAS** (mira derecha, largo 3)
 
 ```
-                          ##############
-                          #............#
-                          #............#
-##############            #............#
-#............#            #............#
-#............##############............#
-#......................................#
-#......................................#
-#............##############............#
-#............#            #............#
-#....@.......#            #............#
-#............#            #............#
-#............##############............#
-#...............................0......#
-#............##############............#
-#............#            #............#
-##############            #............#
-                          #............#
-                          #............#
-                          ##############
+                                ################
+                                #..............#
+                                #..............#
+################                #..............#
+#..............##################..............#
+#..............................................#
+#..............................................#
+#..............##################..............#
+#..............#                #..............#
+#..............#                #..............#
+#..............#                #..............#
+#....@.........#                #..............#
+#..............#                #..............#
+#..............##################..............#
+#......................................0.......#
+#..............##################..............#
+#..............#                #..............#
+#..............#                #..............#
+#..............#                #..............#
+################                #..............#
+                                #..............#
+                                #..............#
+                                ################
 ```
 
 **7 · EL PEINE** (mira derecha, largo 4)
 
 ```
-######################################
-#....................................#
-#....................................#
-#....................................#
-#...................@................#
-#....................................#
-#....................................#
-#....................................#
-#....................................#
-#...###...###...###...###...###...####
-#...# #...# #...# #...# #...# #...#
-#...# #...# #...# #...# #...# #...#
-#...# #...# #...# ##### #...# #...#
-#...# #...# #...#       #...# #...#
-#...# ##### #...#       #...# #...#
-#...#       #...#       #...# #...#
-#...#       #...#       #...# #####
-#...#       #...#       #...#
-#...#       #####       #...#
-#...#                   #.0.#
-#####                   #####
+################################################
+#..............................................#
+#..............................................#
+#..............................................#
+#..............................................#
+#......................@.......................#
+#..............................................#
+#..............................................#
+#..............................................#
+#..............................................#
+#..............................................#
+#...###...###...###...###...###...###...###...##
+#...# #...# #...# #...# #...# #...# #...# #...#
+#...# #...# #...# #...# #...# #...# #...# #...#
+#...# #...# #...# #...# #...# #...# #...# #...#
+#...# #...# #...# #...# #...# #...# #...# #...#
+#...# #...# #...# ##### #...# #...# #...# #...#
+#...# #...# #...#       #...# #...# #...# #####
+#...# #...# #...#       #...# #...# #...#
+#...# ##### #...#       #...# #...# #...#
+#...#       #...#       #...# #...# #...#
+#...#       #...#       #...# ##### #...#
+#...#       #...#       #...#       #...#
+#...#       #...#       #...#       #...#
+#...#       #...#       #.0.#       #...#
+#...#       #####       #...#       #...#
+#####                   #####       #####
 ```
 
 **8 · LA FORTALEZA** (mira derecha, largo 6)
@@ -632,6 +697,7 @@ Cada tarea deja el juego jugable y termina con los tests en verde.
    **Hecha (2026-12-23, playtest aprobado):** `LevelAsset` (Create → Vibora → Nivel) con `ToDefinition(errores)`: parsea, arma y valida contra 46×25; devuelve null con errores y antepone `NOMBRE (asset):` a cada uno. La velocidad que haría explotar a `SpeedCurve` (tope debajo de la base) es un error más, y el resto se valida igual. El mapa por defecto es el rectángulo de 46×25 con la cabeza en el centro. `LevelCatalog` con `TryGetDefinitions(niveles, errores)`: un catálogo vacío o un lugar vacío son errores, y los errores de todos los niveles salen juntos. Los 8 niveles y el catálogo, en `Assets/Levels/` (`01_ElPatio` a `08_LaFortaleza`), creados con `SerializedObject` por MCP. 22 tests nuevos en `LevelAssetTests` y `LevelCatalogTests`; este último carga el asset real y compara cada nivel con la tabla. 902 de 902, golden idéntico. El juego todavía no usa el catálogo (tarea 8).
 8. **El bootstrap juega el catálogo:** siempre el nivel 1, con su velocidad; se borran los campos del tablero y de la velocidad. El catálogo se asigna en la escena desde el editor. Playtest: se juega EL PATIO.
    **Hecha (2026-12-23, playtest aprobado):** `GameBootstrap` pierde `_gridWidth/_gridHeight`, `_initialLength/_initialDirection` y los tres de velocidad, y gana `_levelCatalog`. `Awake` convierte el catálogo una vez; si falta o tiene errores, los loguea todos y el bootstrap se apaga. `BuildNewGame` arma víbora, spawner y `GameLoop` con el tablero, la salida, el objetivo y la primera manzana del nivel; la velocidad sale de su curva. El catálogo se asignó en la escena con `SerializedObject` y se guardó con el editor (la escena no tenía cambios pendientes); el diff es solo los 7 campos viejos por el nuevo. 902 de 902, golden idéntico. En Play: EL PATIO centrado (origen 11, 5 en celdas), la víbora come la primera manzana en línea recta y choca. Ganar todavía muestra `GANASTE` en el HUD y Enter reinicia el mismo nivel (los estados nuevos son la tarea 10). El HUD sigue arriba del cuadro y el récord sigue activo (se van en tareas siguientes).
+   **Ajuste (2026-12-23, playtest aprobado):** Julián pidió que los niveles usen el cuadro: los 8 mapas se rehicieron a cuadro completo (decisión 4b), con las manzanas y el largo de LA CELDA recalculados con el agente game-designer y el pasillo de 2 de DOS SALAS subido a las filas 4-5 para que el atajo ahorre. `LevelCatalogTests` suma que cada nivel toque un borde y quede centrado parejo.
 9. **`LevelProgression`** con un repositorio falso, y **`JsonProgressRepository`** con sus tests de archivo.
 10. **Estados nuevos en `GameStateMachine`**, más el cableado sin animación: ganar → cartel quieto → Enter → nivel siguiente; el último vuelve al menú. Playtest de los 8 niveles en orden.
 11. **Muerte:** bloqueo de 300 ms para Enter y Escape, reintento del mismo nivel y REINICIAR NIVEL en la pausa.
@@ -653,9 +719,10 @@ Cada tarea deja el juego jugable y termina con los tests en verde.
 | El `TextArea` usa una fuente proporcional y dibujar el mapa en el Inspector es incómodo | Al crear los niveles en la tarea 7. Si molesta, la tarea 18 |
 | Unity serializa el mapa como un string con `\n` y el diff de git es feo | Ver el `.asset` en la tarea 7. Plan B: `TextAsset` `.txt` |
 | La intro corta pinta el marco grande sobre un nivel chico | Playtest de la tarea 16 |
-| Demasiado fácil: la ocupación final es del 3 al 6 % | Playtest: si la mediana es 0 muertes en los niveles 3 a 6, subir las manzanas antes que la velocidad |
-| LA CELDA frustra (largo 6 en 14×9) | Más de 5 muertes: largo 4, o pasarla al puesto 6 |
-| El atajo de 1 de ancho de DOS SALAS se siente injusto | Muertes adentro del pasillo: llevarlo a 2 |
+| Demasiado fácil: salvo LA CELDA, la ocupación final es del 1 al 6 % y el juego se vuelve esquivar paredes | Playtest: contar muertes contra uno mismo y contra la pared en los niveles 6 a 8. Si menos del 20 % son contra uno mismo, +4 manzanas antes de tocar la velocidad |
+| Caminatas largas en EL PATIO y LA DONA (3-4 s de promedio, viajes de 7 s) | Si el jugador dice "lento" o más del 20 % de los tramos pasa de 5 s: base +0,5 en ese nivel |
+| LA CELDA frustra (24 manzanas y largo 8 en 10×25; es la más larga de su tramo) | Más de 5 muertes de mediana: 20 manzanas; si no alcanza, largo 6 |
+| El atajo de 1 de ancho de DOS SALAS se siente injusto: a 12 pasos/s la boca deja 83 ms para doblar | Muertes en la entrada o adentro del pasillo: tope 11; si no alcanza, llevarlo a 2 |
 | Sin récord no hay motivo para rejugar | Después de ganar, ¿vuelve a jugar? Un récord por nivel queda fuera de alcance |
 | Un nivel denso pasa la reserva de TMP | Tarea 19, con el Profiler |
 

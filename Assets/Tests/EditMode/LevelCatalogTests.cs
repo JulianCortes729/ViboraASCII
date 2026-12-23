@@ -79,13 +79,13 @@ namespace Vibora.Core.Tests
         }
 
         // #, nombre, ancho, alto, transitables, manzanas, base, + por manzana, tope, largo, mira
-        [TestCase(1, "EL PATIO", 24, 14, 336, 6, 7f, 0.10f, 8f, 3, Direction.Right)]
-        [TestCase(2, "LA CRUZ", 30, 20, 336, 10, 8f, 0.15f, 10f, 3, Direction.Up)]
-        [TestCase(3, "LA DONA", 32, 20, 512, 12, 8f, 0.20f, 11f, 3, Direction.Right)]
-        [TestCase(4, "LA ESCUADRA", 36, 22, 265, 12, 7.5f, 0.20f, 10f, 3, Direction.Down)]
-        [TestCase(5, "LA CELDA", 14, 9, 126, 12, 6f, 0.10f, 7.5f, 6, Direction.Right)]
-        [TestCase(6, "DOS SALAS", 38, 18, 402, 16, 9f, 0.20f, 12f, 3, Direction.Right)]
-        [TestCase(7, "EL PEINE", 36, 19, 426, 18, 9f, 0.25f, 13f, 4, Direction.Right)]
+        [TestCase(1, "EL PATIO", 42, 25, 1050, 9, 7f, 0.10f, 8f, 3, Direction.Right)]
+        [TestCase(2, "LA CRUZ", 38, 25, 502, 14, 8f, 0.15f, 10f, 3, Direction.Up)]
+        [TestCase(3, "LA DONA", 40, 25, 780, 16, 8f, 0.20f, 11f, 3, Direction.Right)]
+        [TestCase(4, "LA ESCUADRA", 42, 25, 310, 14, 7.5f, 0.20f, 10f, 3, Direction.Down)]
+        [TestCase(5, "LA CELDA", 10, 25, 250, 24, 6f, 0.10f, 7.5f, 8, Direction.Down)]
+        [TestCase(6, "DOS SALAS", 46, 21, 558, 18, 9f, 0.20f, 12f, 3, Direction.Right)]
+        [TestCase(7, "EL PEINE", 46, 25, 724, 20, 9f, 0.25f, 13f, 4, Direction.Right)]
         [TestCase(8, "LA FORTALEZA", 40, 25, 820, 24, 10f, 0.25f, 15f, 6, Direction.Right)]
         public void CadaNivelDelJuego_CoincideConLaTablaDeLaSpec(
             int number, string name, int width, int height, int walkable, int target,
@@ -107,6 +107,26 @@ namespace Vibora.Core.Tests
             Assert.AreEqual(length, level.InitialLength, "el largo");
             Assert.AreEqual(direction, level.StartDirection, "hacia dónde mira");
             Assert.IsNotNull(level.FirstFood, "los 8 niveles traen su primera manzana");
+        }
+
+        // 📖 Pedido de Julián (2026-12-23): cada nivel usa el cuadro, tocando todo el ancho o
+        //    todo el alto. Con ancho par y alto impar el negro que sobra queda igual a los dos
+        //    lados (el centrado usa floor): si no, el nivel se ve corrido una celda, como en B03.
+        [Test]
+        public void CadaNivelDelJuego_TocaTodoElAnchoOTodoElAltoYQuedaCentradoParejo()
+        {
+            var levels = new List<LevelDefinition>();
+            LoadRealCatalog().TryGetDefinitions(levels, new List<string>());
+
+            foreach (LevelDefinition level in levels)
+            {
+                int width = level.Grid.Width;
+                int height = level.Grid.Height;
+
+                Assert.IsTrue(width == 46 || height == 25, $"{level.Name} mide {width}×{height}: no toca ningún borde del cuadro");
+                Assert.AreEqual(0, width % 2, $"{level.Name}: con ancho impar queda corrido media celda");
+                Assert.AreEqual(1, height % 2, $"{level.Name}: con alto par queda corrido media fila");
+            }
         }
 
         // ---------------- catálogos armados en el test ----------------
