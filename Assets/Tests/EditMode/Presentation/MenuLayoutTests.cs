@@ -25,6 +25,7 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(26, _layout.HelpRow);
         }
 
+        [TestCase(96, 27, 6, 0)]   // el cuadro del juego desde la tarea 0 de la spec de niveles
         [TestCase(100, 31, 8, 2)]
         [TestCase(88, 27, 2, 0)]
         [TestCase(86, 28, 0, 0)]   // corrimiento impar (1): se redondea a par
@@ -36,6 +37,20 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(offsetX, layout.OffsetX);
             Assert.AreEqual(offsetY, layout.OffsetY);
             Assert.AreEqual(0, layout.PanelLeftColumn % 2, "el borde tiene que caer en columna par");
+        }
+
+        // 📖 El panel ocupa de la columna PanelLeft a PanelRight + 1 (cada '#' son 2 caracteres):
+        //    centrado es que sobre lo mismo a los dos lados.
+        [TestCase(84)]
+        [TestCase(96)]
+        public void ElPanel_QuedaCentradoALoAncho(int columns)
+        {
+            var layout = new MenuLayout(columns, 27);
+
+            int leftGap = layout.PanelLeftColumn;
+            int rightGap = columns - 1 - (layout.PanelRightColumn + 1);
+
+            Assert.AreEqual(leftGap, rightGap);
         }
 
         [Test]

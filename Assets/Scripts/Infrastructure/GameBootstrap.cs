@@ -18,7 +18,10 @@ namespace Vibora.Infrastructure
     public sealed class GameBootstrap : MonoBehaviour
     {
         [Header("Tablero (en celdas)")]
-        [SerializeField, Range(8, 120)] private int _gridWidth = 40;
+        // 📖 46×25 más el marco da un cuadro de 96×27 caracteres: con Cascadia Mono es la
+        //    proporción de 16:9 y llena una pantalla de 1920×1080 (con 40, 84×27, sobraba negro).
+        [Tooltip("Con 46 de ancho y 25 de alto el cuadro llena una pantalla 16:9.")]
+        [SerializeField, Range(8, 120)] private int _gridWidth = 46;
         [SerializeField, Range(8, 80)] private int _gridHeight = 25;
 
         [Header("Víbora inicial")]
@@ -220,7 +223,9 @@ namespace Vibora.Infrastructure
             if (_renderer == null || _inputReader == null)
                 return MenuPointer.None;
 
-            bool hasCell = _renderer.TryGetCellAt(pointer, out int row, out int column);
+            // 📖 B04: solo la banda de las letras, no el aire entre líneas: si no, cada ítem
+            //    se iluminaba unos 10 px antes de que el mouse llegara a su palabra.
+            bool hasCell = _renderer.TryGetLetterAt(pointer, out int row, out int column);
             return new MenuPointer(moved, hasCell, row, column, _inputReader.ClickPressedThisFrame, _inputReader.ClickReleasedThisFrame);
         }
 

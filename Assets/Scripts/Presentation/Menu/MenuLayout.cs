@@ -23,7 +23,8 @@ namespace Vibora.Presentation
     /// 📖 Las posiciones son las de la sección "Pantallas" de docs/specs/sistema-de-menus.md,
     /// pensadas para el cuadro de 84×27. Si el tablero se configura más grande o más chico,
     /// todo se corre para quedar centrado (<see cref="OffsetX"/>, <see cref="OffsetY"/>); lo
-    /// que no entra se recorta solo en el canvas, sin errores.
+    /// que no entra se recorta solo en el canvas, sin errores. El juego usa 96×27 (llena una
+    /// pantalla 16:9), así que todo va 6 columnas más a la derecha que en la spec.
     /// Todos los textos viven acá, como constantes: el test de la regla 20 los revisa.
     /// </remarks>
     public sealed class MenuLayout

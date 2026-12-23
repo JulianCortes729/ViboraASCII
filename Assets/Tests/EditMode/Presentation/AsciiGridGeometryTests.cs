@@ -54,6 +54,53 @@ namespace Vibora.Presentation.Tests
             }
         }
 
+        // ---------------- banda de las letras (B04) ----------------
+
+        // La misma grilla, con la línea base 15 debajo del borde de arriba de cada fila y
+        // mayúsculas de 8 de alto: en la fila 0 (de 30 a 10) las letras van de 15 a 23.
+        private static readonly AsciiGridGeometry Lettered = new AsciiGridGeometry(-20f, 30f, 10f, 20f, 4, 3, 15f, 8f);
+
+        [TestCase(19f, 0)]     // en el medio de las letras de la fila 0
+        [TestCase(15f, 0)]     // justo en la línea base
+        [TestCase(23f, 0)]     // justo en el alto de las mayúsculas
+        [TestCase(-1f, 1)]     // en las letras de la fila 1 (de -5 a 3)
+        public void SobreLasLetras_DaSuCelda(float y, int row)
+        {
+            Assert.IsTrue(Lettered.TryHitLetters(-15f, y, out int hitRow, out int hitColumn));
+            Assert.AreEqual((row, 0), (hitRow, hitColumn));
+        }
+
+        [TestCase(28f)]    // aire de arriba de la fila 0
+        [TestCase(12f)]    // aire de abajo de la fila 0: con TryHit ya es la fila 0
+        [TestCase(8f)]     // aire de arriba de la fila 1
+        public void EnElAireEntreLineas_NoDaNada(float y)
+        {
+            Assert.IsTrue(Lettered.TryHit(-15f, y, out _, out _), "la celda entera sí lo cuenta");
+            Assert.IsFalse(Lettered.TryHitLetters(-15f, y, out int row, out int column));
+            Assert.AreEqual((-1, -1), (row, column));
+        }
+
+        [Test]
+        public void SinAltoDeMayusculas_LaBandaEsLaFilaEntera()
+        {
+            Assert.IsTrue(Grid.TryHitLetters(-15f, 28f, out int row, out int column));
+            Assert.AreEqual((0, 0), (row, column));
+            Assert.IsFalse(Grid.TryHitLetters(1000f, 0f, out _, out _));
+        }
+
+        [Test]
+        public void FromLines_LaBandaArrancaEnLaLineaBase()
+        {
+            // Filas de 20 (de 100 a -420 en 26 saltos); la fila 0 va de 115 a 95 y su línea base es 100.
+            var geometry = AsciiGridGeometry.FromLines(0f, 840f, 84, 100f, -420f, 15f, 5f, 27, capHeight: 11f);
+
+            Assert.IsTrue(geometry.TryHitLetters(5f, 100f, out int row, out _), "la línea base de la fila 0");
+            Assert.AreEqual(0, row);
+            Assert.IsTrue(geometry.TryHitLetters(5f, 111f, out _, out _), "el alto de las mayúsculas");
+            Assert.IsFalse(geometry.TryHitLetters(5f, 99f, out _, out _), "apenas bajo la línea base");
+            Assert.IsFalse(geometry.TryHitLetters(5f, 112f, out _, out _), "apenas sobre las mayúsculas");
+        }
+
         // ---------------- FromLines ----------------
 
         [Test]

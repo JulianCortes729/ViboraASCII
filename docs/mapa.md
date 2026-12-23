@@ -11,7 +11,8 @@ El clásico juego de la víbora, dibujado **enteramente con caracteres ASCII** s
 componente de texto (TextMeshPro). No hay sprites ni tilemaps: el tablero, la víbora, la
 manzana, el marco, el HUD y los menús son glifos de una fuente monoespaciada, coloreados con
 etiquetas `<color=#hex>` dentro de un solo string. Cada celda del tablero ocupa 2 caracteres
-(así queda cuadrada), en un cuadro de 84×27. La víbora acelera a medida que come, guarda el
+(así queda cuadrada), en un cuadro de 96×27 (tablero de 46×25 más el marco), que con Cascadia Mono
+es la proporción de 16:9 y llena una pantalla de 1920×1080. La víbora acelera a medida que come, guarda el
 récord y el volumen en disco, suena con clips generados por código (sin assets de audio) y
 tira un rayo en cruz al comer. Ganar es llenar el tablero entero.
 

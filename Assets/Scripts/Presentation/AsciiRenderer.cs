@@ -22,7 +22,8 @@ namespace Vibora.Presentation
     {
         // 📖 Cuántos caracteres de texto con tags se reservan por cada carácter del cuadro. Medido
         //    con el cuadro de 84×27: la intro llega a 4.400 y una víbora enredada de 300, a 8.800.
-        //    Con 4 son 9.072, unos 3,3 MB. El peor caso teórico (24) costaría 20 MB y no pasa nunca.
+        //    Con 4 son 9.072, unos 3,3 MB; con el de 96×27 del juego, 10.368 y unos 3,9 MB. El
+        //    peor caso teórico (24) costaría más de 20 MB y no pasa nunca.
         private const int ReservedPerCharacter = 4;
 
         [SerializeField] private AsciiPalette? _palette;
@@ -140,8 +141,32 @@ namespace Vibora.Presentation
         /// <returns>false si el punto cae fuera del cuadro o todavía no se dibujó nada.</returns>
         public bool TryGetCellAt(Vector2 screenPosition, out int row, out int column)
         {
+            if (TryGetLocalPoint(screenPosition, out Vector2 local))
+                return _geometry.TryHit(local.x, local.y, out row, out column);
+
             row = -1;
             column = -1;
+            return false;
+        }
+
+        /// <summary>
+        /// Como <see cref="TryGetCellAt"/>, pero a lo alto cuenta solo la banda de las
+        /// mayúsculas: en el aire entre dos líneas no hay nada. Para el mouse de los menús (B04).
+        /// </summary>
+        public bool TryGetLetterAt(Vector2 screenPosition, out int row, out int column)
+        {
+            if (TryGetLocalPoint(screenPosition, out Vector2 local))
+                return _geometry.TryHitLetters(local.x, local.y, out row, out column);
+
+            row = -1;
+            column = -1;
+            return false;
+        }
+
+        /// <summary>Un punto de la pantalla en coordenadas locales del rect, con la geometría al día.</summary>
+        private bool TryGetLocalPoint(Vector2 screenPosition, out Vector2 local)
+        {
+            local = default;
 
             if (_frame == null)
                 return false;
@@ -157,10 +182,7 @@ namespace Vibora.Presentation
             Canvas? canvas = _label.canvas;
             Camera? eventCamera = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
 
-            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_label.rectTransform, screenPosition, eventCamera, out Vector2 local))
-                return false;
-
-            return _geometry.TryHit(local.x, local.y, out row, out column);
+            return RectTransformUtility.ScreenPointToLocalPointInRectangle(_label.rectTransform, screenPosition, eventCamera, out local);
         }
 
         /// <summary>
@@ -228,8 +250,9 @@ namespace Vibora.Presentation
         }
 
         /// <summary>
-        /// Pone el fontSize más grande con el que el cuadro entra completo en el rect, y el
-        /// margen izquierdo que lo centra a lo ancho. Pública para que los tests de la
+        /// Pone el fontSize más grande con el que lo que se ve del cuadro entra en el rect, y
+        /// el margen izquierdo que lo centra a lo ancho (sin contar el espacio de relleno del
+        /// final de cada fila). Pública para que los tests de la
         /// geometría midan con exactamente el mismo ajuste.
         /// </summary>
         /// <param name="context">Para los mensajes de error en la consola (opcional).</param>
@@ -254,15 +277,21 @@ namespace Vibora.Presentation
             float charWidthRatio = sample.glyph.metrics.horizontalAdvance / pointSize;
             float lineHeightRatio = font.faceInfo.lineHeight / pointSize;
 
+            // 📖 B03: cada fila termina en "# ": la última columna es el espacio de relleno de la
+            //    celda del marco y nunca se ve. Se ajusta y se centra lo que se ve; ese espacio
+            //    queda fuera del rect (el TMP no corta: overflow). Centrando las 96 columnas,
+            //    sobraba un carácter de negro solo a la derecha y el mapa parecía torcido.
+            int drawnColumns = Mathf.Max(1, columns - (BoardLayer.CharsPerCell - 1));
+
             Rect rect = label.rectTransform.rect;
-            float byWidth = rect.width / (columns * charWidthRatio);
+            float byWidth = rect.width / (drawnColumns * charWidthRatio);
             float byHeight = rect.height / (rows * lineHeightRatio);
             float fontSize = Mathf.Min(byWidth, byHeight);
 
             // 📖 Lo que sobra a lo ancho se reparte a los dos lados. Como el fontSize es el
-            //    mínimo de los dos, el bloque nunca es más ancho que el rect: el margen no
+            //    mínimo de los dos, lo que se ve nunca es más ancho que el rect: el margen no
             //    puede dar negativo.
-            float blockWidth = columns * charWidthRatio * fontSize;
+            float blockWidth = drawnColumns * charWidthRatio * fontSize;
             float sideMargin = Mathf.Max(0f, (rect.width - blockWidth) / 2f);
 
             label.fontSize = fontSize;

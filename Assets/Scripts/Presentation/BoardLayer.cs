@@ -39,7 +39,7 @@ namespace Vibora.Presentation
         /// <summary>Cuántas celdas de marco hay de cada lado: 1 o 0.</summary>
         public int Border { get; }
 
-        /// <summary>Columnas de texto que ocupa la capa. Con el tablero de 40 y marco, 84.</summary>
+        /// <summary>Columnas de texto que ocupa la capa. Con el tablero del juego (46) y marco, 96.</summary>
         public int Columns => (_grid.Width + 2 * Border) * CharsPerCell;
 
         /// <summary>Filas de texto que ocupa la capa. Con el tablero de 25 y marco, 27.</summary>

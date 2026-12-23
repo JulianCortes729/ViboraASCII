@@ -509,24 +509,41 @@ namespace Vibora.Presentation.Tests
 
         // 📖 Lo último que muestra la intro tiene que ser idéntico al menú armado: si no, al
         //    terminar se vería un salto.
-        [Test]
-        public void Intro_AlTerminar_EsIgualAlMenuArmado()
+        // 📖 46 es el tablero del juego desde el cuadro de 96×27 (tarea 0 de la spec de niveles);
+        //    40 es el de 84×27, con el que se armaron los menús.
+        [TestCase(40)]
+        [TestCase(46)]
+        public void Intro_AlTerminar_EsIgualAlMenuArmado(int boardWidth)
         {
-            var intro = new IntroTimeline(IntroTimings(), 42, 27);
-            intro.Start();
+            AssertIntroEndsLikeBuiltMenu(boardWidth, intro => intro.Start());
+        }
+
+        /// <summary>
+        /// Arma un cuadro del tamaño del tablero, salta la intro hasta el final y la compara con
+        /// el menú armado, carácter por carácter.
+        /// </summary>
+        private void AssertIntroEndsLikeBuiltMenu(int boardWidth, System.Action<IntroTimeline> start)
+        {
+            var board = new BoardLayer(new GridModel(boardWidth, 25), _palette, drawBorder: true);
+            var layout = new MenuLayout(board.Columns, board.Rows);
+            var layer = new MenuLayer(layout, _palette);
+
+            var intro = new IntroTimeline(IntroTimings(), layout);
+            start(intro);
             intro.Skip();
-            Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
+            var actual = new AsciiCanvas(board.Columns, board.Rows);
+            layer.Draw(actual, new StubMenuView(MenuScreen.Main) { Intro = intro }, _board, 12);
 
-            var expected = new AsciiCanvas(_canvas.Width, _canvas.Height);
-            new BoardLayer(new GridModel(40, 25), _palette, drawBorder: true).DrawEmpty(expected);
-            _layer.Draw(expected, new StubMenuView(MenuScreen.Main), _board, 12);
+            var expected = new AsciiCanvas(board.Columns, board.Rows);
+            board.DrawEmpty(expected);
+            layer.Draw(expected, new StubMenuView(MenuScreen.Main), _board, 12);
 
-            for (int row = 0; row < _canvas.Height; row++)
+            for (int row = 0; row < expected.Height; row++)
             {
-                for (int column = 0; column < _canvas.Width; column++)
+                for (int column = 0; column < expected.Width; column++)
                 {
-                    Assert.AreEqual(expected.GlyphAt(column, row), _canvas.GlyphAt(column, row), $"glifo en ({column}, {row})");
-                    Assert.AreEqual(expected.KindAt(column, row), _canvas.KindAt(column, row), $"color en ({column}, {row})");
+                    Assert.AreEqual(expected.GlyphAt(column, row), actual.GlyphAt(column, row), $"glifo en ({column}, {row})");
+                    Assert.AreEqual(expected.KindAt(column, row), actual.KindAt(column, row), $"color en ({column}, {row})");
                 }
             }
         }
@@ -680,26 +697,11 @@ namespace Vibora.Presentation.Tests
                 StringAssert.DoesNotContain("x", Text(2, row, _canvas.Width - 4), $"fila {row}");
         }
 
-        [Test]
-        public void IntroCorta_AlTerminar_EsIgualAlMenuArmado()
+        [TestCase(40)]
+        [TestCase(46)]
+        public void IntroCorta_AlTerminar_EsIgualAlMenuArmado(int boardWidth)
         {
-            var intro = new IntroTimeline(IntroTimings(), 42, 27);
-            intro.StartShort(MenuScreen.ConfirmQuitToMenu);
-            intro.Skip();
-            Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
-
-            var expected = new AsciiCanvas(_canvas.Width, _canvas.Height);
-            new BoardLayer(new GridModel(40, 25), _palette, drawBorder: true).DrawEmpty(expected);
-            _layer.Draw(expected, new StubMenuView(MenuScreen.Main), _board, 12);
-
-            for (int row = 0; row < _canvas.Height; row++)
-            {
-                for (int column = 0; column < _canvas.Width; column++)
-                {
-                    Assert.AreEqual(expected.GlyphAt(column, row), _canvas.GlyphAt(column, row), $"glifo en ({column}, {row})");
-                    Assert.AreEqual(expected.KindAt(column, row), _canvas.KindAt(column, row), $"color en ({column}, {row})");
-                }
-            }
+            AssertIntroEndsLikeBuiltMenu(boardWidth, intro => intro.StartShort(MenuScreen.ConfirmQuitToMenu));
         }
     }
 }

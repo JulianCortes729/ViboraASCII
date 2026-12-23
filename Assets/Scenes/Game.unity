@@ -253,7 +253,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8d1cacf50c82b1542a9c53822a33e9f7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Vibora.Infrastructure::Vibora.Infrastructure.GameBootstrap
-  _gridWidth: 40
+  _gridWidth: 46
   _gridHeight: 25
   _initialLength: 3
   _initialDirection: 1
@@ -494,6 +494,47 @@ MonoBehaviour:
   _durationClipEat: 0.06
   _durationClipRecord: 0.25
   _durationClipDead: 0.4
+  _toneMove:
+    _frequency: 660
+    _duration: 0.02
+    _volume: 0.5
+  _toneBack:
+    _frequency: 440
+    _duration: 0.05
+    _volume: 0.8
+  _toneOpenPause:
+    _frequency: 330
+    _duration: 0.05
+    _volume: 0.8
+  _toneOpenConfirm:
+    _frequency: 260
+    _duration: 0.1
+    _volume: 0.8
+  _toneVolumeLimit:
+    _frequency: 220
+    _duration: 0.03
+    _volume: 0.6
+  _toneIntroFrameTick:
+    _frequency: 1760
+    _duration: 0.012
+    _volume: 0.25
+  _toneIntroFrameClose:
+    _frequency: 330
+    _duration: 0.04
+    _volume: 0.8
+  _toneIntroPanelSplit:
+    _frequency: 440
+    _duration: 0.04
+    _volume: 0.8
+  _toneIntroLetter:
+    _frequency: 660
+    _duration: 0.015
+    _volume: 0.4
+  _introLetterStepHz: 44
+  _toneIntroGlitch:
+    _frequency: 110
+    _duration: 0.03
+    _volume: 0.8
 --- !u!82 &1143531593
 AudioSource:
   m_ObjectHideFlags: 0
@@ -639,6 +680,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Vibora.Presentation::Vibora.Presentation.AsciiRenderer
   _palette: {fileID: 11400000, guid: 4d36eeab71f45024ebb1d37e95dc1669, type: 2}
   _drawBorder: 1
+  _showPointerCell: 0
 --- !u!114 &1261318480
 MonoBehaviour:
   m_ObjectHideFlags: 0

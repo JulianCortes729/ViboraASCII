@@ -158,8 +158,9 @@ namespace Vibora.Presentation.Tests
                 row, column, marker.character, "marcador");
         }
 
-        // 📖 Alineado a la izquierda, el centrado lo hace el margen de FitToRect: el bloque
-        //    tiene que quedar a la misma distancia de los dos bordes del rect.
+        // 📖 Alineado a la izquierda, el centrado lo hace el margen de FitToRect: lo que se ve
+        //    tiene que quedar a la misma distancia de los dos bordes del rect. La última columna
+        //    es el espacio de relleno del marco y no cuenta (B03).
         [TestCase(1920f, 1080f)]
         [TestCase(1280f, 1024f)]
         [TestCase(1000.5f, 700.3f)]
@@ -167,9 +168,10 @@ namespace Vibora.Presentation.Tests
         {
             AsciiGridGeometry geometry = Measure(width, height);
             Rect rect = _label.rectTransform.rect;
+            int drawnColumns = geometry.Columns - 1;
 
             float leftGap = geometry.Left - rect.xMin;
-            float rightGap = rect.xMax - (geometry.Left + geometry.Columns * geometry.ColumnWidth);
+            float rightGap = rect.xMax - (geometry.Left + drawnColumns * geometry.ColumnWidth);
 
             Assert.GreaterOrEqual(leftGap, -0.01f, "el bloque se sale por la izquierda");
             Assert.AreEqual(leftGap, rightGap, geometry.ColumnWidth * 0.05f, "no está centrado a lo ancho");
@@ -196,6 +198,120 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(full.Top, blank.Top, tolerance, "arriba");
             Assert.AreEqual(full.ColumnWidth, blank.ColumnWidth, tolerance, "ancho de columna");
             Assert.AreEqual(full.RowHeight, blank.RowHeight, tolerance, "alto de fila");
+        }
+
+        // 📖 Tarea 0 de la spec de niveles: 96×27 es la proporción de 16:9 con Cascadia Mono, así
+        //    que llena 1920×1080. El de 84×27 dejaba ~113 px negros de cada lado.
+        [TestCase(46, 0.99f)]
+        [TestCase(40, 0.85f)]
+        public void ElCuadro_OcupaElAnchoDeUnaPantallaDe1920x1080(int boardWidth, float minimumWidthShare)
+        {
+            var grid = new GridModel(boardWidth, 25);
+            var frame = new AsciiFrame(grid, _palette, drawBorder: true);
+            frame.Compose(new StubBoard(grid) { SnakeHead = new GridPos(3, 3), Body = new[] { new GridPos(3, 3) } }, 0, null, headVisible: true);
+
+            _label.rectTransform.sizeDelta = new Vector2(1920f, 1080f);
+            Assert.IsTrue(AsciiRenderer.FitToRect(_label, frame.Canvas.Width, frame.Canvas.Height));
+            _label.SetText(frame.Text);
+            _label.ForceMeshUpdate();
+            Assert.IsTrue(TmpGridGeometry.TryRead(_label.textInfo, frame.Canvas.Width, frame.Canvas.Height, out AsciiGridGeometry geometry));
+
+            // 📖 Sin la última columna, que es el espacio de relleno del marco (B03).
+            float width = (geometry.Columns - 1) * geometry.ColumnWidth;
+            float height = geometry.Rows * geometry.RowHeight;
+
+            Assert.GreaterOrEqual(width, 1920f * minimumWidthShare, $"ocupa {width:0} px de ancho");
+            Assert.LessOrEqual(width, 1920.5f, "no se sale a lo ancho");
+            Assert.LessOrEqual(height, 1080.5f, "no se sale a lo alto");
+            Assert.GreaterOrEqual(height, 1080f * 0.99f, $"ocupa {height:0} px de alto");
+
+            // 📖 El mouse tiene que acertar los cuatro rincones del cuadro.
+            int lastColumn = frame.Canvas.Width - 1;
+            int lastRow = frame.Canvas.Height - 1;
+            AssertHit(geometry, geometry.CenterX(0), geometry.CenterY(0), 0, 0, '#', "arriba a la izquierda");
+            AssertHit(geometry, geometry.CenterX(lastColumn), geometry.CenterY(0), 0, lastColumn, ' ', "arriba a la derecha");
+            AssertHit(geometry, geometry.CenterX(0), geometry.CenterY(lastRow), lastRow, 0, '#', "abajo a la izquierda");
+            AssertHit(geometry, geometry.CenterX(lastColumn), geometry.CenterY(lastRow), lastRow, lastColumn, ' ', "abajo a la derecha");
+        }
+
+        // 📖 B03: cada fila termina en "# " (el espacio es el relleno de la celda del marco).
+        //    Si se centran las 96 columnas, ese espacio invisible queda como una franja negra
+        //    solo a la derecha y el mapa parece torcido. Se mide lo que TMP dibuja de verdad.
+        [TestCase(1920f, 1080f)]
+        [TestCase(2560f, 1440f)]
+        [TestCase(1000.5f, 700.3f)]
+        public void LoQueSeVe_QuedaCentradoEnElRect(float width, float height)
+        {
+            var grid = new GridModel(46, 25);
+            var frame = new AsciiFrame(grid, _palette, drawBorder: true);
+            frame.Compose(new StubBoard(grid) { SnakeHead = new GridPos(3, 3), Body = new[] { new GridPos(3, 3) } }, 0, null, headVisible: true);
+
+            _label.rectTransform.sizeDelta = new Vector2(width, height);
+            Assert.IsTrue(AsciiRenderer.FitToRect(_label, frame.Canvas.Width, frame.Canvas.Height));
+            _label.SetText(frame.Text);
+            _label.ForceMeshUpdate();
+
+            TMP_TextInfo info = _label.textInfo;
+            float inkLeft = float.MaxValue;
+            float inkRight = float.MinValue;
+
+            for (int i = 0; i < info.characterCount; i++)
+            {
+                if (!info.characterInfo[i].isVisible)
+                    continue;
+
+                inkLeft = Mathf.Min(inkLeft, info.characterInfo[i].bottomLeft.x);
+                inkRight = Mathf.Max(inkRight, info.characterInfo[i].topRight.x);
+            }
+
+            Rect rect = _label.rectTransform.rect;
+            float leftGap = inkLeft - rect.xMin;
+            float rightGap = rect.xMax - inkRight;
+
+            Assert.GreaterOrEqual(leftGap, -0.5f, "lo dibujado se sale por la izquierda");
+            Assert.GreaterOrEqual(rightGap, -0.5f, "lo dibujado se sale por la derecha");
+            Assert.AreEqual(leftGap, rightGap, 2f, $"sobran {leftGap:0.0} px a la izquierda y {rightGap:0.0} a la derecha");
+        }
+
+        // 📖 B04: la fila de texto es más alta que las mayúsculas (lo demás es aire entre
+        //    líneas). Si toda la fila contara, SALIR se iluminaba unos 10 px antes de que el
+        //    mouse llegara a la palabra. Para el mouse de los menús cuenta solo la banda de
+        //    las letras: tiene que contener a cada mayúscula y dejar afuera el aire.
+        [TestCase(1920f, 1080f)]
+        [TestCase(2560f, 1377f)]
+        [TestCase(1000.5f, 700.3f)]
+        public void LaBandaDeLasLetras_TocaLasMayusculasYDejaAfueraElAire(float width, float height)
+        {
+            AsciiGridGeometry geometry = Measure(width, height);
+            TMP_TextInfo info = _label.textInfo;
+            int letters = 0;
+
+            for (int row = 0; row < info.lineCount; row++)
+            {
+                TMP_LineInfo line = info.lineInfo[row];
+
+                for (int column = 0; column < geometry.Columns; column++)
+                {
+                    TMP_CharacterInfo character = info.characterInfo[line.firstCharacterIndex + column];
+
+                    if (!character.isVisible || character.character < 'A' || character.character > 'Z')
+                        continue;
+
+                    letters++;
+                    float x = geometry.CenterX(column);
+                    float middle = (character.bottomLeft.y + character.topRight.y) / 2f;
+                    float margin = geometry.RowHeight * 0.06f;
+
+                    Assert.IsTrue(geometry.TryHitLetters(x, middle, out int hitRow, out int hitColumn), $"'{character.character}' en el medio ({row}, {column})");
+                    Assert.AreEqual((row, column), (hitRow, hitColumn));
+                    Assert.IsTrue(geometry.TryHitLetters(x, character.topRight.y - margin, out _, out _), $"'{character.character}' arriba ({row}, {column})");
+                    Assert.IsTrue(geometry.TryHitLetters(x, character.bottomLeft.y + margin, out _, out _), $"'{character.character}' abajo ({row}, {column})");
+                    Assert.IsFalse(geometry.TryHitLetters(x, character.topRight.y + 2f * margin, out _, out _), $"aire sobre '{character.character}' ({row}, {column})");
+                    Assert.IsFalse(geometry.TryHitLetters(x, character.bottomLeft.y - 2f * margin, out _, out _), $"aire bajo '{character.character}' ({row}, {column})");
+                }
+            }
+
+            Assert.Greater(letters, 20, "el cuadro de prueba tiene que tener texto en mayúsculas");
         }
 
         [Test]
