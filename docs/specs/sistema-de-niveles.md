@@ -483,9 +483,10 @@ Sigue las convenciones del proyecto:
 | `FoodSpawner` | Recorre `WalkableAt` en las dos pasadas, con un solo `Next(libres)`. En un rectángulo elige las mismas celdas que hoy (el golden no cambia). Sigue contando las libres en vez de restar el largo: el día que un obstáculo dinámico ocupe celdas, la cuenta sigue bien |
 | `GameLoop` | Constructor con `int foodTarget = 0` y `GridPos? firstFood = null`. Con 0 se gana llenando el tablero, como hoy. Expone `FoodTarget` |
 | `IBoardView` | Suma `FoodTarget`. `IsWon` pasa a significar "cumplió el nivel" |
-| `LevelDefinition` | Inmutable: `Name`, `Grid`, `Start`, `StartDirection`, `InitialLength`, `FoodTarget`, `FirstFood?`, `Speed` (`SpeedCurve`). Sin lógica |
-| `LevelMapParser` | Estática: texto → máscara, `@` y `0`. Errores con fila y columna |
-| `LevelValidator` | Estática: reglas 6 a 9, todos los errores juntos. El tamaño máximo (46×25) lo pasa quien conoce el cuadro |
+| `LevelDefinition` | Inmutable: `Name`, `Map` (y de él `Grid`, `Start`, `FirstFood?`), `StartDirection`, `InitialLength`, `FoodTarget`, `Speed` (`SpeedCurve`). Sin lógica |
+| `LevelMap` | Lo que sale del texto: `Grid` (la caja de lo que se pisa), `Start` y `FirstFood?` |
+| `LevelMapParser` | Estática: `TryParse(texto, out LevelMap, errores)`. Reglas 1, 2, 3 (recorte a la caja) y 6, porque es el único que ve los caracteres: un mapa con dos `@` no tiene una cabeza que entregar. Errores con fila y columna del texto tal como se escribió, contando desde 1 |
+| `LevelValidator` | Estática: reglas 7 a 9 y el tamaño, todos los errores juntos. El tamaño máximo (46×25) lo pasa quien conoce el cuadro |
 | `LevelProgression` | `Count`, `Current`, `Highest`, `Completed`, `CurrentLevel`, `IsLast`, `HasProgress`. `Select(int)` para CONTINUAR o el nivel 1. `CompleteCurrent()` guarda y devuelve `LevelAdvance { NextLevel, CampaignCompleted }`. Al morir no se toca |
 | `IProgressRepository`, `LevelProgress` | Puerto y struct, como `ISettingsRepository` y `GameSettings` |
 | `GameState` y `StateChange` | Estados `LevelCompleted` y `CampaignCompleted`. Cambios `LevelCompleted`, `CampaignCompleted` y `LevelStarted` |
@@ -618,6 +619,7 @@ Cada tarea deja el juego jugable y termina con los tests en verde.
 1. **Máscara en el tablero:** `GridModel` (máscara, `IsWalkable`, `WalkableAt`), `SnakeModel` (choque y validación) y `FoodSpawner` (lista de transitables). Tests nuevos, más los 736 de hoy y el golden.
    **Hecha (2026-12-23, playtest aprobado):** `GridModel(w, h, walkable)` copia la máscara y precalcula las transitables en orden de filas; `IsWalkable`, `WalkableCount` y `WalkableAt`. `SnakeModel` choca (`HitWall`) con lo que no se pisa, valida cabeza y cuerpo con `IsWalkable` y su buffer mide `WalkableCount`. `FoodSpawner` recorre solo las transitables. 22 tests nuevos (L, cruz con 10.000 semillas, hueco interior); 780 de 780, golden incluido. El juego todavía no usa formas: se ve igual que antes.
 2. **`LevelMapParser` y `LevelDefinition`**, con tests de mapas literales: L, cruz, filas desparejas, `\r\n`, `0`, y errores.
+   **Hecha (2026-12-23):** `LevelMap`, `LevelMapParser` y `LevelDefinition` en `Core/Levels/`. El parser también cubre la regla 6 (una `@`, como mucho un `0`). 24 tests: L, cruz sin contorno, contorno dibujado o no, recorte a la caja, filas cortas, `\r\n`, líneas vacías, EL PATIO de la tabla, y errores con fila y columna (carácter raro, tabulador, sin `@`, dos `@`, dos `0`, nada que se pise, varios juntos). 804 de 804. Todavía no lo usa el juego.
 3. **`LevelValidator`**, con un test por regla.
 4. **Objetivo y primera manzana en `GameLoop`**, más `IBoardView.FoodTarget` (se actualizan los stubs). Golden verde.
 5. **`LevelBackdrop` y `BoardLayer.SetLevel`** centrado, con `AsciiFrame` por tamaño y el helper del golden. El bootstrap sigue con su rectángulo. Golden verde y `Compose` sin memoria.
