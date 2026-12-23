@@ -144,10 +144,10 @@ menú principal solo hay marco y piso. La spec tiene las tablas de cada pantalla
 ## Datos
 
 - **Configuración del juego:** campos `[SerializeField]` de `GameBootstrap` en la escena
-  (tablero, largo inicial, velocidades, semilla fija, volumen por defecto y su curva).
+  (el catálogo de niveles, semilla fija, volumen por defecto y su curva).
 - **Niveles:** `Assets/Levels/` — un `LevelAsset` por nivel (mapa en texto, objetivo, largo,
   dirección y velocidad) y `LevelCatalog.asset` con el orden. Solo se agregan al final. Hasta la
-  tarea 8 de la spec de niveles el juego todavía usa el tablero del `GameBootstrap`.
+  tarea 9 de la spec de niveles se juega siempre el primero (EL PATIO).
 - **Menús:** `Assets/Settings/MenuConfig.asset` — todos los tiempos en milisegundos, más el
   ritmo general de las animaciones.
 - **Presentación:** `Assets/Settings/AsciiPalette.asset` — un glifo y un color por `CellKind`.

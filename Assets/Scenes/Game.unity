@@ -253,13 +253,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8d1cacf50c82b1542a9c53822a33e9f7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Vibora.Infrastructure::Vibora.Infrastructure.GameBootstrap
-  _gridWidth: 46
-  _gridHeight: 25
-  _initialLength: 3
-  _initialDirection: 1
-  _baseTicksPerSecond: 8
-  _speedPerFood: 0.25
-  _maxTicksPerSecond: 18
+  _levelCatalog: {fileID: 11400000, guid: d7eeb9d117469d74bbe621c93e3d34af, type: 2}
   _useFixedSeed: 0
   _seed: 12345
   _defaultSfxVolume: 7

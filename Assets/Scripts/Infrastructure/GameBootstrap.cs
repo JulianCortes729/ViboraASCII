@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using Vibora.Core;
@@ -17,28 +18,11 @@ namespace Vibora.Infrastructure
     [DisallowMultipleComponent]
     public sealed class GameBootstrap : MonoBehaviour
     {
-        [Header("Tablero (en celdas)")]
-        // 📖 El cuadro mide siempre 96×27 caracteres (AsciiFrame.GameColumns y GameRows): la
-        //    proporción de 16:9 con Cascadia Mono. 46×25 más el marco lo llena; un tablero más
-        //    chico se dibuja centrado. Más grande no entra: el rango corta en el máximo.
-        //    🧩 Estos dos campos se van en la tarea 8 de la spec de niveles: el tablero sale del nivel.
-        [Tooltip("Con 46 de ancho y 25 de alto el tablero llena la pantalla. Más chico, queda centrado.")]
-        [SerializeField, Range(8, AsciiFrame.MaxLevelWidth)] private int _gridWidth = 46;
-        [SerializeField, Range(8, AsciiFrame.MaxLevelHeight)] private int _gridHeight = 25;
-
-        [Header("Víbora inicial")]
-        [SerializeField, Range(1, 10)] private int _initialLength = 3;
-        [SerializeField] private Direction _initialDirection = Direction.Right;
-
-        [Header("Velocidad")]
-        [Tooltip("Pasos por segundo al arrancar.")]
-        [SerializeField, Range(1f, 20f)] private float _baseTicksPerSecond = 8f;
-
-        [Tooltip("Cuánto acelera por manzana comida.")]
-        [SerializeField, Range(0f, 2f)] private float _speedPerFood = 0.25f;
-
-        [Tooltip("Techo de velocidad. Sin esto, a las 40 manzanas es injugable.")]
-        [SerializeField, Range(1f, 30f)] private float _maxTicksPerSecond = 18f;
+        [Header("Niveles")]
+        // 📖 El tablero, la víbora inicial, el objetivo y la velocidad son de cada nivel: se
+        //    editan en los LevelAsset de Assets/Levels, no acá.
+        [Tooltip("Los niveles en orden de juego (Assets/Levels/LevelCatalog.asset).")]
+        [SerializeField] private LevelCatalog? _levelCatalog;
 
         [Header("Azar")]
         [Tooltip("Con semilla fija la partida es siempre igual: sirve para reproducir un bug.")]
@@ -63,8 +47,12 @@ namespace Vibora.Infrastructure
         [SerializeField] private SfxPlayer? _sfx;
 
         private GameLoop? _loop;
-        private SpeedCurve? _speed;
-        private GridModel? _grid;
+
+        // 📖 Los niveles ya validados, convertidos una sola vez en Awake. Hasta la tarea 9 de
+        //    la spec de niveles (la progresión) se juega siempre el primero.
+        private readonly List<LevelDefinition> _levels = new List<LevelDefinition>();
+        private LevelDefinition? _level;
+
         private HighScoreTracker? _highScoreTracker;
         private SfxVolume? _sfxVolume;
         private MenuDirector? _menu;
@@ -89,11 +77,25 @@ namespace Vibora.Infrastructure
         //    de que empiece cualquier Start. Por eso el cableado va en Start.
         private void Awake()
         {
-            if (_tickDriver == null || _inputReader == null || _renderer == null)
+            if (_tickDriver == null || _inputReader == null || _renderer == null || _levelCatalog == null)
             {
                 Debug.LogError($"[{nameof(GameBootstrap)}] Faltan referencias en el Inspector. El juego no arranca.", this);
                 enabled = false;
+                return;
             }
+
+            // 📖 Convertir el catálogo no toca otros objetos, así que puede ir en Awake. Un nivel
+            //    roto apaga el juego, como una referencia faltante: jugar un nivel a medias
+            //    escondería el error. LevelCatalogTests impide que llegue al build.
+            var errors = new List<string>();
+            if (!_levelCatalog.TryGetDefinitions(_levels, errors))
+            {
+                Debug.LogError($"[{nameof(GameBootstrap)}] El catálogo {_levelCatalog.name} tiene errores. El juego no arranca.\n{string.Join("\n", errors)}", _levelCatalog);
+                enabled = false;
+                return;
+            }
+
+            _level = _levels[0];
         }
 
         private void OnEnable()
@@ -110,17 +112,13 @@ namespace Vibora.Infrastructure
 
         private void Start()
         {
-            if (_tickDriver == null || _inputReader == null || _renderer == null)
+            if (_tickDriver == null || _inputReader == null || _renderer == null || _level == null)
                 return;
 
-            _speed = new SpeedCurve(_baseTicksPerSecond, _speedPerFood, _maxTicksPerSecond);
-
-            // 📖 El cuadro es siempre de 96×27 y el tablero se dibuja centrado en él. Con
-            //    46×25 lo llena, como antes de los niveles. El tablero se crea una sola vez:
-            //    sus dimensiones no cambian entre partidas.
+            // 📖 El cuadro es siempre de 96×27 y el nivel se dibuja centrado en él, con su
+            //    contorno. La fuente se ajusta una vez; cambiar de nivel no la toca.
             _renderer.Initialize();
-            _grid = new GridModel(_gridWidth, _gridHeight);
-            _renderer.ShowLevel(_grid);
+            _renderer.ShowLevel(_level.Grid);
 
             string scorePath = Path.Combine(Application.persistentDataPath, ScoreFileName);
             _highScoreTracker = new HighScoreTracker(new JsonScoreRepository(scorePath));
@@ -271,25 +269,24 @@ namespace Vibora.Infrastructure
         /// </remarks>
         private void BuildNewGame()
         {
-            if (_grid == null || _speed == null || _tickDriver == null || _inputReader == null || _renderer == null || _highScoreTracker == null)
+            if (_level == null || _tickDriver == null || _inputReader == null || _renderer == null || _highScoreTracker == null)
                 return;
 
-            var start = new GridPos(_gridWidth / 2, _gridHeight / 2);
-            var snake = new SnakeModel(_grid, start, _initialDirection, _initialLength);
+            var snake = new SnakeModel(_level.Grid, _level.Start, _level.StartDirection, _level.InitialLength);
 
             IRandom random = _useFixedSeed ? new SystemRandom(_seed) : new SystemRandom();
-            var spawner = new FoodSpawner(_grid, random);
+            var spawner = new FoodSpawner(_level.Grid, random);
 
             // 📖 Acá se ve la inyección: GameLoop recibe un IInputReader y un IFoodSpawner,
             //    no las clases concretas. No sabe que atrás hay un teclado ni de dónde
-            //    sale el azar.
-            _loop = new GameLoop(snake, _inputReader, spawner);
+            //    sale el azar. El objetivo y la primera manzana son del nivel.
+            _loop = new GameLoop(snake, _inputReader, spawner, _level.FoodTarget, _level.FirstFood);
 
             // 📖 Limpiar el input pendiente: los giros que quedaron encolados mientras
             //    la víbora agonizaba no tienen por qué aplicarse a la partida nueva.
             _inputReader.Clear();
 
-            _tickDriver.TicksPerSecond = _speed.For(0);
+            _tickDriver.TicksPerSecond = _level.Speed.For(0);
 
 
             _needsRedraw = true;
@@ -297,7 +294,7 @@ namespace Vibora.Infrastructure
 
         private void OnTick()
         {
-            if (_loop == null || _renderer == null || _speed == null || _tickDriver == null || _highScoreTracker == null)
+            if (_loop == null || _renderer == null || _level == null || _tickDriver == null || _highScoreTracker == null)
                 return;
 
             int scoreAntes = _loop.Score;
@@ -307,7 +304,7 @@ namespace Vibora.Infrastructure
             // 📖 La velocidad se recalcula desde el score, no se incrementa al comer.
             //    Así no hay estado que se pueda desincronizar: mismo score, misma velocidad,
             //    siempre — incluso después de reiniciar.
-            _tickDriver.TicksPerSecond = _speed.For(_loop.Score);
+            _tickDriver.TicksPerSecond = _level.Speed.For(_loop.Score);
 
             if (comio)
             {
