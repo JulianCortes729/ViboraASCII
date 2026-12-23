@@ -18,11 +18,13 @@ namespace Vibora.Infrastructure
     public sealed class GameBootstrap : MonoBehaviour
     {
         [Header("Tablero (en celdas)")]
-        // 📖 46×25 más el marco da un cuadro de 96×27 caracteres: con Cascadia Mono es la
-        //    proporción de 16:9 y llena una pantalla de 1920×1080 (con 40, 84×27, sobraba negro).
-        [Tooltip("Con 46 de ancho y 25 de alto el cuadro llena una pantalla 16:9.")]
-        [SerializeField, Range(8, 120)] private int _gridWidth = 46;
-        [SerializeField, Range(8, 80)] private int _gridHeight = 25;
+        // 📖 El cuadro mide siempre 96×27 caracteres (AsciiFrame.GameColumns y GameRows): la
+        //    proporción de 16:9 con Cascadia Mono. 46×25 más el marco lo llena; un tablero más
+        //    chico se dibuja centrado. Más grande no entra: el rango corta en el máximo.
+        //    🧩 Estos dos campos se van en la tarea 8 de la spec de niveles: el tablero sale del nivel.
+        [Tooltip("Con 46 de ancho y 25 de alto el tablero llena la pantalla. Más chico, queda centrado.")]
+        [SerializeField, Range(8, AsciiFrame.MaxLevelWidth)] private int _gridWidth = 46;
+        [SerializeField, Range(8, AsciiFrame.MaxLevelHeight)] private int _gridHeight = 25;
 
         [Header("Víbora inicial")]
         [SerializeField, Range(1, 10)] private int _initialLength = 3;
@@ -113,10 +115,12 @@ namespace Vibora.Infrastructure
 
             _speed = new SpeedCurve(_baseTicksPerSecond, _speedPerFood, _maxTicksPerSecond);
 
-            // 📖 El tablero se crea una sola vez: sus dimensiones no cambian entre
-            //    partidas, y recrearlo obligaría a recalcular el fontSize al pedo.
+            // 📖 El cuadro es siempre de 96×27 y el tablero se dibuja centrado en él. Con
+            //    46×25 lo llena, como antes de los niveles. El tablero se crea una sola vez:
+            //    sus dimensiones no cambian entre partidas.
+            _renderer.Initialize();
             _grid = new GridModel(_gridWidth, _gridHeight);
-            _renderer.Initialize(_grid);
+            _renderer.ShowLevel(_grid);
 
             string scorePath = Path.Combine(Application.persistentDataPath, ScoreFileName);
             _highScoreTracker = new HighScoreTracker(new JsonScoreRepository(scorePath));

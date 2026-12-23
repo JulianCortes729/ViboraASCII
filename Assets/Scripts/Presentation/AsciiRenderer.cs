@@ -101,19 +101,46 @@ namespace Vibora.Presentation
         }
 
         /// <summary>
-        /// Ata el renderer a un tablero y calcula el tamaño de fuente que lo hace entrar.
-        /// Lo llama el bootstrap antes del primer Render.
+        /// Arma el cuadro del juego (<see cref="AsciiFrame.GameColumns"/> × <see cref="AsciiFrame.GameRows"/>),
+        /// calcula el tamaño de fuente que lo hace entrar y reserva la memoria de TMP. Lo llama
+        /// el bootstrap una sola vez, antes de <see cref="ShowLevel"/> y del primer Render.
         /// </summary>
-        public void Initialize(GridModel grid)
+        /// <remarks>
+        /// 📖 Tarea 6 de la spec de niveles: el cuadro mide siempre lo mismo, sea cual sea el
+        /// nivel. Así el fontSize, la geometría del mouse y la reserva se calculan una vez y
+        /// cambiar de nivel no mueve nada en pantalla salvo el tablero.
+        /// </remarks>
+        public void Initialize()
         {
             // 📖 Sin paleta no hay nada que dibujar. El error ya lo avisó Awake.
             if (_palette == null)
                 return;
 
-            _frame = new AsciiFrame(grid, _palette, _drawBorder);
+            _frame = new AsciiFrame(AsciiFrame.GameColumns, AsciiFrame.GameRows, _palette, _drawBorder);
             FitToRect(_label, _frame.Canvas.Width, _frame.Canvas.Height, this);
             ReserveCharacters(_label, _frame.Canvas.Width, _frame.Canvas.Height);
             _geometryDirty = true;
+        }
+
+        /// <summary>
+        /// Elige el nivel que se dibuja: centrado en el cuadro, con su contorno. No reajusta la
+        /// fuente ni la geometría del mouse. Reserva memoria (el fondo del nivel): una vez por
+        /// nivel, nunca por cuadro.
+        /// </summary>
+        public void ShowLevel(GridModel grid)
+        {
+            if (_frame == null)
+            {
+                Debug.LogError($"[{nameof(AsciiRenderer)}] ShowLevel sin Initialize.", this);
+                return;
+            }
+
+            // 📖 El validador de niveles ya lo impide; esto cubre un tablero armado a mano
+            //    (el del bootstrap hasta la tarea 8 de la spec de niveles).
+            if (BoardLayer.ColumnsFor(grid, _drawBorder) > _frame.Canvas.Width || BoardLayer.RowsFor(grid, _drawBorder) > _frame.Canvas.Height)
+                Debug.LogWarning($"[{nameof(AsciiRenderer)}] El tablero de {grid.Width}×{grid.Height} no entra en el cuadro de {_frame.Canvas.Width}×{_frame.Canvas.Height}: se va a ver recortado.", this);
+
+            _frame.Board.SetLevel(grid);
         }
 
         /// <summary>
@@ -221,6 +248,12 @@ namespace Vibora.Presentation
             if (_frame == null)
             {
                 Debug.LogError($"[{nameof(AsciiRenderer)}] Render sin Initialize.", this);
+                return;
+            }
+
+            if (_frame.Board.Level == null)
+            {
+                Debug.LogError($"[{nameof(AsciiRenderer)}] Render sin ShowLevel.", this);
                 return;
             }
 

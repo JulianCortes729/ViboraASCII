@@ -89,6 +89,40 @@ namespace Vibora.Presentation.Tests
             Assert.That(() => frame.Compose(loop, 0, menu, headVisible: true), Is.Not.AllocatingGCMemory());
         }
 
+        // 📖 Tarea 6 de la spec de niveles: el cuadro del juego es fijo y el nivel más grande lo llena.
+        [Test]
+        public void ElCuadroDelJuego_Mide96x27YElNivelMasGrandeLoLlena()
+        {
+            Assert.AreEqual((96, 27), (AsciiFrame.GameColumns, AsciiFrame.GameRows));
+            Assert.AreEqual((46, 25), (AsciiFrame.MaxLevelWidth, AsciiFrame.MaxLevelHeight));
+
+            var biggest = new GridModel(AsciiFrame.MaxLevelWidth, AsciiFrame.MaxLevelHeight);
+            Assert.AreEqual(AsciiFrame.GameColumns, BoardLayer.ColumnsFor(biggest, drawBorder: true));
+            Assert.AreEqual(AsciiFrame.GameRows, BoardLayer.RowsFor(biggest, drawBorder: true));
+        }
+
+        // 📖 El juego hasta la tarea 8: cuadro fijo y el tablero de 46×25. Tiene que dar el mismo
+        //    texto que el cuadro justo de antes (el atajo por grilla).
+        [Test]
+        public void ElCuadroFijoConElTableroQueLoLlena_DaElMismoTextoQueElCuadroJusto()
+        {
+            var grid = new GridModel(46, 25);
+            var snake = new SnakeModel(grid, new GridPos(23, 12), Direction.Right, 3);
+            var loop = new GameLoop(snake, new NoInput(), new FoodSpawner(grid, new SystemRandom(3)));
+
+            var fitted = new AsciiFrame(grid, _palette, drawBorder: true);
+            var fixedFrame = new AsciiFrame(AsciiFrame.GameColumns, AsciiFrame.GameRows, _palette, drawBorder: true);
+            fixedFrame.Board.SetLevel(grid);
+
+            foreach (IMenuView? menu in new IMenuView?[] { null, new StubMenuView(MenuScreen.Main), new StubMenuView(MenuScreen.Pause) })
+            {
+                fitted.Compose(loop, 7, menu, headVisible: true);
+                fixedFrame.Compose(loop, 7, menu, headVisible: true);
+
+                Assert.AreEqual(fitted.Text.ToString(), fixedFrame.Text.ToString(), $"menú {menu?.Screen.ToString() ?? "ninguno"}");
+            }
+        }
+
         [Test]
         public void PorTamano_ElCuadroMideLoPedido()
         {

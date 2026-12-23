@@ -18,6 +18,21 @@ namespace Vibora.Presentation
     {
         public const char MarkerGlyph = '+';
 
+        /// <summary>
+        /// Ancho del cuadro del juego en caracteres: 48 celdas. Con 27 filas es la proporción
+        /// de 16:9 con Cascadia Mono y llena una pantalla de 1920×1080 (tarea 0 de la spec de niveles).
+        /// </summary>
+        public const int GameColumns = 96;
+
+        /// <summary>Alto del cuadro del juego en filas.</summary>
+        public const int GameRows = 27;
+
+        /// <summary>El nivel más ancho que entra en el cuadro del juego con su contorno: 46 celdas.</summary>
+        public const int MaxLevelWidth = GameColumns / BoardLayer.CharsPerCell - 2;
+
+        /// <summary>El nivel más alto que entra en el cuadro del juego con su contorno: 25 celdas.</summary>
+        public const int MaxLevelHeight = GameRows - 2;
+
         private readonly AsciiPalette _palette;
 
         // 📖 Los colores se copian de la paleta en cada cuadro (son referencias a strings
