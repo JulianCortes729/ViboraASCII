@@ -64,6 +64,40 @@ namespace Vibora.Presentation.Tests
             Assert.That(() => frame.Compose(_loop, 12345, menu, headVisible: true), Is.Not.AllocatingGCMemory());
         }
 
+        // 📖 Criterio 13 de la spec de niveles (la parte del nivel; el barrido llega en la tarea 16).
+        [TestCase(MenuScreen.None)]
+        [TestCase(MenuScreen.Pause)]
+        public void Compose_ConUnNivelEnLCentrado_NoAlocaMemoria(MenuScreen screen)
+        {
+            // Una L de 20×12: el palo de 4 de ancho a la izquierda y el pie de 4 de alto abajo.
+            var walkable = new bool[20 * 12];
+            for (int y = 0; y < 12; y++)
+                for (int x = 0; x < 20; x++)
+                    walkable[(y * 20) + x] = x < 4 || y >= 8;
+
+            var level = new GridModel(20, 12, walkable);
+            var snake = new SnakeModel(level, new GridPos(10, 10), Direction.Right, 3);
+            var loop = new GameLoop(snake, new NoInput(), new FoodSpawner(level, new SystemRandom(1)), 5);
+
+            var frame = new AsciiFrame(96, 27, _palette, drawBorder: true);
+            frame.Board.SetLevel(level);
+            frame.Board.TriggerRay(loop.SnakeHead);
+            IMenuView? menu = screen == MenuScreen.None ? null : new StubMenuView(screen);
+
+            frame.Compose(loop, 0, menu, headVisible: true);
+
+            Assert.That(() => frame.Compose(loop, 0, menu, headVisible: true), Is.Not.AllocatingGCMemory());
+        }
+
+        [Test]
+        public void PorTamano_ElCuadroMideLoPedido()
+        {
+            var frame = new AsciiFrame(96, 27, _palette, drawBorder: true);
+
+            Assert.AreEqual((96, 27), (frame.Canvas.Width, frame.Canvas.Height));
+            Assert.IsNull(frame.Board.Level, "el nivel se elige después");
+        }
+
         // ---------------- marcador de depuración del puntero ----------------
 
         [Test]

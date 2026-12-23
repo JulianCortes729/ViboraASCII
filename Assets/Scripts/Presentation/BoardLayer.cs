@@ -4,14 +4,19 @@ using Vibora.Core;
 namespace Vibora.Presentation
 {
     /// <summary>
-    /// La capa del tablero: marco, celdas, víbora, manzana, rayo y el score escrito sobre
-    /// el marco de arriba. Escribe en un <see cref="AsciiCanvas"/>; no sabe nada de TMP.
+    /// La capa del tablero: el nivel centrado en el cuadro con su contorno, la víbora, la
+    /// manzana, el rayo y el score escrito arriba. Escribe en un <see cref="AsciiCanvas"/>;
+    /// no sabe nada de TMP.
     /// </summary>
     /// <remarks>
     /// Sale de <see cref="AsciiRenderer"/> (tarea 5 de la spec de menús). Antes el renderer
     /// armaba el string directo mientras recorría el tablero; ahora esta capa pinta celdas
     /// y el <see cref="AsciiSerializer"/> se encarga de los tags de color. Así el menú puede
     /// pintar encima sin saber nada del tablero.
+    /// 🧩 Tarea 5 de la spec de niveles: la capa mide lo que mide el cuadro y el nivel se
+    /// elige con <see cref="SetLevel"/>, centrado, con el contorno de <see cref="LevelBackdrop"/>
+    /// y negro alrededor. Con un rectángulo del tamaño del cuadro, el contorno es el marco de
+    /// siempre y el dibujo es idéntico al de antes (lo controla el golden).
     /// </remarks>
     public sealed class BoardLayer
     {
@@ -24,32 +29,105 @@ namespace Vibora.Presentation
         private const string LostLabel = "FIN";
         private const string WonLabel = "GANASTE";
 
-        private readonly GridModel _grid;
         private readonly AsciiPalette _palette;
         private readonly RayEffect _rayEffect = new RayEffect();
 
-        /// <param name="drawBorder">Marco alrededor del tablero, por fuera de la grilla jugable. Arriba lleva el score.</param>
-        public BoardLayer(GridModel grid, AsciiPalette palette, bool drawBorder)
+        private GridModel? _grid;
+        private LevelBackdrop? _backdrop;
+
+        // 📖 Dónde cae la celda (-Border, -Border) del nivel en el cuadro, en celdas.
+        private int _originX;
+        private int _originY;
+
+        /// <summary>Una capa del tamaño del cuadro. Antes de <see cref="Draw"/> hay que elegir un nivel con <see cref="SetLevel"/>.</summary>
+        /// <param name="columns">Ancho del cuadro en caracteres: par, porque cada celda son 2.</param>
+        /// <param name="rows">Alto del cuadro en filas.</param>
+        /// <param name="drawBorder">Contorno alrededor del nivel y marco en el fondo del menú. Arriba lleva el score.</param>
+        public BoardLayer(int columns, int rows, AsciiPalette palette, bool drawBorder)
         {
-            _grid = grid ?? throw new ArgumentNullException(nameof(grid));
+            if (columns <= 0 || columns % CharsPerCell != 0)
+                throw new ArgumentOutOfRangeException(nameof(columns), columns, $"El ancho tiene que ser positivo y múltiplo de {CharsPerCell}.");
+            if (rows <= 0)
+                throw new ArgumentOutOfRangeException(nameof(rows), rows, "El alto tiene que ser positivo.");
+
             _palette = palette != null ? palette : throw new ArgumentNullException(nameof(palette));
+            Columns = columns;
+            Rows = rows;
             Border = drawBorder ? 1 : 0;
         }
 
-        /// <summary>Cuántas celdas de marco hay de cada lado: 1 o 0.</summary>
+        /// <summary>
+        /// Una capa justa para un tablero, con ese tablero ya elegido: el juego clásico, el
+        /// golden y los tests que no necesitan un cuadro más grande.
+        /// </summary>
+        public BoardLayer(GridModel grid, AsciiPalette palette, bool drawBorder)
+            : this(ColumnsFor(grid, drawBorder), RowsFor(grid, drawBorder), palette, drawBorder)
+        {
+            SetLevel(grid);
+        }
+
+        /// <summary>Cuántas celdas de contorno hay de cada lado: 1 o 0.</summary>
         public int Border { get; }
 
-        /// <summary>Columnas de texto que ocupa la capa. Con el tablero del juego (46) y marco, 96.</summary>
-        public int Columns => (_grid.Width + 2 * Border) * CharsPerCell;
+        /// <summary>Columnas de texto del cuadro. En el juego, 96.</summary>
+        public int Columns { get; }
 
-        /// <summary>Filas de texto que ocupa la capa. Con el tablero de 25 y marco, 27.</summary>
-        public int Rows => _grid.Height + 2 * Border;
+        /// <summary>Filas de texto del cuadro. En el juego, 27.</summary>
+        public int Rows { get; }
+
+        /// <summary>El nivel que se dibuja, o null si todavía no se eligió.</summary>
+        public GridModel? Level => _grid;
+
+        /// <summary>Columna del cuadro (en caracteres) donde empieza la celda 0 del nivel.</summary>
+        public int LevelColumn => (_originX + Border) * CharsPerCell;
+
+        /// <summary>Fila del cuadro donde empieza la fila 0 del nivel.</summary>
+        public int LevelRow => _originY + Border;
 
         public bool HasActiveRay => _rayEffect.IsActive;
+
+        /// <summary>Columnas que ocupa un tablero con su contorno (o sin él).</summary>
+        public static int ColumnsFor(GridModel grid, bool drawBorder)
+        {
+            if (grid == null)
+                throw new ArgumentNullException(nameof(grid));
+
+            return (grid.Width + (drawBorder ? 2 : 0)) * CharsPerCell;
+        }
+
+        /// <summary>Filas que ocupa un tablero con su contorno (o sin él).</summary>
+        public static int RowsFor(GridModel grid, bool drawBorder)
+        {
+            if (grid == null)
+                throw new ArgumentNullException(nameof(grid));
+
+            return grid.Height + (drawBorder ? 2 : 0);
+        }
+
+        /// <summary>
+        /// Elige el nivel: lo centra en el cuadro, calcula su fondo y apaga el rayo del nivel
+        /// anterior. Reserva memoria: una vez por nivel, nunca por cuadro.
+        /// </summary>
+        public void SetLevel(GridModel grid)
+        {
+            _grid = grid ?? throw new ArgumentNullException(nameof(grid));
+            _backdrop = new LevelBackdrop(grid);
+
+            // 📖 Regla 5: la caja del nivel más el anillo del contorno, centrada con floor.
+            //    La columna en caracteres sale siempre par porque se cuenta en celdas.
+            int cellColumns = Columns / CharsPerCell;
+            _originX = Math.Max(0, (cellColumns - (grid.Width + 2 * Border)) / 2);
+            _originY = Math.Max(0, (Rows - (grid.Height + 2 * Border)) / 2);
+
+            _rayEffect.Stop();
+        }
 
         /// <summary>Dispara el destello desde una celda (la cabeza, al comer).</summary>
         public void TriggerRay(GridPos origin)
         {
+            if (_grid == null)
+                return;
+
             // 📖 El rayo se apaga cuando su frente pasa el borde más lejano del tablero.
             int maxHorizontal = Math.Max(origin.X, _grid.Width - 1 - origin.X);
             int maxVertical = Math.Max(origin.Y, _grid.Height - 1 - origin.Y);
@@ -59,55 +137,78 @@ namespace Vibora.Presentation
 
         public void AdvanceRay(float deltaTime) => _rayEffect.Advance(deltaTime);
 
-        /// <summary>Pinta el tablero entero en el canvas, empezando en la esquina (0,0).</summary>
+        /// <summary>Pinta el nivel centrado en el cuadro, con el score arriba.</summary>
         /// <param name="headVisible">
         /// false = la cabeza se dibuja como piso. Es el parpadeo de la pausa y de la gracia
         /// al continuar: la cabeza es lo único del tablero que se mueve con el juego frenado.
         /// </param>
+        /// <exception cref="InvalidOperationException">Si no se eligió un nivel.</exception>
         public void Draw(AsciiCanvas canvas, IBoardView board, int highScore, bool headVisible)
         {
-            DrawCells(canvas, board, headVisible);
+            if (_grid == null || _backdrop == null)
+                throw new InvalidOperationException("No hay nivel: llamá a SetLevel antes de dibujar.");
+
+            DrawLevel(canvas, _grid, _backdrop, board, headVisible);
 
             if (Border > 0)
                 DrawHud(canvas, board, highScore);
         }
 
         /// <summary>
-        /// Solo el marco y el piso: sin víbora, manzana, rayo ni score. Es el fondo del menú
-        /// principal, donde todavía no hay partida.
+        /// El fondo del menú principal, donde todavía no hay partida: el marco alrededor del
+        /// cuadro entero y piso adentro. No depende del nivel.
         /// </summary>
-        public void DrawEmpty(AsciiCanvas canvas) => DrawCells(canvas, null, headVisible: true);
-
-        /// <param name="board">null = tablero vacío (solo marco y piso).</param>
-        private void DrawCells(AsciiCanvas canvas, IBoardView? board, bool headVisible)
+        public void DrawEmpty(AsciiCanvas canvas)
         {
-            GridPos food = default;
-            bool hasFood = board != null && board.TryGetFood(out food);
+            int cellColumns = Columns / CharsPerCell;
 
-            // 📖 Se recorre de -Border a Width+Border: las celdas de afuera de la grilla
-            //    son el marco, y se pintan con la misma regla que el resto.
-            for (int y = -Border; y < _grid.Height + Border; y++)
+            for (int y = 0; y < Rows; y++)
             {
-                for (int x = -Border; x < _grid.Width + Border; x++)
+                for (int x = 0; x < cellColumns; x++)
                 {
-                    var position = new GridPos(x, y);
-                    CellKind kind = board != null
-                        ? KindAt(position, board, hasFood, food, headVisible)
-                        : _grid.Contains(position) ? CellKind.Empty : CellKind.Wall;
-
-                    int column = (x + Border) * CharsPerCell;
-                    int row = y + Border;
-
-                    canvas.Put(column, row, _palette.GlyphOf(kind), kind);
-
-                    // 📖 El relleno que hace la celda cuadrada: un espacio, del color de la celda.
-                    for (int pad = 1; pad < CharsPerCell; pad++)
-                        canvas.Put(column + pad, row, ' ', kind);
+                    bool edge = Border > 0 && (x == 0 || y == 0 || x == cellColumns - 1 || y == Rows - 1);
+                    PutCell(canvas, x * CharsPerCell, y, edge ? CellKind.Wall : CellKind.Empty, outside: false);
                 }
             }
         }
 
-        /// <summary>El score centrado sobre el marco de arriba, tapando el marco.</summary>
+        private void DrawLevel(AsciiCanvas canvas, GridModel grid, LevelBackdrop backdrop, IBoardView board, bool headVisible)
+        {
+            GridPos food = default;
+            bool hasFood = board.TryGetFood(out food);
+
+            // 📖 Se recorre de -Border a Width+Border: el anillo de afuera es el contorno, y
+            //    se pinta con la misma regla que el resto. El cuadro fuera de esta caja queda
+            //    como lo dejó el Fill del AsciiFrame: negro.
+            for (int y = -Border; y < grid.Height + Border; y++)
+            {
+                for (int x = -Border; x < grid.Width + Border; x++)
+                {
+                    BackdropCell cell = backdrop.At(x, y);
+                    CellKind kind = cell switch
+                    {
+                        BackdropCell.Floor => KindAt(new GridPos(x, y), board, hasFood, food, headVisible),
+                        BackdropCell.Wall => CellKind.Wall,
+                        _ => CellKind.Empty,
+                    };
+
+                    PutCell(canvas, (_originX + x + Border) * CharsPerCell, _originY + y + Border, kind, cell == BackdropCell.Outside);
+                }
+            }
+        }
+
+        /// <summary>Una celda: su glifo y el relleno que la hace cuadrada.</summary>
+        /// <param name="outside">true = negro: un espacio en vez del glifo del piso.</param>
+        private void PutCell(AsciiCanvas canvas, int column, int row, CellKind kind, bool outside)
+        {
+            canvas.Put(column, row, outside ? ' ' : _palette.GlyphOf(kind), kind);
+
+            // 📖 El relleno que hace la celda cuadrada: un espacio, del color de la celda.
+            for (int pad = 1; pad < CharsPerCell; pad++)
+                canvas.Put(column + pad, row, ' ', kind);
+        }
+
+        /// <summary>El score centrado en la fila de arriba del cuadro.</summary>
         private void DrawHud(AsciiCanvas canvas, IBoardView board, int highScore)
         {
             // 📖 Si el texto no entra, se prioriza el texto y el marco se pierde: mejor un
@@ -144,13 +245,9 @@ namespace Vibora.Presentation
             return width;
         }
 
+        /// <summary>Qué hay en una celda del piso.</summary>
         private CellKind KindAt(GridPos position, IBoardView board, bool hasFood, GridPos food, bool headVisible)
         {
-            // 📖 Fuera de la grilla = marco. La pared no ocupa celdas jugables, así que
-            //    la víbora no puede caminar sobre ella: choca al intentar salir.
-            if (!_grid.Contains(position))
-                return CellKind.Wall;
-
             if (board.SnakeOccupies(position))
             {
                 // 📖 Toda la víbora cambia de color al perder. No es una decisión de juego:

@@ -507,9 +507,9 @@ Sigue las convenciones del proyecto:
 
 | Pieza | Cambio o responsabilidad |
 |---|---|
-| `AsciiFrame` | Se crea por tamaño de cuadro (96×27), no por grilla |
+| `AsciiFrame` | Se crea por tamaño de cuadro (96×27). El constructor por grilla queda como atajo: es el helper del golden |
 | `AsciiRenderer` | `Initialize()` sin grilla, con `FitToRect` y `ReserveCharacters` una sola vez. `ShowLevel(GridModel)` cambia el nivel sin reajustar nada |
-| `BoardLayer` | Sin grilla fija. `SetLevel(grid, columnas, filas)` calcula el origen centrado y el fondo, y apaga el rayo. `Draw` recorre solo la caja del nivel más el contorno. `DrawEmpty` pinta el borde del cuadro: es el fondo del menú, igual que hoy |
+| `BoardLayer` | Por tamaño de cuadro: `BoardLayer(columnas, filas, paleta, marco)`. `SetLevel(grid)` calcula el origen centrado y el fondo, y apaga el rayo; `LevelColumn` y `LevelRow` dicen dónde quedó. El constructor por grilla queda como atajo (cuadro justo y nivel elegido): lo usan el juego clásico y el golden. `Draw` recorre solo la caja del nivel más el contorno. `DrawEmpty` pinta el borde del cuadro: es el fondo del menú, igual que hoy |
 | `LevelBackdrop` (pura) | Una vez por nivel: `Floor`, `Wall` (toca una transitable con 8 vecinos) u `Outside` |
 | `HudInfo` (struct) | Nivel, total, nombre y estado. Reemplaza al `int highScore` de `Compose`. Con nivel 0 dibuja el HUD clásico `SCORE/BEST`, **solo para el golden**, que no se regenera |
 | `LevelTransition` (pura) | Tipos `Celebrate`, `Sweep` y `Finale`. `Advance(dt)` devuelve `LevelTransitionChange { None, Redraw, SwapLevel, OpenPanel, Done }`. Usa el reloj de 40 ms (`IntroTimeline.FrameStep`). `Skip()` nunca se saltea `SwapLevel` |
@@ -625,6 +625,7 @@ Cada tarea deja el juego jugable y termina con los tests en verde.
 4. **Objetivo y primera manzana en `GameLoop`**, más `IBoardView.FoodTarget` (se actualizan los stubs). Golden verde.
    **Hecha (2026-12-23, playtest aprobado):** `GameLoop(snake, input, spawner, foodTarget = 0, firstFood = null)`. La manzana que cumple el objetivo gana el nivel en ese paso, sin hacer aparecer otra; llenar el piso antes también gana. La primera manzana va en el `0` sin gastar el azar; si no cae en una celda libre del piso, el constructor explota. `IBoardView.FoodTarget`, con los stubs de los tests al día. 12 tests nuevos; 850 de 850, golden verde. El bootstrap todavía usa los valores por defecto: el juego no cambia.
 5. **`LevelBackdrop` y `BoardLayer.SetLevel`** centrado, con `AsciiFrame` por tamaño y el helper del golden. El bootstrap sigue con su rectángulo. Golden verde y `Compose` sin memoria.
+   **Hecha (2026-12-23, playtest aprobado):** `LevelBackdrop` (piso, contorno con 8 vecinos y negro) y `BoardLayer` por tamaño de cuadro con `SetLevel`. `DrawEmpty` pinta el marco del cuadro entero, sin depender del nivel. `Draw` sin nivel explota. 28 tests nuevos: fondo de un rectángulo, una L y un hueco; 14×9 centrado en 96×27 (origen 16, 8), negro alrededor, el hueco con borde e interior negro, la víbora corrida, el rayo que no pinta contorno ni negro, el cambio de nivel y `Compose` sin memoria con una L centrada. 878 de 878, golden idéntico. LA CELDA dibujada en el cuadro real queda centrada con su contorno.
 6. **`AsciiRenderer.Initialize()` y `ShowLevel`**, y `DrawEmpty` desde el cuadro. Los tests de geometría y de reserva de TMP sin cambios de expectativa.
 7. **`LevelAsset` y `LevelCatalog`**, con los 8 niveles creados con la API del editor (no con YAML a mano). Test del catálogo.
 8. **El bootstrap juega el catálogo:** siempre el nivel 1, con su velocidad; se borran los campos del tablero y de la velocidad. El catálogo se asigna en la escena desde el editor. Playtest: se juega EL PATIO.

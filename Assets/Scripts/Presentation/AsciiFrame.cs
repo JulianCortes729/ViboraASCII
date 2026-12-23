@@ -28,18 +28,32 @@ namespace Vibora.Presentation
         private int _markerRow = -1;
         private int _markerColumn = -1;
 
-        public AsciiFrame(GridModel grid, AsciiPalette palette, bool drawBorder)
+        /// <summary>
+        /// Un cuadro de ese tamaño. El nivel se elige con <c>Board.SetLevel</c> y se dibuja
+        /// centrado (tarea 5 de la spec de niveles).
+        /// </summary>
+        /// <param name="columns">Ancho en caracteres (par). En el juego, 96.</param>
+        /// <param name="rows">Alto en filas. En el juego, 27.</param>
+        public AsciiFrame(int columns, int rows, AsciiPalette palette, bool drawBorder)
         {
-            if (grid == null)
-                throw new ArgumentNullException(nameof(grid));
-
             _palette = palette != null ? palette : throw new ArgumentNullException(nameof(palette));
 
-            Board = new BoardLayer(grid, palette, drawBorder);
+            Board = new BoardLayer(columns, rows, palette, drawBorder);
             Canvas = new AsciiCanvas(Board.Columns, Board.Rows);
             Menu = new MenuLayer(new MenuLayout(Canvas.Width, Canvas.Height), palette);
             Text = new StringBuilder(AsciiSerializer.WorstCaseLength(Canvas.Width, Canvas.Height));
             _hexByKind = new string[AsciiPalette.KindCount];
+        }
+
+        /// <summary>
+        /// Un cuadro justo para un tablero, con ese tablero ya elegido. Es el juego clásico
+        /// (el bootstrap hasta la tarea 6) y el helper del golden: el cuadro mide lo mismo que
+        /// antes de los niveles, así que el dibujo es idéntico.
+        /// </summary>
+        public AsciiFrame(GridModel grid, AsciiPalette palette, bool drawBorder)
+            : this(BoardLayer.ColumnsFor(grid, drawBorder), BoardLayer.RowsFor(grid, drawBorder), palette, drawBorder)
+        {
+            Board.SetLevel(grid);
         }
 
         public BoardLayer Board { get; }
