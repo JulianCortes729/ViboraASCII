@@ -155,6 +155,9 @@ menú principal solo hay marco y piso. La spec tiene las tablas de cada pantalla
   `%USERPROFILE%/AppData/LocalLow/JGameDev/ViboraASCII`; el editor y el build comparten la carpeta):
   - `highscore.json`: un `int`. Tolera que falte, esté vacío, roto o negativo.
   - `settings.json`: el volumen de efectos. Separado para que uno roto no arrastre al otro.
+  - `progress.json`: el avance de la campaña, `{"version":1,"highest":3,"completed":false}`
+    (`JsonProgressRepository`; lo recorta `LevelProgression`). El juego lo usa desde la tarea 10
+    de la spec de niveles.
   - No hay guardado de partida.
 
 ## Input
