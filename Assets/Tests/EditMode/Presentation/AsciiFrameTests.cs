@@ -52,6 +52,8 @@ namespace Vibora.Presentation.Tests
         [TestCase(MenuScreen.Options)]
         [TestCase(MenuScreen.ConfirmRestart)]
         [TestCase(MenuScreen.ConfirmQuitToMenu)]
+        [TestCase(MenuScreen.LevelComplete)]
+        [TestCase(MenuScreen.CampaignComplete)]
         public void Compose_NoAlocaMemoria(MenuScreen screen)
         {
             var frame = new AsciiFrame(_grid, _palette, drawBorder: true);
@@ -67,6 +69,7 @@ namespace Vibora.Presentation.Tests
         // 📖 Criterio 13 de la spec de niveles (la parte del nivel; el barrido llega en la tarea 16).
         [TestCase(MenuScreen.None)]
         [TestCase(MenuScreen.Pause)]
+        [TestCase(MenuScreen.LevelComplete)]
         public void Compose_ConUnNivelEnLCentrado_NoAlocaMemoria(MenuScreen screen)
         {
             // Una L de 20×12: el palo de 4 de ancho a la izquierda y el pie de 4 de alto abajo.

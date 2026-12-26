@@ -69,7 +69,11 @@ namespace Vibora.Presentation
             if (frame.IsVisible)
             {
                 DrawPanel(canvas, screen, frame);
-                DrawTitle(canvas, screen, frame.TitleLength, shift: 0);
+
+                if (screen == MenuScreen.LevelComplete)
+                    DrawLevelTitle(canvas, frame.TitleLength, menu.CompletedLevel);
+                else
+                    DrawTitle(canvas, screen, frame.TitleLength, shift: 0);
             }
 
             if (!frame.ShowContent)
@@ -80,6 +84,12 @@ namespace Vibora.Presentation
 
             if (MenuLayout.IsConfirm(screen))
                 DrawLoss(canvas, board.Score, highScore);
+
+            if (screen == MenuScreen.LevelComplete)
+                DrawLevelComplete(canvas, menu.NextLevelName);
+
+            if (screen == MenuScreen.CampaignComplete)
+                DrawCampaignComplete(canvas, menu.LevelCount);
 
             DrawItems(canvas, menu);
 
@@ -284,6 +294,71 @@ namespace Vibora.Presentation
                 canvas.Put(column + i, row, title[i], CellKind.Hud);
 
             return count;
+        }
+
+        /// <summary>
+        /// "N I V E L   3" centrado, con las primeras <paramref name="length"/> letras de la parte
+        /// fija. El número aparece con la última letra.
+        /// </summary>
+        private void DrawLevelTitle(AsciiCanvas canvas, int length, int level)
+        {
+            int row = _layout.TitleRow(MenuScreen.LevelComplete);
+            int column = _layout.CenteredColumn(MenuLayout.LevelTitleWidth(level));
+            int count = Math.Clamp(length, 0, MenuLayout.LevelTitle.Length);
+
+            for (int i = 0; i < count; i++)
+                canvas.Put(column + i, row, MenuLayout.LevelTitle[i], CellKind.Hud);
+
+            if (count < MenuLayout.LevelTitle.Length)
+                return;
+
+            column += MenuLayout.LevelTitle.Length + MenuLayout.LevelTitleGap.Length;
+            PutSpacedInt(canvas, column, row, level, CellKind.Hud);
+        }
+
+        /// <summary>"C O M P L E T O" debajo del título y "SIGUE: LA ESCUADRA" dos filas más abajo.</summary>
+        private void DrawLevelComplete(AsciiCanvas canvas, string nextLevelName)
+        {
+            int row = _layout.TitleRow(MenuScreen.LevelComplete);
+            DrawCentered(canvas, row + 1, MenuLayout.LevelCompleteLine, padded: false);
+
+            // 📖 El nombre viene del nivel: es el string del asset, no se crea uno por cuadro.
+            //    LevelValidator lo limita a 14 letras, así entra en el panel.
+            int width = MenuLayout.NextLevelPrefix.Length + nextLevelName.Length;
+            int column = canvas.PutText(_layout.CenteredColumn(width), row + 3, MenuLayout.NextLevelPrefix, CellKind.MenuText);
+            canvas.PutText(column, row + 3, nextLevelName, CellKind.Hud);
+        }
+
+        /// <summary>"8 DE 8 NIVELES" y "GRACIAS POR JUGAR" debajo de "G A N A S T E".</summary>
+        private void DrawCampaignComplete(AsciiCanvas canvas, int levelCount)
+        {
+            int row = _layout.TitleRow(MenuScreen.CampaignComplete) + 2;
+            int digits = AsciiCanvas.DigitCount(levelCount);
+            int width = digits * 2 + MenuLayout.LevelsOfInfix.Length + MenuLayout.LevelsSuffix.Length;
+
+            // 📖 Se ganó la campaña entera: los dos números son el total.
+            int column = canvas.PutInt(_layout.CenteredColumn(width), row, levelCount, CellKind.Hud);
+            column = canvas.PutText(column, row, MenuLayout.LevelsOfInfix, CellKind.Hud);
+            column = canvas.PutInt(column, row, levelCount, CellKind.Hud);
+            canvas.PutText(column, row, MenuLayout.LevelsSuffix, CellKind.Hud);
+
+            DrawCentered(canvas, row + 1, MenuLayout.ThanksLine, padded: false, CellKind.MenuText);
+        }
+
+        /// <summary>Un número con un espacio entre cifras ("1 0"), sin crear strings.</summary>
+        private static void PutSpacedInt(AsciiCanvas canvas, int column, int row, int value, CellKind kind)
+        {
+            int digits = AsciiCanvas.DigitCount(value);
+            int divisor = 1;
+
+            for (int i = 1; i < digits; i++)
+                divisor *= 10;
+
+            for (int i = 0; i < digits; i++)
+            {
+                canvas.Put(column + i * 2, row, (char)('0' + value / divisor % 10), kind);
+                divisor /= 10;
+            }
         }
 
         /// <summary>La víbora del título: 9 segmentos y la cabeza, debajo de las letras.</summary>

@@ -87,12 +87,38 @@ namespace Vibora.Presentation
         public const string YesRestartLabel = "SÍ, REINICIAR";
         public const string YesQuitToMenuLabel = "SÍ, IR AL MENÚ";
 
+        // ---- carteles de nivel (spec de niveles) ----
+
+        /// <summary>Título del cartel de completado. El número lo agrega <see cref="MenuLayer"/>: "N I V E L   3".</summary>
+        public const string LevelTitle = "N I V E L";
+
+        /// <summary>Entre "N I V E L" y el número: tres espacios, como en la spec.</summary>
+        public const string LevelTitleGap = "   ";
+
+        public const string LevelCompleteLine = "C O M P L E T O";
+        public const string NextLevelPrefix = "SIGUE: ";
+        public const string NextLevelLabel = "SEGUIR";
+
+        public const string CampaignTitle = "G A N A S T E";
+
+        /// <summary>"8 DE 8 NIVELES": los números los pone <see cref="MenuLayer"/>.</summary>
+        public const string LevelsOfInfix = " DE ";
+        public const string LevelsSuffix = " NIVELES";
+        public const string ThanksLine = "GRACIAS POR JUGAR";
+
+        public const string LevelEndHelp = "ENTER ELEGIR  ESC MENÚ";
+
         // ---- filas de cada pantalla: ítems, título y panel ----
 
         private static readonly int[] MainItemRows = { 12, 14, 16 };
         private static readonly int[] PauseItemRows = { 11, 13, 15, 17 };
         private static readonly int[] OptionsItemRows = { 12, 15 };
         private static readonly int[] ConfirmItemRows = { 14, 16 };
+
+        // 📖 Los carteles de nivel usan el alto de la pausa: título en 9, sus líneas en 10 a 12
+        //    y los ítems abajo, separados del texto por una fila más que en la pausa.
+        private static readonly int[] LevelCompleteItemRows = { 15, 17 };
+        private static readonly int[] CampaignCompleteItemRows = { 15 };
         private static readonly int[] NoRows = Array.Empty<int>();
 
         public MenuLayout(int columns, int rows)
@@ -160,6 +186,8 @@ namespace Vibora.Presentation
                 MenuScreen.Pause => (7, 19),
                 MenuScreen.Options => (8, 17),
                 MenuScreen.ConfirmRestart or MenuScreen.ConfirmQuitToMenu => (9, 18),
+                MenuScreen.LevelComplete => (7, 19),
+                MenuScreen.CampaignComplete => (7, 17),
                 _ => (0, -1)
             };
 
@@ -251,16 +279,27 @@ namespace Vibora.Presentation
             MenuScreen.Main => 9,
             MenuScreen.Pause => 9,
             MenuScreen.Options => 10,
+            MenuScreen.LevelComplete or MenuScreen.CampaignComplete => 9,
             _ => 11
         };
 
+        /// <remarks>📖 En el cartel de completado es la parte fija: el número lo agrega quien dibuja.</remarks>
         public static string TitleOf(MenuScreen screen) => screen switch
         {
             MenuScreen.Main => MainTitle,
             MenuScreen.Pause => PauseTitle,
             MenuScreen.Options => OptionsTitle,
+            MenuScreen.LevelComplete => LevelTitle,
+            MenuScreen.CampaignComplete => CampaignTitle,
             _ => ConfirmTitle
         };
+
+        /// <summary>
+        /// Ancho de "N I V E L   3": el título, el hueco y el número con un espacio entre cifras
+        /// (el 10 es "1 0"), así el número se lee con el mismo espaciado que las letras.
+        /// </summary>
+        public static int LevelTitleWidth(int level)
+            => LevelTitle.Length + LevelTitleGap.Length + AsciiCanvas.DigitCount(level) * 2 - 1;
 
         /// <summary>La víbora del título va justo debajo de las letras del menú principal.</summary>
         public int TitleSnakeRow => TitleRow(MenuScreen.Main) + 1;
@@ -279,6 +318,7 @@ namespace Vibora.Presentation
             MenuScreen.Main => MainHelp,
             MenuScreen.Pause => PauseHelp,
             MenuScreen.Options => OptionsHelp,
+            MenuScreen.LevelComplete or MenuScreen.CampaignComplete => LevelEndHelp,
             _ => ConfirmHelp
         };
 
@@ -305,6 +345,7 @@ namespace Vibora.Presentation
             MenuItem.Back => BackLabel,
             MenuItem.No => NoLabel,
             MenuItem.Yes => screen == MenuScreen.ConfirmRestart ? YesRestartLabel : YesQuitToMenuLabel,
+            MenuItem.NextLevel => NextLevelLabel,
             _ => ""
         };
 
@@ -402,6 +443,8 @@ namespace Vibora.Presentation
             MenuScreen.Pause => PauseItemRows,
             MenuScreen.Options => OptionsItemRows,
             MenuScreen.ConfirmRestart or MenuScreen.ConfirmQuitToMenu => ConfirmItemRows,
+            MenuScreen.LevelComplete => LevelCompleteItemRows,
+            MenuScreen.CampaignComplete => CampaignCompleteItemRows,
             _ => NoRows
         };
     }

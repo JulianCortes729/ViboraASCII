@@ -134,6 +134,81 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(new string('.', 84), Text(0, 0, 84));
         }
 
+        // ---------------- carteles de nivel (spec de niveles, tarea 12) ----------------
+
+        [Test]
+        public void CartelDeNivel_TituloLineasEItems()
+        {
+            Draw(new StubMenuView(MenuScreen.LevelComplete) { CompletedLevel = 3, NextLevelName = "LA ESCUADRA" });
+
+            Assert.AreEqual("N I V E L   3", Inner(9));
+            Assert.AreEqual("C O M P L E T O", Inner(10));
+            Assert.AreEqual("SIGUE: LA ESCUADRA", Inner(12));
+            Assert.AreEqual("o o @ SEGUIR", Text(30, 15, 12));
+            Assert.AreEqual("VOLVER AL MENÚ", Text(36, 17, 14));
+            Assert.AreEqual("ENTER ELEGIR  ESC MENÚ", Trimmed(26));
+        }
+
+        [Test]
+        public void CartelDeNivel_PanelConElAltoDeLaPausaYBordeDelMarco()
+        {
+            Draw(new StubMenuView(MenuScreen.LevelComplete));
+
+            Assert.AreEqual('#', _canvas.GlyphAt(26, 7));
+            Assert.AreEqual('#', _canvas.GlyphAt(56, 19));
+            Assert.AreEqual(CellKind.Wall, _canvas.KindAt(26, 7), "no es el borde de víbora muerta del cartel de abandonar");
+        }
+
+        [Test]
+        public void CartelDeNivel_ElNombreDelSiguienteVaEnAmarillo()
+        {
+            Draw(new StubMenuView(MenuScreen.LevelComplete) { NextLevelName = "LA ESCUADRA" });
+
+            Assert.AreEqual(CellKind.MenuText, _canvas.KindAt(33, 12), "\"SIGUE:\" en blanco");
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(40, 12), "el nombre en amarillo");
+        }
+
+        // 📖 El número va con un espacio entre cifras, como las letras del título.
+        [Test]
+        public void CartelDeNivel_ConDosCifras_LasSepara()
+        {
+            Draw(new StubMenuView(MenuScreen.LevelComplete) { CompletedLevel = 12 });
+
+            Assert.AreEqual("N I V E L   1 2", Inner(9));
+        }
+
+        // 📖 Mientras el panel se abre no hay contenido, igual que en la pausa.
+        [Test]
+        public void CartelDeNivel_AbriendoseNoMuestraElTexto()
+        {
+            Draw(new StubMenuView(MenuScreen.LevelComplete) { PanelOpenness = 0.5f });
+
+            Assert.IsFalse(Trimmed(10).Contains("C O M P L E T O"));
+            Assert.IsFalse(Trimmed(15).Contains("SEGUIR"));
+        }
+
+        [Test]
+        public void CartelDelFinal_TituloLineasEItem()
+        {
+            Draw(new StubMenuView(MenuScreen.CampaignComplete) { LevelCount = 8 });
+
+            Assert.AreEqual("G A N A S T E", Inner(9));
+            Assert.AreEqual("8 DE 8 NIVELES", Inner(11));
+            Assert.AreEqual("GRACIAS POR JUGAR", Inner(12));
+            Assert.AreEqual("o o @ VOLVER AL MENÚ", Text(30, 15, 20));
+            Assert.AreEqual('#', _canvas.GlyphAt(26, 17), "el panel baja hasta la fila 17");
+            Assert.AreEqual("ENTER ELEGIR  ESC MENÚ", Trimmed(26));
+        }
+
+        // 📖 Detrás queda la partida congelada con su HUD: el cartel no lo pisa.
+        [Test]
+        public void CartelDeNivel_NoTocaElHud()
+        {
+            Draw(new StubMenuView(MenuScreen.LevelComplete));
+
+            Assert.AreEqual(new string('.', 84), Text(0, 0, 84));
+        }
+
         // ---------------- opciones ----------------
 
         [Test]

@@ -548,5 +548,115 @@ namespace Vibora.Core.Tests
         {
             Assert.IsFalse(_flow.CanSubmit);
         }
+
+        // ---------------- carteles de nivel (spec de niveles, tarea 12) ----------------
+
+        [Test]
+        public void CartelDeNivel_AbreConSeguirElegido()
+        {
+            _flow.OpenLevelComplete();
+
+            Assert.AreEqual(MenuScreen.LevelComplete, _flow.Screen);
+            Assert.AreEqual(MenuItem.NextLevel, _flow.SelectedItem);
+            Assert.AreEqual(2, _flow.ItemCount);
+        }
+
+        [Test]
+        public void CartelDeNivel_SeguirPideElNivelSiguiente()
+        {
+            _flow.OpenLevelComplete();
+
+            Assert.AreEqual(MenuCommand.NextLevel, _flow.Submit());
+            Assert.AreEqual(MenuScreen.LevelComplete, _flow.Screen, "el menú lo cierra quien aplica el comando");
+        }
+
+        // 📖 El progreso ya se guardó al ganar: volver al menú no tiene nada que perder.
+        [Test]
+        public void CartelDeNivel_VolverAlMenuNoPreguntaNada()
+        {
+            _flow.OpenLevelComplete();
+            _flow.Navigate(Direction.Down);
+
+            Assert.AreEqual(MenuItem.QuitToMenu, _flow.SelectedItem);
+            Assert.AreEqual(MenuCommand.QuitToMainMenu, _flow.Submit());
+            Assert.AreEqual(MenuScreen.LevelComplete, _flow.Screen, "no abre el cartel de abandonar");
+        }
+
+        [Test]
+        public void CartelDeNivel_EscapeVaAlMenu()
+        {
+            _flow.OpenLevelComplete();
+
+            Assert.AreEqual(MenuCommand.QuitToMainMenu, _flow.Cancel());
+        }
+
+        [Test]
+        public void CartelDeNivel_LasFlechasDanLaVuelta()
+        {
+            _flow.OpenLevelComplete();
+
+            Assert.AreEqual(MenuCommand.SelectionChanged, _flow.Navigate(Direction.Up));
+            Assert.AreEqual(MenuItem.QuitToMenu, _flow.SelectedItem);
+        }
+
+        [Test]
+        public void CartelDeNivel_IzquierdaYDerechaNoHacenNada()
+        {
+            _flow.OpenLevelComplete();
+
+            Assert.AreEqual(MenuCommand.None, _flow.Navigate(Direction.Right));
+            Assert.AreEqual(MenuItem.NextLevel, _flow.SelectedItem);
+        }
+
+        [Test]
+        public void CartelDelFinal_SoloTieneVolverAlMenu()
+        {
+            _flow.OpenCampaignComplete();
+
+            Assert.AreEqual(MenuScreen.CampaignComplete, _flow.Screen);
+            Assert.AreEqual(1, _flow.ItemCount);
+            Assert.AreEqual(MenuItem.QuitToMenu, _flow.SelectedItem);
+            Assert.AreEqual(MenuCommand.QuitToMainMenu, _flow.Submit());
+        }
+
+        // 📖 Con un solo ítem, una flecha no mueve nada y no tiene que sonar.
+        [Test]
+        public void CartelDelFinal_LasFlechasNoHacenNada()
+        {
+            _flow.OpenCampaignComplete();
+
+            Assert.AreEqual(MenuCommand.None, _flow.Navigate(Direction.Down));
+            Assert.AreEqual(MenuCommand.None, _flow.Navigate(Direction.Up));
+            Assert.AreEqual(0, _flow.Selected);
+        }
+
+        [Test]
+        public void CartelDelFinal_EscapeVaAlMenu()
+        {
+            _flow.OpenCampaignComplete();
+
+            Assert.AreEqual(MenuCommand.QuitToMainMenu, _flow.Cancel());
+        }
+
+        // 📖 VOLVER AL MENÚ de la pausa sigue preguntando: ahí sí se pierde la partida.
+        [Test]
+        public void VolverAlMenuDeLaPausa_SigueAbriendoElCartel()
+        {
+            _flow.OpenPause();
+            _flow.SelectAt(3);
+
+            Assert.AreEqual(MenuCommand.OpenedConfirm, _flow.Submit());
+            Assert.AreEqual(MenuScreen.ConfirmQuitToMenu, _flow.Screen);
+        }
+
+        [TestCase(MenuScreen.LevelComplete, true)]
+        [TestCase(MenuScreen.CampaignComplete, true)]
+        [TestCase(MenuScreen.Pause, false)]
+        [TestCase(MenuScreen.Main, false)]
+        [TestCase(MenuScreen.None, false)]
+        public void IsLevelEnd_SoloLosCartelesDeNivel(MenuScreen screen, bool expected)
+        {
+            Assert.AreEqual(expected, MenuFlow.IsLevelEnd(screen));
+        }
     }
 }

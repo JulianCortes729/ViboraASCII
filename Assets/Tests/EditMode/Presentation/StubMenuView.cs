@@ -38,5 +38,11 @@ namespace Vibora.Presentation.Tests
         public MenuScreen SwitchedFrom { get; set; }
 
         public IIntroView? Intro { get; set; }
+
+        public int CompletedLevel { get; set; } = 3;
+
+        public int LevelCount { get; set; } = 8;
+
+        public string NextLevelName { get; set; } = "LA ESCUADRA";
     }
 }

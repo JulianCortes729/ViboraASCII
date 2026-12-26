@@ -13,7 +13,13 @@ namespace Vibora.Core
         ConfirmRestart,
 
         /// <summary>Cartel de abandonar abierto desde VOLVER AL MENÚ ("SÍ, IR AL MENÚ").</summary>
-        ConfirmQuitToMenu
+        ConfirmQuitToMenu,
+
+        /// <summary>Cartel de nivel completado: SEGUIR o VOLVER AL MENÚ (spec de niveles).</summary>
+        LevelComplete,
+
+        /// <summary>Cartel del final, después del último nivel: solo VOLVER AL MENÚ.</summary>
+        CampaignComplete
     }
 
     /// <summary>Cada opción que se puede elegir en algún menú.</summary>
@@ -28,7 +34,10 @@ namespace Vibora.Core
         Volume,
         Back,
         No,
-        Yes
+        Yes,
+
+        /// <summary>SEGUIR, en el cartel de nivel completado.</summary>
+        NextLevel
     }
 
     /// <summary>
@@ -64,8 +73,14 @@ namespace Vibora.Core
         /// <summary>SÍ en el cartel de REINICIAR: partida nueva sin guardar récord.</summary>
         Restart,
 
-        /// <summary>SÍ en el cartel de VOLVER AL MENÚ: menú principal sin guardar récord.</summary>
+        /// <summary>
+        /// SÍ en el cartel de VOLVER AL MENÚ: menú principal sin guardar récord. También VOLVER
+        /// AL MENÚ o Escape en los carteles de nivel, donde no hay nada que perder.
+        /// </summary>
         QuitToMainMenu,
+
+        /// <summary>SEGUIR en el cartel de nivel completado: arranca el nivel siguiente.</summary>
+        NextLevel,
 
         /// <summary>El volumen subió o bajó un nivel (ya quedó guardado).</summary>
         VolumeChanged,

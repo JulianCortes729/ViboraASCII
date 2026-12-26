@@ -210,22 +210,7 @@ namespace Vibora.Infrastructure
                     }
                     break;
 
-                // 🧩 Cartel quieto (tarea 10 de la spec de niveles): el cuadro queda congelado con
-                //    GANASTE en el HUD. Enter sigue y Escape vuelve al menú; el progreso ya se guardó.
-                //    El panel con SEGUIR / VOLVER AL MENÚ llega en la tarea 12.
-                case GameState.LevelCompleted:
-                    if (_inputReader.ConsumeConfirm())
-                        Apply(_states.StartNextLevel());
-                    else if (_inputReader.ConsumePause())
-                        Apply(_states.QuitToMainMenu());
-                    break;
-
-                // 📖 Después del último nivel la única salida es el menú: Enter o Escape.
-                case GameState.CampaignCompleted:
-                    if (_inputReader.ConsumeConfirm() | _inputReader.ConsumePause())
-                        Apply(_states.QuitToMainMenu());
-                    break;
-
+                // 📖 Menú principal, pausa y los carteles de nivel: todo lo decide el menú.
                 default:
                     // 📖 Escape está en UI/Cancel y en Player/Pause: se consumen los dos, con |
                     //    y no con ||, para que no quede ninguno pendiente para el cuadro siguiente.
@@ -361,8 +346,8 @@ namespace Vibora.Infrastructure
             _sfx?.PlayRecord();
 
             Debug.Log(advance.CampaignCompleted
-                ? $"[{nameof(GameBootstrap)}] {name} completo: ¡campaña completa! Enter o Escape vuelven al menú."
-                : $"[{nameof(GameBootstrap)}] {name} completo en {_loop.StepCount} pasos. Enter sigue con {_levels[advance.NextLevel].Name}; Escape vuelve al menú.");
+                ? $"[{nameof(GameBootstrap)}] {name} completo: ¡campaña completa!"
+                : $"[{nameof(GameBootstrap)}] {name} completo en {_loop.StepCount} pasos. Sigue: {_levels[advance.NextLevel].Name}.");
         }
 
         private void OnTick()
@@ -443,6 +428,9 @@ namespace Vibora.Infrastructure
                 case MenuCommand.QuitToMainMenu:
                     Apply(_states.QuitToMainMenu());
                     break;
+                case MenuCommand.NextLevel:
+                    Apply(_states.StartNextLevel());
+                    break;
                 case MenuCommand.Quit:
                     // 📖 Ya está sonando el de morir (step.Sound): la app se cierra cuando termina.
                     _quitAt = Time.unscaledTime + (_sfx != null ? _sfx.QuitSoundDuration : 0f);
@@ -475,17 +463,25 @@ namespace Vibora.Infrastructure
                     BeginGrace();
                     break;
                 case StateChange.LevelCompleted:
-                case StateChange.CampaignCompleted:
-                    // 📖 El cuadro queda congelado con GANASTE. Las teclas apretadas durante el
-                    //    nivel se descartan para que no lleguen al siguiente.
+                    // 📖 El cuadro queda congelado con GANASTE y encima se abre el cartel. Pasar
+                    //    el lector a modo menú descarta las teclas apretadas durante el nivel.
+                    //    Current sigue siendo el nivel completado: el siguiente se elige al SEGUIR.
                     _tickDriver?.Pause();
-                    _inputReader?.Clear();
+                    if (_progression != null && _nextLevel >= 0)
+                        _menu?.OpenLevelComplete(_progression.Current + 1, _levels[_nextLevel].Name);
+                    EnterMenuMode();
+                    break;
+                case StateChange.CampaignCompleted:
+                    _tickDriver?.Pause();
+                    _menu?.OpenCampaignComplete(_levels.Count);
+                    EnterMenuMode();
                     break;
                 case StateChange.LevelStarted:
                     _progression?.Select(_nextLevel);
                     _nextLevel = -1;
                     ShowCurrentLevel();
                     BuildNewGame();
+                    CloseMenu();
                     BeginGrace();
                     break;
                 case StateChange.Paused:
@@ -522,6 +518,12 @@ namespace Vibora.Infrastructure
             else
                 _menu?.OpenMain(intro);
 
+            EnterMenuMode();
+        }
+
+        /// <summary>Con un menú ya abierto en el director: el lector pasa a modo menú y se ve el puntero.</summary>
+        private void EnterMenuMode()
+        {
             _inputReader?.SetMode(InputMode.Menu);
 
             // 📖 Regla 21: el puntero se ve en los menús y se oculta jugando.
@@ -583,7 +585,8 @@ namespace Vibora.Infrastructure
             if (_menu == null || _reportedMenuMismatch)
                 return;
 
-            bool shouldBeOpen = _states.Current == GameState.MainMenu || _states.Current == GameState.Paused;
+            bool shouldBeOpen = _states.Current == GameState.MainMenu || _states.Current == GameState.Paused
+                                || _states.Current == GameState.LevelCompleted || _states.Current == GameState.CampaignCompleted;
 
             if (shouldBeOpen == _menu.IsOpen)
                 return;

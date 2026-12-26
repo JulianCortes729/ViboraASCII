@@ -119,7 +119,11 @@ namespace Vibora.Presentation
         /// Si se dibuja la cabeza de la víbora real. Con la partida detrás del menú, parpadea
         /// lento (prendida el 70 % de cada segundo, por defecto) para que se sepa dónde está.
         /// </summary>
-        public bool HeadVisible => _intro.IsPlaying || !ShowsBoard || IsHeadOn(_pauseElapsed, _timings.HeadBlinkPeriod, _timings.HeadBlinkOnFraction);
+        /// <remarks>
+        /// 📖 En los carteles de nivel no parpadea: la víbora ya terminó y no hay que buscarla.
+        /// </remarks>
+        public bool HeadVisible => _intro.IsPlaying || !ShowsBoard || MenuFlow.IsLevelEnd(_flow.Screen)
+                                   || IsHeadOn(_pauseElapsed, _timings.HeadBlinkPeriod, _timings.HeadBlinkOnFraction);
 
         public int CursorParts => CursorPartsAt(_cursorElapsed, _timings.CursorStep);
 
@@ -136,6 +140,12 @@ namespace Vibora.Presentation
         public MenuScreen SwitchedFrom => _panel.IsSwitching ? _switchFrom : MenuScreen.None;
 
         public IIntroView? Intro => _intro.IsPlaying ? _intro : null;
+
+        public int CompletedLevel { get; private set; }
+
+        public int LevelCount { get; private set; }
+
+        public string NextLevelName { get; private set; } = "";
 
         /// <summary>Se está reproduciendo una intro (el menú responde recién cuando se vuelve interactiva).</summary>
         public bool IsIntroPlaying => _intro.IsPlaying;
@@ -197,6 +207,40 @@ namespace Vibora.Presentation
 
             // 📖 Arranca prendida: lo primero que se ve al pausar es la partida tal cual quedó.
             _pauseElapsed = 0f;
+        }
+
+        /// <summary>El cartel de nivel completado, con SEGUIR elegido.</summary>
+        /// <param name="completedLevel">El número del nivel completado, contando desde 1.</param>
+        /// <param name="nextLevelName">El nombre del nivel que arranca SEGUIR.</param>
+        public void OpenLevelComplete(int completedLevel, string nextLevelName)
+        {
+            _flow.OpenLevelComplete();
+            CompletedLevel = completedLevel;
+            NextLevelName = nextLevelName ?? throw new ArgumentNullException(nameof(nextLevelName));
+            OpenLevelEndPanel();
+        }
+
+        /// <summary>El cartel del final, después del último nivel.</summary>
+        public void OpenCampaignComplete(int levelCount)
+        {
+            _flow.OpenCampaignComplete();
+            CompletedLevel = levelCount;
+            LevelCount = levelCount;
+            NextLevelName = "";
+            OpenLevelEndPanel();
+        }
+
+        /// <summary>Los carteles de nivel se abren como la pausa, con Enter bloqueado un rato.</summary>
+        private void OpenLevelEndPanel()
+        {
+            ResetFeedback();
+            _panel.Hide();
+            _panel.Open(_timings.PauseOpen);
+            _pauseElapsed = 0f;
+
+            // 📖 Se gana jugando con las flechas, no con Enter, pero un Enter o un click
+            //    apretado sin querer justo al ganar no tiene que saltar al nivel siguiente.
+            _confirmLockLeft = _timings.LevelEndConfirmLock;
         }
 
         public void Close()

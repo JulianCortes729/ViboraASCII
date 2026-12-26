@@ -151,6 +151,10 @@ namespace Vibora.Presentation
         [FormerlySerializedAs("_escapeIgnoreAfterDeathMs")]
         [SerializeField, Range(0, 800)] private int _deathInputLockMs = 300;
 
+        [Header("Niveles (ms)")]
+        [Tooltip("Al abrirse el cartel de nivel completado, Enter no responde: menos saltos al nivel siguiente por apretar sin querer.")]
+        [SerializeField, Range(0, 500)] private int _levelEndConfirmLockMs = 250;
+
         [Header("Sonido (ms)")]
         [Tooltip("Intervalo mínimo entre dos veces el mismo sonido.")]
         [SerializeField, Range(20, 80)] private int _sameSoundMinIntervalMs = 35;
@@ -223,6 +227,7 @@ namespace Vibora.Presentation
                 HeadBlinkOnFraction = _headBlinkOnPercent / 100f,
                 EscapeIgnoreAfterSubpanel = _escapeIgnoreAfterSubpanelMs * MsToSeconds,
                 DeathInputLock = _deathInputLockMs * MsToSeconds,
+                LevelEndConfirmLock = _levelEndConfirmLockMs * MsToSeconds,
 
                 SameSoundMinInterval = _sameSoundMinIntervalMs * MsToSeconds,
                 VolumeTestMinInterval = _volumeTestMinIntervalMs * MsToSeconds

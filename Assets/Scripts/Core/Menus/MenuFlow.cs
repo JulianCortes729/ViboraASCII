@@ -26,6 +26,11 @@ namespace Vibora.Core
         //    abandona la partida.
         private static readonly MenuItem[] ConfirmItems = { MenuItem.No, MenuItem.Yes };
 
+        // 📖 SEGUIR primero: es lo que el jugador quiere casi siempre ("un nivel más").
+        private static readonly MenuItem[] LevelCompleteItems = { MenuItem.NextLevel, MenuItem.QuitToMenu };
+
+        private static readonly MenuItem[] CampaignCompleteItems = { MenuItem.QuitToMenu };
+
         private static readonly MenuItem[] NoItems = Array.Empty<MenuItem>();
 
         private readonly SfxVolume _volume;
@@ -73,6 +78,12 @@ namespace Vibora.Core
 
         /// <summary>Pausa con CONTINUAR elegido.</summary>
         public void OpenPause() => Show(MenuScreen.Pause, 0);
+
+        /// <summary>Cartel de nivel completado con SEGUIR elegido.</summary>
+        public void OpenLevelComplete() => Show(MenuScreen.LevelComplete, 0);
+
+        /// <summary>Cartel del final con VOLVER AL MENÚ elegido (es el único ítem).</summary>
+        public void OpenCampaignComplete() => Show(MenuScreen.CampaignComplete, 0);
 
         public void Close() => Show(MenuScreen.None, 0);
 
@@ -150,8 +161,16 @@ namespace Vibora.Core
                     Show(MenuScreen.ConfirmRestart, 0);
                     return MenuCommand.OpenedConfirm;
                 case MenuItem.QuitToMenu:
+                    // 📖 En los carteles de nivel el progreso ya se guardó: no hay nada que
+                    //    perder, así que no se pregunta.
+                    if (IsLevelEnd(Screen))
+                        return MenuCommand.QuitToMainMenu;
+
                     Show(MenuScreen.ConfirmQuitToMenu, 0);
                     return MenuCommand.OpenedConfirm;
+
+                case MenuItem.NextLevel:
+                    return MenuCommand.NextLevel;
 
                 case MenuItem.Back:
                 case MenuItem.No:
@@ -184,6 +203,11 @@ namespace Vibora.Core
                 case MenuScreen.ConfirmQuitToMenu:
                     return GoBack();
 
+                // 📖 En los carteles de nivel Escape va al menú: el progreso ya está guardado.
+                case MenuScreen.LevelComplete:
+                case MenuScreen.CampaignComplete:
+                    return MenuCommand.QuitToMainMenu;
+
                 default:
                     return MenuCommand.None;
             }
@@ -195,6 +219,10 @@ namespace Vibora.Core
         private MenuCommand Move(int delta)
         {
             int count = ItemCount;
+
+            // 📖 Con un solo ítem (el cartel del final) no hay a dónde moverse: sin sonido.
+            if (count <= 1)
+                return MenuCommand.None;
 
             // 📖 El "+ count" evita el módulo negativo de C#: (-1) % 3 da -1, no 2.
             Selected = (Selected + delta + count) % count;
@@ -233,6 +261,10 @@ namespace Vibora.Core
         private static bool IsConfirm(MenuScreen screen)
             => screen == MenuScreen.ConfirmRestart || screen == MenuScreen.ConfirmQuitToMenu;
 
+        /// <summary>Los carteles que se abren al completar un nivel o la campaña.</summary>
+        public static bool IsLevelEnd(MenuScreen screen)
+            => screen == MenuScreen.LevelComplete || screen == MenuScreen.CampaignComplete;
+
         private static MenuItem[] ItemsOf(MenuScreen screen) => screen switch
         {
             MenuScreen.Main => MainItems,
@@ -240,6 +272,8 @@ namespace Vibora.Core
             MenuScreen.Options => OptionsItems,
             MenuScreen.ConfirmRestart => ConfirmItems,
             MenuScreen.ConfirmQuitToMenu => ConfirmItems,
+            MenuScreen.LevelComplete => LevelCompleteItems,
+            MenuScreen.CampaignComplete => CampaignCompleteItems,
             _ => NoItems
         };
     }

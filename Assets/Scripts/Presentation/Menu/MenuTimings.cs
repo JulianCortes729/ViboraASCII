@@ -134,6 +134,11 @@ namespace Vibora.Presentation
         /// <summary>Bloqueo de Enter y Escape después de morir (sin escalar por el ritmo).</summary>
         public float DeathInputLock { get; set; }
 
+        // ---- Niveles ----
+
+        /// <summary>Al abrirse el cartel de nivel o del final, Enter y el click no responden (sin escalar).</summary>
+        public float LevelEndConfirmLock { get; set; }
+
         // ---- Sonido ----
 
         public float SameSoundMinInterval { get; set; }

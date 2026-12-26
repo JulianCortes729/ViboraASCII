@@ -1585,5 +1585,140 @@ namespace Vibora.Presentation.Tests
             Assert.IsTrue(director.IsIntroPlaying);
             Assert.AreEqual(IntroStage.PanelClose, director.Intro!.Stage);
         }
+
+        // ---------------- carteles de nivel (spec de niveles, tarea 12) ----------------
+
+        // 📖 Los valores iniciales: el panel se abre como la pausa y Enter espera 250 ms.
+        private static readonly MenuTimings LevelEndTimings = new MenuTimings
+        {
+            PauseOpen = 0.12f,
+            LevelEndConfirmLock = 0.25f,
+            HeadBlinkPeriod = 1f,
+            HeadBlinkOnFraction = 0.7f,
+        };
+
+        private static MenuDirector LevelEndDirector()
+            => new MenuDirector(new MenuFlow(new SfxVolume(new MemorySettingsRepository(), 7)), LevelEndTimings,
+                new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows));
+
+        /// <summary>Abre el cartel de nivel 3 completado y espera a que el panel termine de abrirse.</summary>
+        private static MenuDirector OpenedLevelComplete()
+        {
+            MenuDirector director = LevelEndDirector();
+            director.OpenLevelComplete(3, "LA ESCUADRA");
+            director.Update(Frame(), 0.13f);
+            Assert.IsTrue(director.IsSettled);
+            return director;
+        }
+
+        [Test]
+        public void CartelDeNivel_DiceQueNivelSeCompletoYCualSigue()
+        {
+            MenuDirector director = LevelEndDirector();
+            director.OpenLevelComplete(3, "LA ESCUADRA");
+
+            Assert.AreEqual(MenuScreen.LevelComplete, director.Screen);
+            Assert.AreEqual(3, director.CompletedLevel);
+            Assert.AreEqual("LA ESCUADRA", director.NextLevelName);
+            Assert.AreEqual(0, director.Selected, "SEGUIR elegido");
+        }
+
+        [Test]
+        public void CartelDeNivel_SeAbreComoLaPausa()
+        {
+            MenuDirector director = LevelEndDirector();
+            director.OpenLevelComplete(3, "LA ESCUADRA");
+
+            Assert.AreEqual(0f, director.PanelOpenness);
+            director.Update(Frame(), 0.06f);
+            Assert.AreEqual(0.5f, director.PanelOpenness, 0.01f);
+        }
+
+        // Spec, "Bloqueo de Enter en el cartel": un Enter apretado al ganar no salta de nivel.
+        [Test]
+        public void CartelDeNivel_EnterEnLosPrimeros250ms_NoHaceNada()
+        {
+            MenuDirector director = OpenedLevelComplete();
+
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(submit: true), 0.016f).Command);
+            Assert.IsFalse(director.IsConfirming);
+        }
+
+        [Test]
+        public void CartelDeNivel_EnterPasadoElBloqueo_Sigue()
+        {
+            MenuDirector director = OpenedLevelComplete();
+            director.Update(Frame(), 0.15f);
+
+            Assert.AreEqual(MenuCommand.NextLevel, director.Update(Frame(submit: true), 0.016f).Command);
+        }
+
+        [Test]
+        public void CartelDeNivel_ClickEnSeguirPasadoElBloqueo_Sigue()
+        {
+            MenuDirector director = OpenedLevelComplete();
+            director.Update(Frame(), 0.15f);
+
+            director.Update(Press(15), 0.016f);
+            Assert.AreEqual(MenuCommand.NextLevel, director.Update(Release(15), 0.016f).Command);
+        }
+
+        [Test]
+        public void CartelDeNivel_ClickDuranteElBloqueo_NoHaceNada()
+        {
+            MenuDirector director = OpenedLevelComplete();
+
+            director.Update(Press(15), 0.016f);
+            Assert.AreEqual(MenuCommand.None, director.Update(Release(15), 0.016f).Command);
+            Assert.IsFalse(director.IsConfirming);
+        }
+
+        // 📖 Escape no tiene bloqueo: ir al menú no pierde nada, el progreso ya está guardado.
+        [Test]
+        public void CartelDeNivel_EscapeVaAlMenuEnElActo()
+        {
+            MenuDirector director = OpenedLevelComplete();
+
+            MenuStep step = director.Update(Frame(back: true), 0.016f);
+
+            Assert.AreEqual(MenuCommand.QuitToMainMenu, step.Command);
+            Assert.AreEqual(MenuSound.None, step.Sound);
+        }
+
+        [Test]
+        public void CartelDeNivel_LaCabezaNoParpadea()
+        {
+            MenuDirector director = OpenedLevelComplete();
+
+            director.Update(Frame(), 0.75f);
+
+            Assert.IsTrue(director.HeadVisible, "a los 880 ms la pausa ya la tendría apagada");
+        }
+
+        [Test]
+        public void CartelDelFinal_DiceCuantosNivelesYVuelveAlMenu()
+        {
+            MenuDirector director = LevelEndDirector();
+            director.OpenCampaignComplete(8);
+            director.Update(Frame(), 0.13f);
+            director.Update(Frame(), 0.15f);
+
+            Assert.AreEqual(MenuScreen.CampaignComplete, director.Screen);
+            Assert.AreEqual(8, director.LevelCount);
+            Assert.AreEqual(MenuCommand.QuitToMainMenu, director.Update(Frame(submit: true), 0.016f).Command);
+        }
+
+        // 📖 Desde el cartel, el menú vuelve con la intro corta, que cierra el panel del cartel.
+        [Test]
+        public void DesdeElCartel_LaIntroCortaCierraElCartel()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenLevelComplete(3, "LA ESCUADRA");
+
+            director.OpenMain(IntroKind.Short);
+
+            Assert.IsTrue(director.IsIntroPlaying);
+            Assert.AreEqual(MenuScreen.LevelComplete, director.Intro!.ClosingScreen);
+        }
     }
 }
