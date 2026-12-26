@@ -48,10 +48,17 @@ namespace Vibora.Infrastructure
 
         private GameLoop? _loop;
 
-        // 📖 Los niveles ya validados, convertidos una sola vez en Awake. Hasta la tarea 9 de
-        //    la spec de niveles (la progresión) se juega siempre el primero.
+        // 📖 Los niveles ya validados, convertidos una sola vez en Awake. Cuál se juega lo dice
+        //    la progresión, que se arma en Start (lee progress.json).
         private readonly List<LevelDefinition> _levels = new List<LevelDefinition>();
-        private LevelDefinition? _level;
+        private LevelProgression? _progression;
+
+        // 📖 El tablero que tiene el renderer: cambiar de nivel arma su fondo (reserva memoria),
+        //    reintentar el mismo no.
+        private GridModel? _shownGrid;
+
+        // 📖 El nivel que arranca SEGUIR. Lo decide CompleteCurrent al ganar; -1 = no hay.
+        private int _nextLevel = -1;
 
         private HighScoreTracker? _highScoreTracker;
         private SfxVolume? _sfxVolume;
@@ -68,6 +75,7 @@ namespace Vibora.Infrastructure
         private float _gameOverElapsed;
         private const string ScoreFileName = "highscore.json";
         private const string SettingsFileName = "settings.json";
+        private const string ProgressFileName = "progress.json";
         private readonly GameStateMachine _states = new GameStateMachine();
 
 
@@ -92,10 +100,7 @@ namespace Vibora.Infrastructure
             {
                 Debug.LogError($"[{nameof(GameBootstrap)}] El catálogo {_levelCatalog.name} tiene errores. El juego no arranca.\n{string.Join("\n", errors)}", _levelCatalog);
                 enabled = false;
-                return;
             }
-
-            _level = _levels[0];
         }
 
         private void OnEnable()
@@ -112,13 +117,19 @@ namespace Vibora.Infrastructure
 
         private void Start()
         {
-            if (_tickDriver == null || _inputReader == null || _renderer == null || _level == null)
+            if (_tickDriver == null || _inputReader == null || _renderer == null)
                 return;
+
+            // 📖 Reglas 19 a 23: se arranca parado en el nivel más lejano. Un progress.json roto
+            //    equivale a empezar de cero (lo tolera el repositorio).
+            string progressPath = Path.Combine(Application.persistentDataPath, ProgressFileName);
+            _progression = new LevelProgression(_levels, new JsonProgressRepository(progressPath));
+            Debug.Log($"[{nameof(GameBootstrap)}] Progreso: nivel {_progression.Highest + 1}/{_progression.Count}{(_progression.Completed ? " (campaña completa)" : "")}.");
 
             // 📖 El cuadro es siempre de 96×27 y el nivel se dibuja centrado en él, con su
             //    contorno. La fuente se ajusta una vez; cambiar de nivel no la toca.
             _renderer.Initialize();
-            _renderer.ShowLevel(_level.Grid);
+            ShowCurrentLevel();
 
             string scorePath = Path.Combine(Application.persistentDataPath, ScoreFileName);
             _highScoreTracker = new HighScoreTracker(new JsonScoreRepository(scorePath));
@@ -189,6 +200,22 @@ namespace Vibora.Infrastructure
                     if (_inputReader.ConsumeConfirm())
                         Apply(_states.Confirm());
                     else if (_inputReader.ConsumePause() && _gameOverElapsed >= _menuTimings.EscapeIgnoreAfterDeath)
+                        Apply(_states.QuitToMainMenu());
+                    break;
+
+                // 🧩 Cartel quieto (tarea 10 de la spec de niveles): el cuadro queda congelado con
+                //    GANASTE en el HUD. Enter sigue y Escape vuelve al menú; el progreso ya se guardó.
+                //    El panel con SEGUIR / VOLVER AL MENÚ llega en la tarea 12.
+                case GameState.LevelCompleted:
+                    if (_inputReader.ConsumeConfirm())
+                        Apply(_states.StartNextLevel());
+                    else if (_inputReader.ConsumePause())
+                        Apply(_states.QuitToMainMenu());
+                    break;
+
+                // 📖 Después del último nivel la única salida es el menú: Enter o Escape.
+                case GameState.CampaignCompleted:
+                    if (_inputReader.ConsumeConfirm() | _inputReader.ConsumePause())
                         Apply(_states.QuitToMainMenu());
                     break;
 
@@ -269,32 +296,71 @@ namespace Vibora.Infrastructure
         /// </remarks>
         private void BuildNewGame()
         {
-            if (_level == null || _tickDriver == null || _inputReader == null || _renderer == null || _highScoreTracker == null)
+            if (_progression == null || _tickDriver == null || _inputReader == null || _renderer == null || _highScoreTracker == null)
                 return;
 
-            var snake = new SnakeModel(_level.Grid, _level.Start, _level.StartDirection, _level.InitialLength);
+            LevelDefinition level = _progression.CurrentLevel;
+            var snake = new SnakeModel(level.Grid, level.Start, level.StartDirection, level.InitialLength);
 
             IRandom random = _useFixedSeed ? new SystemRandom(_seed) : new SystemRandom();
-            var spawner = new FoodSpawner(_level.Grid, random);
+            var spawner = new FoodSpawner(level.Grid, random);
 
             // 📖 Acá se ve la inyección: GameLoop recibe un IInputReader y un IFoodSpawner,
             //    no las clases concretas. No sabe que atrás hay un teclado ni de dónde
             //    sale el azar. El objetivo y la primera manzana son del nivel.
-            _loop = new GameLoop(snake, _inputReader, spawner, _level.FoodTarget, _level.FirstFood);
+            _loop = new GameLoop(snake, _inputReader, spawner, level.FoodTarget, level.FirstFood);
 
             // 📖 Limpiar el input pendiente: los giros que quedaron encolados mientras
             //    la víbora agonizaba no tienen por qué aplicarse a la partida nueva.
             _inputReader.Clear();
 
-            _tickDriver.TicksPerSecond = _level.Speed.For(0);
-
+            _tickDriver.TicksPerSecond = level.Speed.For(0);
 
             _needsRedraw = true;
         }
 
+        /// <summary>Le pasa al renderer el tablero del nivel actual, si no es el que ya tiene.</summary>
+        private void ShowCurrentLevel()
+        {
+            if (_progression == null || _renderer == null)
+                return;
+
+            // 📖 Reintentar el mismo nivel no rearma su fondo: SetLevel reserva memoria y la
+            //    regla es una vez por nivel, no una vez por muerte.
+            GridModel grid = _progression.CurrentLevel.Grid;
+            if (grid == _shownGrid)
+                return;
+
+            _renderer.ShowLevel(grid);
+            _shownGrid = grid;
+        }
+
+        /// <summary>
+        /// La última manzana del nivel: guarda el avance en el acto (regla 20, antes de cualquier
+        /// cartel) y pasa al cartel de nivel o de campaña completa.
+        /// </summary>
+        private void CompleteLevel()
+        {
+            if (_progression == null || _loop == null)
+                return;
+
+            string name = _progression.CurrentLevel.Name;
+            LevelAdvance advance = _progression.CompleteCurrent();
+            _nextLevel = advance.NextLevel;
+
+            Apply(advance.CampaignCompleted ? _states.NotifyCampaignCompleted() : _states.NotifyLevelCompleted());
+
+            // 🧩 Hasta los sonidos nuevos (tarea 17 de la spec de niveles) festeja el del récord.
+            _sfx?.PlayRecord();
+
+            Debug.Log(advance.CampaignCompleted
+                ? $"[{nameof(GameBootstrap)}] {name} completo: ¡campaña completa! Enter o Escape vuelven al menú."
+                : $"[{nameof(GameBootstrap)}] {name} completo en {_loop.StepCount} pasos. Enter sigue con {_levels[advance.NextLevel].Name}; Escape vuelve al menú.");
+        }
+
         private void OnTick()
         {
-            if (_loop == null || _renderer == null || _level == null || _tickDriver == null || _highScoreTracker == null)
+            if (_loop == null || _renderer == null || _progression == null || _tickDriver == null || _highScoreTracker == null)
                 return;
 
             int scoreAntes = _loop.Score;
@@ -304,7 +370,7 @@ namespace Vibora.Infrastructure
             // 📖 La velocidad se recalcula desde el score, no se incrementa al comer.
             //    Así no hay estado que se pueda desincronizar: mismo score, misma velocidad,
             //    siempre — incluso después de reiniciar.
-            _tickDriver.TicksPerSecond = _level.Speed.For(_loop.Score);
+            _tickDriver.TicksPerSecond = _progression.CurrentLevel.Speed.For(_loop.Score);
 
             if (comio)
             {
@@ -312,16 +378,20 @@ namespace Vibora.Infrastructure
                 _renderer.TriggerRayEffect(_loop.SnakeHead);
             }
 
-
-            // 📖 El récord se actualiza ANTES de dibujar: así el último frame —el que queda
-            //    congelado en pantalla— muestra el récord nuevo y no el anterior.
-            //    El && corta a la izquierda: si la partida sigue, Submit ni se llama.
-            bool esRecord = _loop.IsOver && _highScoreTracker.Submit(_loop.Score);
-
             _needsRedraw = true;
 
             if (!_loop.IsOver)
                 return;
+
+            if (_loop.IsWon)
+            {
+                CompleteLevel();
+                return;
+            }
+
+            // 📖 El récord se actualiza ANTES de dibujar (el dibujo va en LateUpdate): así el
+            //    último frame —el que queda congelado en pantalla— muestra el récord nuevo.
+            bool esRecord = _highScoreTracker.Submit(_loop.Score);
 
             // 📖 El tick se frena acá y no adentro del GameLoop: el Core no sabe que
             //    existe un metrónomo, y no tiene por qué saberlo.
@@ -336,9 +406,7 @@ namespace Vibora.Infrastructure
                     ? $"[{nameof(GameBootstrap)}] ¡Nuevo récord! {_loop.Score}"
                     : $"[{nameof(GameBootstrap)}] Récord actual: {_highScoreTracker.Best}");
 
-            string motivo = _loop.IsWon ? "GANASTE" : outcome.ToString();
-            Debug.Log($"[{nameof(GameBootstrap)}] Fin: {motivo} · score {_loop.Score} · {_loop.StepCount} pasos. Enter para reiniciar.");
-            
+            Debug.Log($"[{nameof(GameBootstrap)}] Fin: {outcome} · score {_loop.Score} · {_loop.StepCount} pasos. Enter para reiniciar.");
         }
 
         /// <summary>Lo que pidió el menú: casi todo pasa por la máquina de estados y termina en <see cref="Apply"/>.</summary>
@@ -353,6 +421,9 @@ namespace Vibora.Infrastructure
             switch (step.Command)
             {
                 case MenuCommand.StartGame:
+                    // 🧩 JUGAR continúa desde el nivel más lejano. La pantalla CONTINUAR / DESDE EL
+                    //    NIVEL 1 llega en la tarea 14 de la spec de niveles.
+                    _progression?.Select(_progression.Highest);
                     Apply(_states.StartGame());
                     break;
                 case MenuCommand.Resume:
@@ -389,8 +460,25 @@ namespace Vibora.Infrastructure
             switch (change)
             {
                 case StateChange.GameStarted:
+                    // 📖 Desde el menú puede ser otro nivel que el que se dibujaba; al reintentar
+                    //    es el mismo y ShowCurrentLevel no hace nada.
+                    ShowCurrentLevel();
                     BuildNewGame();
                     CloseMenu();
+                    BeginGrace();
+                    break;
+                case StateChange.LevelCompleted:
+                case StateChange.CampaignCompleted:
+                    // 📖 El cuadro queda congelado con GANASTE. Las teclas apretadas durante el
+                    //    nivel se descartan para que no lleguen al siguiente.
+                    _tickDriver?.Pause();
+                    _inputReader?.Clear();
+                    break;
+                case StateChange.LevelStarted:
+                    _progression?.Select(_nextLevel);
+                    _nextLevel = -1;
+                    ShowCurrentLevel();
+                    BuildNewGame();
                     BeginGrace();
                     break;
                 case StateChange.Paused:
