@@ -99,7 +99,7 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(0.3f, timings.ResumeGrace, 1e-6f, "la gracia es del juego");
             Assert.AreEqual(1f, timings.HeadBlinkPeriod, 1e-6f);
             Assert.AreEqual(0.2f, timings.EscapeIgnoreAfterSubpanel, 1e-6f);
-            Assert.AreEqual(0.3f, timings.EscapeIgnoreAfterDeath, 1e-6f);
+            Assert.AreEqual(0.3f, timings.DeathInputLock, 1e-6f, "el bloqueo al morir no se escala");
             Assert.AreEqual(0.035f, timings.SameSoundMinInterval, 1e-6f);
             Assert.AreEqual(0.06f, timings.VolumeTestMinInterval, 1e-6f);
             Assert.AreEqual(2, timings.AnticipationBlinks, "las cantidades no son tiempos");

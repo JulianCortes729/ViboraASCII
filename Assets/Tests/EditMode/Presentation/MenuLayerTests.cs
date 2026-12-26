@@ -118,7 +118,7 @@ namespace Vibora.Presentation.Tests
 
             Assert.AreEqual("P A U S A", Text(37, 9, 9));
             Assert.AreEqual("o o @ CONTINUAR", Text(30, 11, 15));
-            Assert.AreEqual("REINICIAR PARTIDA", Text(36, 13, 17));
+            Assert.AreEqual("REINICIAR NIVEL", Text(36, 13, 15));
             Assert.AreEqual("OPCIONES", Text(36, 15, 8));
             Assert.AreEqual("VOLVER AL MENÚ", Text(36, 17, 14));
             Assert.AreEqual('#', _canvas.GlyphAt(26, 19), "el panel de la pausa baja hasta la fila 19");

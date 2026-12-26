@@ -59,6 +59,6 @@ MonoBehaviour:
   _headBlinkPeriodMs: 1000
   _headBlinkOnPercent: 70
   _escapeIgnoreAfterSubpanelMs: 200
-  _escapeIgnoreAfterDeathMs: 300
+  _deathInputLockMs: 300
   _sameSoundMinIntervalMs: 35
   _volumeTestMinIntervalMs: 60

@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Vibora.Presentation
 {
@@ -144,8 +145,11 @@ namespace Vibora.Presentation
         [Tooltip("Escape ignorado después de volver de un subpanel.")]
         [SerializeField, Range(0, 400)] private int _escapeIgnoreAfterSubpanelMs = 200;
 
-        [Tooltip("Escape ignorado después de morir.")]
-        [SerializeField, Range(0, 800)] private int _escapeIgnoreAfterDeathMs = 300;
+        // 📖 Antes bloqueaba solo Escape (_escapeIgnoreAfterDeathMs). FormerlySerializedAs
+        //    conserva el valor ya ajustado en MenuConfig.asset.
+        [Tooltip("Enter y Escape ignorados después de morir: la muerte se ve y un Enter apretado al chocar no reinicia.")]
+        [FormerlySerializedAs("_escapeIgnoreAfterDeathMs")]
+        [SerializeField, Range(0, 800)] private int _deathInputLockMs = 300;
 
         [Header("Sonido (ms)")]
         [Tooltip("Intervalo mínimo entre dos veces el mismo sonido.")]
@@ -218,7 +222,7 @@ namespace Vibora.Presentation
                 HeadBlinkPeriod = _headBlinkPeriodMs * MsToSeconds,
                 HeadBlinkOnFraction = _headBlinkOnPercent / 100f,
                 EscapeIgnoreAfterSubpanel = _escapeIgnoreAfterSubpanelMs * MsToSeconds,
-                EscapeIgnoreAfterDeath = _escapeIgnoreAfterDeathMs * MsToSeconds,
+                DeathInputLock = _deathInputLockMs * MsToSeconds,
 
                 SameSoundMinInterval = _sameSoundMinIntervalMs * MsToSeconds,
                 VolumeTestMinInterval = _volumeTestMinIntervalMs * MsToSeconds

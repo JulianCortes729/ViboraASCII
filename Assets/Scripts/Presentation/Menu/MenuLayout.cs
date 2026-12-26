@@ -79,7 +79,7 @@ namespace Vibora.Presentation
         public const string OptionsLabel = "OPCIONES";
         public const string QuitLabel = "SALIR";
         public const string ContinueLabel = "CONTINUAR";
-        public const string RestartLabel = "REINICIAR PARTIDA";
+        public const string RestartLabel = "REINICIAR NIVEL";
         public const string QuitToMenuLabel = "VOLVER AL MENÚ";
         public const string VolumeLabel = "VOLUMEN";
         public const string BackLabel = "VOLVER";

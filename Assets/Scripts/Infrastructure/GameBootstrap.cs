@@ -71,8 +71,8 @@ namespace Vibora.Infrastructure
         // 📖 SALIR espera a que termine el sonido de morir. -1 = no se está saliendo.
         private float _quitAt = -1f;
 
-        // 📖 Tiempo desde que terminó la partida: Escape se ignora un rato para que se vea la muerte.
-        private float _gameOverElapsed;
+        // 📖 Después de morir, Enter y Escape se ignoran un rato para que se vea la muerte.
+        private readonly DeathLock _deathLock = new DeathLock();
         private const string ScoreFileName = "highscore.json";
         private const string SettingsFileName = "settings.json";
         private const string ProgressFileName = "progress.json";
@@ -192,15 +192,22 @@ namespace Vibora.Infrastructure
                     break;
 
                 case GameState.GameOver:
-                    _gameOverElapsed += Time.unscaledDeltaTime;
+                    // 📖 Las dos teclas se consumen siempre, antes de mirar el bloqueo: las de los
+                    //    primeros 300 ms se descartan en vez de quedar pendientes y saltar al terminar el
+                    //    bloqueo. Enter reintenta el mismo nivel (la progresión no cambia al morir);
+                    //    volver al menú no pide confirmación porque no hay nada que perder.
+                    bool retry = _inputReader.ConsumeConfirm();
+                    bool toMenu = _inputReader.ConsumePause();
 
-                    // 📖 Volver al menú desde acá no pide confirmación: el récord ya se guardó.
-                    //    El Escape de los primeros 300 ms se consume igual, para que no quede
-                    //    pendiente y salte apenas termina el bloqueo.
-                    if (_inputReader.ConsumeConfirm())
-                        Apply(_states.Confirm());
-                    else if (_inputReader.ConsumePause() && _gameOverElapsed >= _menuTimings.EscapeIgnoreAfterDeath)
-                        Apply(_states.QuitToMainMenu());
+                    switch (_deathLock.Advance(Time.unscaledDeltaTime, retry, toMenu))
+                    {
+                        case DeathCommand.Retry:
+                            Apply(_states.Confirm());
+                            break;
+                        case DeathCommand.QuitToMenu:
+                            Apply(_states.QuitToMainMenu());
+                            break;
+                    }
                     break;
 
                 // 🧩 Cartel quieto (tarea 10 de la spec de niveles): el cuadro queda congelado con
@@ -495,7 +502,7 @@ namespace Vibora.Infrastructure
                     break;
                 case StateChange.Ended:
                     _tickDriver?.Pause();
-                    _gameOverElapsed = 0f;
+                    _deathLock.Begin(_menuTimings.DeathInputLock);
                     break;
                 case StateChange.ReturnedToMenu:
                     // 📖 Regla 2: desde la pausa o el fin de partida, con la intro corta.

@@ -131,7 +131,8 @@ namespace Vibora.Presentation
 
         public float EscapeIgnoreAfterSubpanel { get; set; }
 
-        public float EscapeIgnoreAfterDeath { get; set; }
+        /// <summary>Bloqueo de Enter y Escape después de morir (sin escalar por el ritmo).</summary>
+        public float DeathInputLock { get; set; }
 
         // ---- Sonido ----
 
