@@ -31,14 +31,26 @@ namespace Vibora.Core
 
         private static readonly MenuItem[] CampaignCompleteItems = { MenuItem.QuitToMenu };
 
+        // 📖 CONTINUAR primero: es lo que se quiere casi siempre, y empezar de nuevo no borra nada.
+        private static readonly MenuItem[] PlayChoiceItems = { MenuItem.ContinueLevel, MenuItem.FromFirstLevel };
+
         private static readonly MenuItem[] NoItems = Array.Empty<MenuItem>();
 
         private readonly SfxVolume _volume;
+        private readonly LevelProgression? _progression;
 
-        public MenuFlow(SfxVolume volume)
+        /// <param name="progression">
+        /// La campaña, que el menú solo lee para saber si JUGAR pregunta. null = sin progreso:
+        /// JUGAR arranca directo (lo usan los tests de navegación).
+        /// </param>
+        public MenuFlow(SfxVolume volume, LevelProgression? progression = null)
         {
             _volume = volume ?? throw new ArgumentNullException(nameof(volume));
+            _progression = progression;
         }
+
+        /// <summary>El número de "CONTINUAR · NIVEL n": el nivel más lejano habilitado, desde 1. 0 = sin progreso.</summary>
+        public int ContinueLevel => _progression != null && _progression.HasProgress ? _progression.Highest + 1 : 0;
 
         public MenuScreen Screen { get; private set; } = MenuScreen.None;
 
@@ -146,7 +158,17 @@ namespace Vibora.Core
             switch (SelectedItem)
             {
                 case MenuItem.Play:
+                    // 📖 Regla 22: sin progreso no hay nada que elegir; con progreso, se pregunta.
+                    if (ContinueLevel == 0)
+                        return MenuCommand.StartGame;
+
+                    Show(MenuScreen.PlayChoice, 0);
+                    return MenuCommand.OpenedPlayChoice;
+
+                case MenuItem.ContinueLevel:
                     return MenuCommand.StartGame;
+                case MenuItem.FromFirstLevel:
+                    return MenuCommand.StartFromFirstLevel;
                 case MenuItem.Quit:
                     return MenuCommand.Quit;
                 case MenuItem.Continue:
@@ -201,6 +223,7 @@ namespace Vibora.Core
                 case MenuScreen.Options:
                 case MenuScreen.ConfirmRestart:
                 case MenuScreen.ConfirmQuitToMenu:
+                case MenuScreen.PlayChoice:
                     return GoBack();
 
                 // 📖 En los carteles de nivel Escape va al menú: el progreso ya está guardado.
@@ -247,6 +270,11 @@ namespace Vibora.Core
                     Show(MenuScreen.Pause, Array.IndexOf(PauseItems, MenuItem.QuitToMenu));
                     return MenuCommand.WentBack;
 
+                // 📖 Criterio 18: vuelve con JUGAR elegido.
+                case MenuScreen.PlayChoice:
+                    Show(MenuScreen.Main, Array.IndexOf(MainItems, MenuItem.Play));
+                    return MenuCommand.WentBack;
+
                 default:
                     return MenuCommand.None;
             }
@@ -274,6 +302,7 @@ namespace Vibora.Core
             MenuScreen.ConfirmQuitToMenu => ConfirmItems,
             MenuScreen.LevelComplete => LevelCompleteItems,
             MenuScreen.CampaignComplete => CampaignCompleteItems,
+            MenuScreen.PlayChoice => PlayChoiceItems,
             _ => NoItems
         };
     }

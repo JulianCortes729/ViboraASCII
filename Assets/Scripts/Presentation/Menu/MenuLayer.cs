@@ -442,8 +442,12 @@ namespace Vibora.Presentation
                     ? CellKind.Ray
                     : ItemKind(selected);
 
-                string label = MenuLayout.LabelOf(screen, MenuFlow.ItemAt(screen, i));
-                canvas.PutText(_layout.ItemTextColumnShifted, row, label, kind);
+                MenuItem item = MenuFlow.ItemAt(screen, i);
+                canvas.PutText(_layout.ItemTextColumnShifted, row, MenuLayout.LabelOf(screen, item), kind);
+
+                // 📖 El número de CONTINUAR va con el mismo color que su texto, también al destellar.
+                if (item == MenuItem.ContinueLevel)
+                    canvas.PutInt(_layout.ContinueNumberColumn, row, menu.ContinueLevel, kind);
             }
         }
 

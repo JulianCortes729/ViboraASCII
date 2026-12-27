@@ -57,6 +57,7 @@ namespace Vibora.Presentation.Tests
         [TestCase(MenuScreen.ConfirmQuitToMenu)]
         [TestCase(MenuScreen.LevelComplete)]
         [TestCase(MenuScreen.CampaignComplete)]
+        [TestCase(MenuScreen.PlayChoice)]
         public void Compose_NoAlocaMemoria(MenuScreen screen)
         {
             var frame = new AsciiFrame(_grid, _palette, drawBorder: true);

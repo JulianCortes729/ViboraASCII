@@ -147,7 +147,8 @@ namespace Vibora.Infrastructure
             // 📖 El mouse usa las mismas posiciones con las que se dibuja el menú. Sin renderer
             //    inicializado (falta la paleta) se usan las del cuadro de referencia.
             MenuLayout layout = _renderer.MenuLayout ?? new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows);
-            _menu = new MenuDirector(new MenuFlow(_sfxVolume), _menuTimings, layout);
+            // 📖 El menú solo lee la progresión, para saber si JUGAR pregunta (regla 22).
+            _menu = new MenuDirector(new MenuFlow(_sfxVolume, _progression), _menuTimings, layout);
 
             BuildNewGame();
             _tickDriver.Pause();
@@ -399,9 +400,15 @@ namespace Vibora.Infrastructure
             switch (step.Command)
             {
                 case MenuCommand.StartGame:
-                    // 🧩 JUGAR continúa desde el nivel más lejano. La pantalla CONTINUAR / DESDE EL
-                    //    NIVEL 1 llega en la tarea 14 de la spec de niveles.
+                    // 📖 JUGAR sin progreso o CONTINUAR: el nivel más lejano habilitado (con
+                    //    highest 0 es el primero).
                     _progression?.Select(_progression.Highest);
+                    Apply(_states.StartGame());
+                    break;
+                case MenuCommand.StartFromFirstLevel:
+                    // 📖 DESDE EL NIVEL 1 no borra nada: completar niveles ya pasados no baja
+                    //    ni guarda el progreso (regla 20).
+                    _progression?.Select(0);
                     Apply(_states.StartGame());
                     break;
                 case MenuCommand.Resume:

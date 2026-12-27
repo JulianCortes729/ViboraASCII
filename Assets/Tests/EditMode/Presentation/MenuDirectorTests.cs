@@ -1720,5 +1720,67 @@ namespace Vibora.Presentation.Tests
             Assert.IsTrue(director.IsIntroPlaying);
             Assert.AreEqual(MenuScreen.LevelComplete, director.Intro!.ClosingScreen);
         }
+
+        // ---------------- JUGAR con progreso (spec de niveles, tarea 14) ----------------
+
+        /// <summary>Progreso fijo en memoria: nunca escribe a disco.</summary>
+        private sealed class FixedProgressRepository : IProgressRepository
+        {
+            private readonly int _highest;
+
+            public FixedProgressRepository(int highest) => _highest = highest;
+
+            public bool TryLoad(out LevelProgress progress)
+            {
+                progress = new LevelProgress(_highest, false);
+                return true;
+            }
+
+            public void Save(LevelProgress progress)
+            {
+            }
+        }
+
+        /// <summary>Un director con 8 niveles y el más lejano en <paramref name="highest"/>, en el menú principal.</summary>
+        private static MenuDirector DirectorWithProgress(int highest)
+        {
+            var levels = new System.Collections.Generic.List<LevelDefinition>(8);
+            for (int i = 0; i < 8; i++)
+            {
+                Assert.IsTrue(LevelMapParser.TryParse("@.......", out LevelMap? map, new System.Collections.Generic.List<string>()));
+                levels.Add(new LevelDefinition($"N{i + 1}", map!, Direction.Right, 1, 1, new SpeedCurve(8f, 0f, 8f)));
+            }
+
+            var progression = new LevelProgression(levels, new FixedProgressRepository(highest));
+            var director = new MenuDirector(new MenuFlow(new SfxVolume(new MemorySettingsRepository(), 7), progression), Timings,
+                new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows));
+            director.OpenMain();
+            return director;
+        }
+
+        [Test]
+        public void JugarConProgreso_AbreLaPantallaYDiceElNivel()
+        {
+            MenuDirector director = DirectorWithProgress(highest: 3);
+
+            Assert.AreEqual(MenuCommand.OpenedPlayChoice, director.Update(Frame(submit: true), 0.016f).Command);
+            Assert.AreEqual(MenuScreen.PlayChoice, director.Screen);
+            Assert.AreEqual(4, director.ContinueLevel);
+        }
+
+        // 📖 El número es parte del ítem: el puntero sobre el "4" elige CONTINUAR.
+        [Test]
+        public void ElPunteroSobreElNumero_EligeContinuar()
+        {
+            MenuDirector director = DirectorWithProgress(highest: 3);
+            director.Update(Frame(submit: true), 0.016f);
+            director.Update(Arrow(Direction.Down), 0.016f);
+            Assert.AreEqual(1, director.Selected);
+
+            MenuStep step = director.Update(Move(12, 54), 0.016f);
+
+            Assert.AreEqual(MenuCommand.SelectionChanged, step.Command);
+            Assert.AreEqual(0, director.Selected);
+        }
     }
 }

@@ -66,5 +66,10 @@ namespace Vibora.Presentation
 
         /// <summary>El nombre del nivel que arranca SEGUIR ("SIGUE: LA ESCUADRA").</summary>
         string NextLevelName { get; }
+
+        // ---------------- JUGAR con progreso (spec de niveles, tarea 14) ----------------
+
+        /// <summary>El número de "CONTINUAR · NIVEL n", desde 1. 0 = sin progreso.</summary>
+        int ContinueLevel { get; }
     }
 }

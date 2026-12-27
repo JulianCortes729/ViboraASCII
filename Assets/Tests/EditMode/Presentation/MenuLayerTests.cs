@@ -224,6 +224,45 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual("ENTER ELEGIR  ESC MENÚ", Trimmed(26));
         }
 
+        // ---------------- JUGAR con progreso (spec de niveles, tarea 14) ----------------
+
+        [Test]
+        public void PantallaDeJugar_TituloItemsYAyuda()
+        {
+            Draw(new StubMenuView(MenuScreen.PlayChoice) { ContinueLevel = 4 });
+
+            Assert.AreEqual("J U G A R", Inner(10));
+            Assert.AreEqual("o o @ CONTINUAR · NIVEL 4", Text(30, 12, 25));
+            Assert.AreEqual("DESDE EL NIVEL 1", Inner(14));
+            Assert.AreEqual('#', _canvas.GlyphAt(26, 8), "el panel arranca en la fila 8");
+            Assert.AreEqual('#', _canvas.GlyphAt(26, 16), "y baja hasta la 16");
+            Assert.AreEqual("ENTER ELEGIR  ESC VOLVER", Trimmed(26));
+        }
+
+        // 📖 El número va del color del texto: amarillo elegido, y magenta al confirmar.
+        [Test]
+        public void PantallaDeJugar_ElNumeroVaDelColorDelTexto()
+        {
+            Draw(new StubMenuView(MenuScreen.PlayChoice) { ContinueLevel = 12 });
+
+            Assert.AreEqual("12", Text(54, 12, 2), "dos cifras siguen adentro del panel (borde en 56)");
+            Assert.AreEqual(_canvas.KindAt(36, 12), _canvas.KindAt(54, 12));
+
+            Draw(new StubMenuView(MenuScreen.PlayChoice) { ContinueLevel = 4, ConfirmFlashing = true });
+
+            Assert.AreEqual(CellKind.Ray, _canvas.KindAt(54, 12));
+        }
+
+        // 📖 Se abre desde el menú principal: sin partida detrás y con el nivel más lejano arriba.
+        [Test]
+        public void PantallaDeJugar_SinPartidaDetrasYConElHudDelMenu()
+        {
+            Draw(new StubMenuView(MenuScreen.PlayChoice));
+
+            Assert.AreEqual("NIVEL 4/8", Trimmed(0));
+            Assert.IsFalse(MenuLayout.ShowsBoard(new StubMenuView(MenuScreen.PlayChoice)));
+        }
+
         // 📖 Detrás queda la partida congelada con su HUD: el cartel no lo pisa.
         [Test]
         public void CartelDeNivel_NoTocaElHud()

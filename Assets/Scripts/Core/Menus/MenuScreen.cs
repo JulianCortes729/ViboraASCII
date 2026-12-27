@@ -19,7 +19,10 @@ namespace Vibora.Core
         LevelComplete,
 
         /// <summary>Cartel del final, después del último nivel: solo VOLVER AL MENÚ.</summary>
-        CampaignComplete
+        CampaignComplete,
+
+        /// <summary>JUGAR con progreso: CONTINUAR · NIVEL n o DESDE EL NIVEL 1 (regla 22 de la spec de niveles).</summary>
+        PlayChoice
     }
 
     /// <summary>Cada opción que se puede elegir en algún menú.</summary>
@@ -37,7 +40,13 @@ namespace Vibora.Core
         Yes,
 
         /// <summary>SEGUIR, en el cartel de nivel completado.</summary>
-        NextLevel
+        NextLevel,
+
+        /// <summary>CONTINUAR · NIVEL n: el nivel más lejano habilitado.</summary>
+        ContinueLevel,
+
+        /// <summary>DESDE EL NIVEL 1, sin borrar el progreso.</summary>
+        FromFirstLevel
     }
 
     /// <summary>
@@ -61,7 +70,7 @@ namespace Vibora.Core
         /// <summary>Se volvió a la pantalla anterior: de Opciones a su origen, o del cartel a la pausa.</summary>
         WentBack,
 
-        /// <summary>JUGAR: empezar una partida.</summary>
+        /// <summary>JUGAR sin progreso, o CONTINUAR: empezar en el nivel más lejano habilitado.</summary>
         StartGame,
 
         /// <summary>SALIR: cerrar la aplicación.</summary>
@@ -81,6 +90,12 @@ namespace Vibora.Core
 
         /// <summary>SEGUIR en el cartel de nivel completado: arranca el nivel siguiente.</summary>
         NextLevel,
+
+        /// <summary>JUGAR con progreso: se abrió la pantalla de CONTINUAR o DESDE EL NIVEL 1.</summary>
+        OpenedPlayChoice,
+
+        /// <summary>DESDE EL NIVEL 1: empezar la partida en el primer nivel, sin borrar el progreso.</summary>
+        StartFromFirstLevel,
 
         /// <summary>El volumen subió o bajó un nivel (ya quedó guardado).</summary>
         VolumeChanged,

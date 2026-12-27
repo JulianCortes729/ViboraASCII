@@ -146,8 +146,9 @@ menú principal solo hay marco y piso. La spec tiene las tablas de cada pantalla
 - **Configuración del juego:** campos `[SerializeField]` de `GameBootstrap` en la escena
   (el catálogo de niveles, semilla fija, volumen por defecto y su curva).
 - **Niveles:** `Assets/Levels/` — un `LevelAsset` por nivel (mapa en texto, objetivo, largo,
-  dirección y velocidad) y `LevelCatalog.asset` con el orden. Solo se agregan al final. Hasta la
-  tarea 9 de la spec de niveles se juega siempre el primero (EL PATIO).
+  dirección y velocidad) y `LevelCatalog.asset` con el orden. Solo se agregan al final. JUGAR
+  arranca el primero (EL PATIO) sin progreso; con progreso pregunta CONTINUAR · NIVEL n o DESDE
+  EL NIVEL 1 (`MenuScreen.PlayChoice`).
 - **Menús:** `Assets/Settings/MenuConfig.asset` — todos los tiempos en milisegundos, más el
   ritmo general de las animaciones.
 - **Presentación:** `Assets/Settings/AsciiPalette.asset` — un glifo y un color por `CellKind`.

@@ -122,6 +122,15 @@ namespace Vibora.Presentation
         public const string LevelsSuffix = " NIVELES";
         public const string ThanksLine = "GRACIAS POR JUGAR";
 
+        // ---- JUGAR con progreso (spec de niveles, regla 22) ----
+
+        public const string PlayChoiceTitle = "J U G A R";
+
+        /// <summary>"CONTINUAR · NIVEL 4": el número lo agrega <see cref="MenuLayer"/>, después de un espacio.</summary>
+        public const string ContinueLevelLabel = "CONTINUAR · NIVEL";
+        public const string FromFirstLevelLabel = "DESDE EL NIVEL 1";
+        public const string PlayChoiceHelp = "ENTER ELEGIR  ESC VOLVER";
+
         public const string LevelEndHelp = "ENTER ELEGIR  ESC MENÚ";
 
         // ---- filas de cada pantalla: ítems, título y panel ----
@@ -135,6 +144,10 @@ namespace Vibora.Presentation
         //    y los ítems abajo, separados del texto por una fila más que en la pausa.
         private static readonly int[] LevelCompleteItemRows = { 15, 17 };
         private static readonly int[] CampaignCompleteItemRows = { 15 };
+
+        // 📖 JUGAR con progreso se abre dentro del menú principal, como Opciones: título en 10
+        //    y los dos ítems con una fila de aire, en un panel más bajo que el del menú.
+        private static readonly int[] PlayChoiceItemRows = { 12, 14 };
         private static readonly int[] NoRows = Array.Empty<int>();
 
         public MenuLayout(int columns, int rows)
@@ -185,6 +198,7 @@ namespace Vibora.Presentation
             return menu.Screen switch
             {
                 MenuScreen.Main => false,
+                MenuScreen.PlayChoice => false,
                 MenuScreen.Options => menu.OptionsOrigin == MenuScreen.Pause,
                 _ => true
             };
@@ -204,6 +218,7 @@ namespace Vibora.Presentation
                 MenuScreen.ConfirmRestart or MenuScreen.ConfirmQuitToMenu => (9, 18),
                 MenuScreen.LevelComplete => (7, 19),
                 MenuScreen.CampaignComplete => (7, 17),
+                MenuScreen.PlayChoice => (8, 16),
                 _ => (0, -1)
             };
 
@@ -295,6 +310,7 @@ namespace Vibora.Presentation
             MenuScreen.Main => 9,
             MenuScreen.Pause => 9,
             MenuScreen.Options => 10,
+            MenuScreen.PlayChoice => 10,
             MenuScreen.LevelComplete or MenuScreen.CampaignComplete => 9,
             _ => 11
         };
@@ -308,6 +324,7 @@ namespace Vibora.Presentation
             MenuScreen.LevelComplete => LevelTitle,
             MenuScreen.CampaignComplete => CampaignTitle,
             MenuScreen.ConfirmRestart => RestartConfirmTitle,
+            MenuScreen.PlayChoice => PlayChoiceTitle,
             _ => ConfirmTitle
         };
 
@@ -336,6 +353,7 @@ namespace Vibora.Presentation
             MenuScreen.Pause => PauseHelp,
             MenuScreen.Options => OptionsHelp,
             MenuScreen.LevelComplete or MenuScreen.CampaignComplete => LevelEndHelp,
+            MenuScreen.PlayChoice => PlayChoiceHelp,
             _ => ConfirmHelp
         };
 
@@ -363,6 +381,8 @@ namespace Vibora.Presentation
             MenuItem.No => NoLabel,
             MenuItem.Yes => screen == MenuScreen.ConfirmRestart ? YesRestartLabel : YesQuitToMenuLabel,
             MenuItem.NextLevel => NextLevelLabel,
+            MenuItem.ContinueLevel => ContinueLevelLabel,
+            MenuItem.FromFirstLevel => FromFirstLevelLabel,
             _ => ""
         };
 
@@ -376,7 +396,8 @@ namespace Vibora.Presentation
         /// 📖 Hasta el playtest de la tarea 13 la zona era la fila entera, de borde a borde del
         /// panel. Se sentía mal: un click en el vacío a la derecha de JUGAR empezaba la partida.
         /// </remarks>
-        public bool TryItemAt(MenuScreen screen, int row, int column, out int index)
+        /// <param name="continueLevel">El número de CONTINUAR · NIVEL n (su zona llega hasta él). 0 = sin número.</param>
+        public bool TryItemAt(MenuScreen screen, int row, int column, out int index, int continueLevel = 0)
         {
             index = -1;
 
@@ -387,7 +408,7 @@ namespace Vibora.Presentation
                 if (rows[i] + OffsetY != row)
                     continue;
 
-                if (column < CursorColumnShifted || column > ItemLastColumn(screen, i))
+                if (column < CursorColumnShifted || column > ItemLastColumn(screen, i, continueLevel))
                     return false;
 
                 index = i;
@@ -397,14 +418,23 @@ namespace Vibora.Presentation
             return false;
         }
 
-        /// <summary>La última columna que ocupa el ítem: su última letra, o el número en VOLUMEN.</summary>
-        public int ItemLastColumn(MenuScreen screen, int index)
+        /// <summary>La última columna que ocupa el ítem: su última letra, o el número en VOLUMEN y en CONTINUAR.</summary>
+        public int ItemLastColumn(MenuScreen screen, int index, int continueLevel = 0)
         {
             MenuItem item = MenuFlow.ItemAt(screen, index);
             int lastLetter = ItemTextColumnShifted + LabelOf(screen, item).Length - 1;
 
-            return item == MenuItem.Volume ? Math.Max(lastLetter, VolumeNumberRightColumn + OffsetX) : lastLetter;
+            if (item == MenuItem.Volume)
+                return Math.Max(lastLetter, VolumeNumberRightColumn + OffsetX);
+
+            if (item == MenuItem.ContinueLevel && continueLevel > 0)
+                return ContinueNumberColumn + AsciiCanvas.DigitCount(continueLevel) - 1;
+
+            return lastLetter;
         }
+
+        /// <summary>Dónde empieza el número de CONTINUAR · NIVEL n: un espacio después del texto.</summary>
+        public int ContinueNumberColumn => ItemTextColumnShifted + ContinueLevelLabel.Length + 1;
 
         // ---------------- volumen ----------------
 
@@ -462,6 +492,7 @@ namespace Vibora.Presentation
             MenuScreen.ConfirmRestart or MenuScreen.ConfirmQuitToMenu => ConfirmItemRows,
             MenuScreen.LevelComplete => LevelCompleteItemRows,
             MenuScreen.CampaignComplete => CampaignCompleteItemRows,
+            MenuScreen.PlayChoice => PlayChoiceItemRows,
             _ => NoRows
         };
     }

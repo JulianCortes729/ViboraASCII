@@ -11,7 +11,7 @@ namespace Vibora.Presentation.Tests
         private static readonly MenuScreen[] Screens =
         {
             MenuScreen.Main, MenuScreen.Pause, MenuScreen.Options, MenuScreen.ConfirmRestart, MenuScreen.ConfirmQuitToMenu,
-            MenuScreen.LevelComplete, MenuScreen.CampaignComplete
+            MenuScreen.LevelComplete, MenuScreen.CampaignComplete, MenuScreen.PlayChoice
         };
 
         private readonly MenuLayout _layout = new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows);
@@ -310,6 +310,36 @@ namespace Vibora.Presentation.Tests
             }
         }
 
+        // ---------------- JUGAR con progreso (spec de niveles, tarea 14) ----------------
+
+        [Test]
+        public void PantallaDeJugar_ItemsEnLasFilas12Y14()
+        {
+            Assert.AreEqual(12, _layout.ItemRow(MenuScreen.PlayChoice, 0));
+            Assert.AreEqual(14, _layout.ItemRow(MenuScreen.PlayChoice, 1));
+            Assert.AreEqual((8, 16), _layout.PanelRows(MenuScreen.PlayChoice));
+            Assert.AreEqual(10, _layout.TitleRow(MenuScreen.PlayChoice));
+        }
+
+        // 📖 "CONTINUAR · NIVEL 4": el texto de la 36 a la 52 y el número en la 54. La zona
+        //    llega hasta el número, como en VOLUMEN.
+        [TestCase(4, 54, true)]
+        [TestCase(4, 55, false)]
+        [TestCase(12, 55, true)]
+        [TestCase(12, 56, false)]   // el borde del panel
+        public void LaZonaDeContinuar_LlegaHastaElNumero(int level, int column, bool expected)
+        {
+            Assert.AreEqual(54, _layout.ContinueNumberColumn);
+            Assert.AreEqual(expected, _layout.TryItemAt(MenuScreen.PlayChoice, 12, column, out _, level));
+        }
+
+        // 📖 Con dos cifras el número todavía entra en el interior del panel.
+        [Test]
+        public void ContinuarConDosCifras_EntraEnElPanel()
+        {
+            Assert.Less(_layout.ItemLastColumn(MenuScreen.PlayChoice, 0, 99), MenuLayout.PanelRight);
+        }
+
         [Test]
         public void ElSiDelCartel_DiceAdondeVa()
         {
@@ -338,6 +368,7 @@ namespace Vibora.Presentation.Tests
         [TestCase(MenuScreen.Options, MenuScreen.Pause, true)]
         [TestCase(MenuScreen.ConfirmRestart, MenuScreen.None, true)]
         [TestCase(MenuScreen.ConfirmQuitToMenu, MenuScreen.None, true)]
+        [TestCase(MenuScreen.PlayChoice, MenuScreen.None, false)]
         public void ShowsBoard(MenuScreen screen, MenuScreen origin, bool expected)
         {
             var menu = new StubMenuView(screen) { OptionsOrigin = origin };

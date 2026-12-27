@@ -44,5 +44,7 @@ namespace Vibora.Presentation.Tests
         public int LevelCount { get; set; } = 8;
 
         public string NextLevelName { get; set; } = "LA ESCUADRA";
+
+        public int ContinueLevel { get; set; } = 4;
     }
 }

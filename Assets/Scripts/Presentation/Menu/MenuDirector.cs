@@ -147,6 +147,8 @@ namespace Vibora.Presentation
 
         public string NextLevelName { get; private set; } = "";
 
+        public int ContinueLevel => _flow.ContinueLevel;
+
         /// <summary>Se está reproduciendo una intro (el menú responde recién cuando se vuelve interactiva).</summary>
         public bool IsIntroPlaying => _intro.IsPlaying;
 
@@ -763,7 +765,7 @@ namespace Vibora.Presentation
         {
             MenuScreen screen = _flow.Screen;
 
-            if (_layout.TryItemAt(screen, row, column, out int index))
+            if (_layout.TryItemAt(screen, row, column, out int index, _flow.ContinueLevel))
                 return new PointerTarget(PointerTargetKind.Item, index, VolumeControl.None);
 
             if (screen == MenuScreen.Options)
