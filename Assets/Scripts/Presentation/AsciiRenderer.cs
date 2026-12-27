@@ -241,7 +241,8 @@ namespace Vibora.Presentation
         /// <param name="menu">El menú abierto, o null si se está jugando o en el fin de partida.</param>
         /// <param name="headVisible">false = la cabeza de la víbora está apagada en su parpadeo.</param>
         /// <param name="hud">Nivel, total y nombre para el HUD y el menú.</param>
-        public void Render(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible)
+        /// <param name="transition">La transición entre niveles en curso (o la última, que sigue a la vista), o null.</param>
+        public void Render(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible, LevelTransition? transition = null)
         {
             if (_palette == null)
                 return;
@@ -262,7 +263,7 @@ namespace Vibora.Presentation
 
             using (_buildMarker.Auto())
             {
-                _frame.Compose(board, hud, menu, headVisible);
+                _frame.Compose(board, hud, menu, headVisible, transition);
             }
 
             using (_setTextMarker.Auto())
@@ -270,6 +271,19 @@ namespace Vibora.Presentation
                 // ⚠️API Confirmá el overload SetText(StringBuilder) en tu TMP.
                 _label.SetText(_frame.Text);
             }
+        }
+
+        /// <summary>Al empezar un barrido entre niveles: guarda lo que se ve detrás del panel.</summary>
+        /// <param name="menu">El menú que se va a cerrar (el cartel, el principal o JUGAR), o null.</param>
+        public void CaptureSweepBackground(IBoardView board, in HudInfo hud, IMenuView? menu, LevelTransition? transition)
+        {
+            if (_frame == null || _frame.Board.Level == null)
+            {
+                Debug.LogError($"[{nameof(AsciiRenderer)}] CaptureSweepBackground sin Initialize o sin ShowLevel.", this);
+                return;
+            }
+
+            _frame.CaptureSweepBackground(board, hud, menu, transition);
         }
 
         public void TriggerRayEffect(GridPos origin)

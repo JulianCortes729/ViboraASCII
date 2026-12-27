@@ -52,6 +52,22 @@ namespace Vibora.Presentation
             DrawRay(canvas, menu);
         }
 
+        /// <summary>
+        /// El panel de <paramref name="screen"/> cerrándose: solo el borde, sin título ni contenido.
+        /// Lo usan la intro corta y el barrido entre niveles.
+        /// </summary>
+        /// <param name="openness">Cuánto le falta cerrarse: 1 = abierto, 0 = ya no se ve.</param>
+        public void DrawClosingPanel(AsciiCanvas canvas, MenuScreen screen, float openness)
+        {
+            if (screen == MenuScreen.None)
+                return;
+
+            PanelFrame frame = _layout.PanelFrameAt(screen, MenuScreen.None, openness, 1f);
+
+            if (frame.IsVisible)
+                DrawPanel(canvas, screen, frame);
+        }
+
         /// <summary>El menú sin intro: HUD, ayuda y el panel según su animación.</summary>
         private void DrawMenu(AsciiCanvas canvas, IMenuView menu, IBoardView board, in HudInfo hud)
         {
@@ -124,14 +140,7 @@ namespace Vibora.Presentation
 
             // 📖 Corta: el panel que estaba abierto se cierra sobre la partida, al revés de
             //    como se abre. Cerrándose no tiene título ni contenido.
-            MenuScreen closing = intro.ClosingScreen;
-            if (closing != MenuScreen.None)
-            {
-                PanelFrame old = _layout.PanelFrameAt(closing, MenuScreen.None, intro.ClosingOpenness, 1f);
-
-                if (old.IsVisible)
-                    DrawPanel(canvas, closing, old);
-            }
+            DrawClosingPanel(canvas, intro.ClosingScreen, intro.ClosingOpenness);
 
             // 📖 El panel del menú se abre con la misma forma que la pausa, con sus propios tiempos.
             PanelFrame frame = _layout.PanelFrameAt(screen, MenuScreen.None, intro.PanelOpenness, 1f);

@@ -18,6 +18,10 @@ namespace Vibora.Core
 
         int SnakeLength { get; }
 
+        /// <summary>Segmento por posición: 0 es la cabeza y <see cref="SnakeLength"/> − 1 la cola.</summary>
+        /// <remarks>📖 La ola de la celebración recorre la víbora en este orden (spec de niveles).</remarks>
+        GridPos SnakeSegment(int index);
+
         bool SnakeOccupies(GridPos position);
 
         /// <summary>False si no hay manzana en el tablero (se ganó la partida).</summary>

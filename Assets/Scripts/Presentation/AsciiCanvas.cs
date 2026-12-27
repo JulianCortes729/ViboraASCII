@@ -62,6 +62,27 @@ namespace Vibora.Presentation
             Array.Fill(_kinds, kind);
         }
 
+        /// <summary>Copia todo el contenido de otro cuadro del mismo tamaño.</summary>
+        /// <remarks>🔴GC Copia entre arreglos ya reservados: no crea nada.</remarks>
+        /// <exception cref="ArgumentException">Si los tamaños no coinciden.</exception>
+        public void CopyFrom(AsciiCanvas source)
+        {
+            if (source == null)
+                throw new ArgumentNullException(nameof(source));
+            if (source.Width != Width || source.Height != Height)
+                throw new ArgumentException($"El cuadro mide {source.Width}×{source.Height} y este {Width}×{Height}.", nameof(source));
+
+            Array.Copy(source._glyphs, _glyphs, _glyphs.Length);
+            Array.Copy(source._kinds, _kinds, _kinds.Length);
+        }
+
+        /// <summary>Copia un carácter de otro cuadro del mismo tamaño, con su color.</summary>
+        public void CopyCell(AsciiCanvas source, int column, int row)
+        {
+            if (Contains(column, row))
+                Put(column, row, source.GlyphAt(column, row), source.KindAt(column, row));
+        }
+
         /// <summary>Escribe un carácter. Afuera del cuadro no hace nada.</summary>
         public void Put(int column, int row, char glyph, CellKind kind)
         {

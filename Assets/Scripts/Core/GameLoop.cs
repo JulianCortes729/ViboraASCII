@@ -75,6 +75,8 @@ namespace Vibora.Core
 
         public int SnakeLength => _snake.Length;
 
+        public GridPos SnakeSegment(int index) => _snake.GetSegment(index);
+
         public bool SnakeOccupies(GridPos position) => _snake.Occupies(position);
 
         public bool TryGetFood(out GridPos food)

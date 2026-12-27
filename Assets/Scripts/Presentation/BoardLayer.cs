@@ -88,6 +88,15 @@ namespace Vibora.Presentation
 
         public bool HasActiveRay => _rayEffect.IsActive;
 
+        /// <summary>
+        /// Columna donde empieza el contador ("4/12") del HUD de nivel en el último <see cref="Draw"/>,
+        /// o -1 si no se dibujó (HUD clásico o sin contorno). La celebración lo hace destellar.
+        /// </summary>
+        public int HudCounterColumn { get; private set; } = -1;
+
+        /// <summary>Columna siguiente al último carácter del contador.</summary>
+        public int HudCounterEnd { get; private set; } = -1;
+
         /// <summary>Columnas que ocupa un tablero con su contorno (o sin él).</summary>
         public static int ColumnsFor(GridModel grid, bool drawBorder)
         {
@@ -152,6 +161,9 @@ namespace Vibora.Presentation
                 throw new InvalidOperationException("No hay nivel: llamá a SetLevel antes de dibujar.");
 
             DrawLevel(canvas, _grid, _backdrop, board, headVisible);
+
+            HudCounterColumn = -1;
+            HudCounterEnd = -1;
 
             if (Border == 0)
                 return;
@@ -249,9 +261,11 @@ namespace Vibora.Presentation
             column = canvas.PutText(column, 0, hud.LevelName, CellKind.Hud);
             column = canvas.PutText(column, 0, MenuLayout.HudGap, CellKind.Hud);
             column = canvas.PutText(column, 0, state, CellKind.Hud);
+            HudCounterColumn = column;
             column = canvas.PutInt(column, 0, board.Score, CellKind.Hud);
             column = canvas.PutText(column, 0, MenuLayout.HudSeparator, CellKind.Hud);
             column = canvas.PutInt(column, 0, board.FoodTarget, CellKind.Hud);
+            HudCounterEnd = column;
             canvas.PutText(column, 0, " ", CellKind.Hud);
         }
 

@@ -148,7 +148,8 @@ menú principal solo hay marco y piso. La spec tiene las tablas de cada pantalla
 - **Niveles:** `Assets/Levels/` — un `LevelAsset` por nivel (mapa en texto, objetivo, largo,
   dirección y velocidad) y `LevelCatalog.asset` con el orden. Solo se agregan al final. JUGAR
   arranca el primero (EL PATIO) sin progreso; con progreso pregunta CONTINUAR · NIVEL n o DESDE
-  EL NIVEL 1 (`MenuScreen.PlayChoice`).
+  EL NIVEL 1 (`MenuScreen.PlayChoice`). Al ganar, la celebración (`LevelTransition` y
+  `LevelTransitionLayer`) abre el cartel; SEGUIR y JUGAR entran al nivel con un barrido diagonal.
 - **Menús:** `Assets/Settings/MenuConfig.asset` — todos los tiempos en milisegundos, más el
   ritmo general de las animaciones.
 - **Presentación:** `Assets/Settings/AsciiPalette.asset` — un glifo y un color por `CellKind`.

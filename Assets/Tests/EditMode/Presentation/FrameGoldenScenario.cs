@@ -210,6 +210,14 @@ namespace Vibora.Presentation.Tests
 
             public int SnakeLength => 6;
 
+            // 📖 La misma L, de la cabeza a la cola.
+            private static readonly GridPos[] Segments =
+            {
+                new GridPos(5, 1), new GridPos(4, 1), new GridPos(3, 1), new GridPos(2, 1), new GridPos(1, 1), new GridPos(1, 2),
+            };
+
+            public GridPos SnakeSegment(int index) => Segments[index];
+
             public bool SnakeOccupies(GridPos position)
                 => (position.Y == 1 && position.X >= 1 && position.X <= 5) || (position.X == 1 && position.Y == 2);
 

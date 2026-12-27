@@ -18,6 +18,9 @@ namespace Vibora.Presentation.Tests
 
         public int SnakeLength => Body.Length;
 
+        /// <summary>El orden de <see cref="Body"/>: el primero es la cabeza.</summary>
+        public GridPos SnakeSegment(int index) => Body[index];
+
         public bool HasFood { get; set; }
 
         public GridPos Food { get; set; }

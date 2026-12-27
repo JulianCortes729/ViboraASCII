@@ -64,6 +64,10 @@ namespace Vibora.Infrastructure
         private MenuDirector? _menu;
         private MenuTimings _menuTimings;
         private readonly ResumeGrace _grace = new ResumeGrace();
+
+        // 📖 La celebración al completar un nivel y el barrido al entrar en uno. Mientras corre,
+        //    no hay juego ni menú: solo se puede saltear. Se arma en Start, con los tiempos.
+        private LevelTransition? _transition;
         private bool _needsRedraw;
         private bool _reportedMenuMismatch;
 
@@ -144,6 +148,9 @@ namespace Vibora.Infrastructure
             else
                 Debug.LogWarning($"[{nameof(GameBootstrap)}] Falta el MenuConfig en el Inspector: menús sin gracia ni parpadeo.", this);
 
+            // 📖 El barrido recorre el cuadro entero, en celdas: 48×27.
+            _transition = new LevelTransition(_menuTimings, AsciiFrame.GameColumns / BoardLayer.CharsPerCell, AsciiFrame.GameRows);
+
             // 📖 El mouse usa las mismas posiciones con las que se dibuja el menú. Sin renderer
             //    inicializado (falta la paleta) se usan las del cuadro de referencia.
             MenuLayout layout = _renderer.MenuLayout ?? new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows);
@@ -176,6 +183,14 @@ namespace Vibora.Infrastructure
             //    la lectura anterior, y una segunda lectura en el mismo cuadro daría siempre false.
             bool pointerMoved = _inputReader.ReadPointer(out Vector2 pointer);
             UpdatePointerMarker(pointer);
+
+            // 📖 Durante una transición de nivel la sesión ya cambió (LevelCompleted o Playing),
+            //    pero todavía no hay cartel ni partida que responda.
+            if (_transition != null && _transition.IsPlaying)
+            {
+                UpdateTransition(_transition);
+                return;
+            }
 
             switch (_states.Current)
             {
@@ -277,6 +292,118 @@ namespace Vibora.Infrastructure
                     break;
             }
         }
+
+        // ---------------- transiciones de nivel ----------------
+
+        /// <summary>Un cuadro de la celebración o del barrido.</summary>
+        private void UpdateTransition(LevelTransition transition)
+        {
+            if (_inputReader == null)
+                return;
+
+            // 📖 Enter, Espacio o click la saltean (spec de niveles, "Controles"). Todo lo demás
+            //    se descarta, también las flechas: el lector se vacía en cada cuadro, así ninguna
+            //    tecla de la transición llega al cartel ni al nivel nuevo.
+            bool skip = _inputReader.ConsumeConfirm() | _inputReader.ClickPressedThisFrame;
+            _inputReader.Clear();
+
+            if (skip)
+                transition.Skip();
+
+            ApplyTransition(transition.Advance(Time.unscaledDeltaTime));
+        }
+
+        private void ApplyTransition(LevelTransitionChange change)
+        {
+            switch (change)
+            {
+                case LevelTransitionChange.Redraw:
+                    _needsRedraw = true;
+                    break;
+                case LevelTransitionChange.SwapLevel:
+                    // 📖 Desde acá, detrás del frente se ve el nivel nuevo: su víbora y el contador en 0.
+                    ShowCurrentLevel();
+                    BuildNewGame();
+                    break;
+                case LevelTransitionChange.OpenPanel:
+                    OpenLevelEndPanel();
+                    break;
+                case LevelTransitionChange.Done:
+                    // 📖 El nivel está listo: arranca la gracia de siempre. Lo que se aprieta en ella cuenta.
+                    _inputReader?.Clear();
+                    BeginGrace();
+                    break;
+            }
+        }
+
+        /// <summary>La última manzana: el juego ya se frenó y festeja la víbora (o la campaña).</summary>
+        private void StartCelebration(bool finale)
+        {
+            _tickDriver?.Pause();
+
+            if (_transition == null || _loop == null)
+            {
+                OpenLevelEndPanel();
+                return;
+            }
+
+            if (finale)
+                _transition.StartFinale(_loop.SnakeLength, LevelTransitionLayer.FarthestFloorDistance(_loop.Grid, _loop.SnakeHead));
+            else
+                _transition.StartCelebrate(_loop.SnakeLength);
+
+            _needsRedraw = true;
+        }
+
+        /// <summary>Terminó la celebración: se abre el cartel de nivel o el del final.</summary>
+        private void OpenLevelEndPanel()
+        {
+            // 📖 Current sigue siendo el nivel completado: el siguiente se elige al SEGUIR.
+            if (_states.Current == GameState.CampaignCompleted)
+                _menu?.OpenCampaignComplete(_levels.Count);
+            else if (_progression != null && _nextLevel >= 0)
+                _menu?.OpenLevelComplete(_progression.Current + 1, _levels[_nextLevel].Name);
+
+            _sfx?.Play(MenuSound.OpenPause);
+
+            // 📖 Pasar el lector a modo menú descarta lo que quedara del nivel.
+            EnterMenuMode();
+        }
+
+        /// <summary>
+        /// Empieza el barrido que construye un nivel: guarda lo que se ve detrás del panel, cierra
+        /// el menú y deja que la transición pida el cambio de nivel y la gracia.
+        /// </summary>
+        /// <param name="levelToSelect">El nivel que se va a jugar (SEGUIR), o -1 si ya está elegido (JUGAR).</param>
+        private void BeginSweep(int levelToSelect)
+        {
+            // 📖 La foto va antes de elegir el nivel nuevo: es la del que termina (o el fondo del menú).
+            IMenuView? menu = _menu != null && _menu.IsOpen ? _menu : null;
+            if (_transition != null && _renderer != null && _loop != null && _progression != null)
+                _renderer.CaptureSweepBackground(_loop, CurrentHud(_progression), menu, _transition);
+
+            if (levelToSelect >= 0)
+                _progression?.Select(levelToSelect);
+
+            CloseMenu();
+
+            if (_transition == null)
+            {
+                ShowCurrentLevel();
+                BuildNewGame();
+                BeginGrace();
+                return;
+            }
+
+            _transition.StartSweep();
+            _needsRedraw = true;
+        }
+
+        /// <summary>Nivel, total y nombre para el HUD y el menú.</summary>
+        /// <remarks>🔴GC Un struct con el nombre del nivel (el string de su definición): no reserva memoria.</remarks>
+        private static HudInfo CurrentHud(LevelProgression progression)
+            => new HudInfo(progression.Current + 1, progression.Count, progression.CurrentLevel.Name,
+                progression.Highest + 1, progression.Completed);
 
         /// <summary>
         /// Recrea todos los modelos y el GameLoop para empezar una partida nueva.
@@ -448,34 +575,32 @@ namespace Vibora.Infrastructure
             switch (change)
             {
                 case StateChange.GameStarted:
-                    // 📖 Desde el menú puede ser otro nivel que el que se dibujaba; al reintentar
-                    //    es el mismo y ShowCurrentLevel no hace nada.
+                    // 📖 Desde el menú principal o JUGAR, donde no se veía la partida, el nivel se
+                    //    construye con el barrido (el nivel ya lo eligió ApplyMenu). Reintentar y
+                    //    REINICIAR NIVEL son instantáneos: meta de menos de 1 s entre el choque y el paso.
+                    if (_menu != null && _menu.IsOpen && !MenuLayout.ShowsBoard(_menu))
+                    {
+                        BeginSweep(-1);
+                        break;
+                    }
+
+                    // 📖 Al reintentar es el mismo nivel y ShowCurrentLevel no hace nada.
+                    _transition?.Stop();
                     ShowCurrentLevel();
                     BuildNewGame();
                     CloseMenu();
                     BeginGrace();
                     break;
                 case StateChange.LevelCompleted:
-                    // 📖 El cuadro queda congelado con GANASTE y encima se abre el cartel. Pasar
-                    //    el lector a modo menú descarta las teclas apretadas durante el nivel.
-                    //    Current sigue siendo el nivel completado: el siguiente se elige al SEGUIR.
-                    _tickDriver?.Pause();
-                    if (_progression != null && _nextLevel >= 0)
-                        _menu?.OpenLevelComplete(_progression.Current + 1, _levels[_nextLevel].Name);
-                    EnterMenuMode();
+                    // 📖 Primero la celebración; el cartel se abre cuando termina (OpenPanel).
+                    StartCelebration(finale: false);
                     break;
                 case StateChange.CampaignCompleted:
-                    _tickDriver?.Pause();
-                    _menu?.OpenCampaignComplete(_levels.Count);
-                    EnterMenuMode();
+                    StartCelebration(finale: true);
                     break;
                 case StateChange.LevelStarted:
-                    _progression?.Select(_nextLevel);
+                    BeginSweep(_nextLevel);
                     _nextLevel = -1;
-                    ShowCurrentLevel();
-                    BuildNewGame();
-                    CloseMenu();
-                    BeginGrace();
                     break;
                 case StateChange.Paused:
                     _tickDriver?.Pause();
@@ -565,11 +690,7 @@ namespace Vibora.Infrastructure
             // 📖 La cabeza parpadea en la pausa (lo cuenta el director) y en la gracia.
             bool headVisible = menu != null ? _menu!.HeadVisible : _grace.HeadVisible;
 
-            // 🔴GC Un struct con el nombre del nivel (el string de su definición): no reserva memoria.
-            var hud = new HudInfo(_progression.Current + 1, _progression.Count, _progression.CurrentLevel.Name,
-                _progression.Highest + 1, _progression.Completed);
-
-            _renderer.Render(_loop, hud, menu, headVisible);
+            _renderer.Render(_loop, CurrentHud(_progression), menu, headVisible, _transition);
         }
 
         /// <summary>
@@ -579,7 +700,8 @@ namespace Vibora.Infrastructure
         [System.Diagnostics.Conditional("UNITY_EDITOR")]
         private void CheckMenuMatchesSession()
         {
-            if (_menu == null || _reportedMenuMismatch)
+            // 📖 Durante la celebración la sesión ya está en LevelCompleted y el cartel todavía no se abrió.
+            if (_menu == null || _reportedMenuMismatch || (_transition != null && _transition.IsPlaying))
                 return;
 
             bool shouldBeOpen = _states.Current == GameState.MainMenu || _states.Current == GameState.Paused

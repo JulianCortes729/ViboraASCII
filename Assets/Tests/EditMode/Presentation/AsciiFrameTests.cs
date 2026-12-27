@@ -96,6 +96,51 @@ namespace Vibora.Presentation.Tests
             Assert.That(() => frame.Compose(loop, Hud,menu, headVisible: true), Is.Not.AllocatingGCMemory());
         }
 
+        // 📖 Criterio 13 de la spec de niveles, la parte del barrido (tarea 16), más la celebración
+        //    y el final: cada cuadro de la transición, sin memoria nueva.
+        [TestCase(LevelTransitionKind.Sweep, 0.321f)]
+        [TestCase(LevelTransitionKind.Sweep, 0.041f)]
+        [TestCase(LevelTransitionKind.Celebrate, 0.281f)]
+        [TestCase(LevelTransitionKind.Finale, 0.401f)]
+        public void Compose_DuranteUnaTransicionConUnNivelEnL_NoAlocaMemoria(LevelTransitionKind kind, float time)
+        {
+            var walkable = new bool[20 * 12];
+            for (int y = 0; y < 12; y++)
+                for (int x = 0; x < 20; x++)
+                    walkable[(y * 20) + x] = x < 4 || y >= 8;
+
+            var level = new GridModel(20, 12, walkable);
+            var snake = new SnakeModel(level, new GridPos(10, 10), Direction.Right, 3);
+            var loop = new GameLoop(snake, new NoInput(), new FoodSpawner(level, new SystemRandom(1)), 5);
+
+            var frame = new AsciiFrame(96, 27, _palette, drawBorder: true);
+            frame.Board.SetLevel(level);
+
+            var transition = new LevelTransition(new MenuTimings
+            {
+                LevelCompleteFreeze = 0.2f, WaveSegment = 0.04f, WaveMax = 0.6f, LevelSweep = 0.4f,
+                HeadAppearBlinks = 2, HeadAppearBlink = 0.08f, FinaleRippleCell = 0.015f,
+                PauseClose = 0.1f, RevealFlash = 0.06f, FloorSweepThickness = 2,
+            }, 48, 27);
+
+            if (kind == LevelTransitionKind.Sweep)
+            {
+                frame.CaptureSweepBackground(loop, Hud, new StubMenuView(MenuScreen.LevelComplete), transition);
+                transition.StartSweep();
+            }
+            else if (kind == LevelTransitionKind.Finale)
+                transition.StartFinale(3, LevelTransitionLayer.FarthestFloorDistance(level, loop.SnakeHead));
+            else
+                transition.StartCelebrate(3);
+
+            for (float done = 0f; done < time; done += 0.01f)
+                transition.Advance(0.01f);
+
+            frame.Compose(loop, Hud, null, headVisible: true, transition);
+
+            Assert.That(() => frame.Compose(loop, Hud, null, headVisible: true, transition), Is.Not.AllocatingGCMemory());
+        }
+
         // 📖 Tarea 6 de la spec de niveles: el cuadro del juego es fijo y el nivel más grande lo llena.
         [Test]
         public void ElCuadroDelJuego_Mide96x27YElNivelMasGrandeLoLlena()

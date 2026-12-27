@@ -56,7 +56,8 @@ namespace Vibora.Presentation
             Board = new BoardLayer(columns, rows, palette, drawBorder);
             Canvas = new AsciiCanvas(Board.Columns, Board.Rows);
             Menu = new MenuLayer(new MenuLayout(Canvas.Width, Canvas.Height), palette);
-            Text = new StringBuilder(AsciiSerializer.WorstCaseLength(Canvas.Width, Canvas.Height));
+            Transition = new LevelTransitionLayer(Canvas.Width, Canvas.Height, palette);
+            Text =new StringBuilder(AsciiSerializer.WorstCaseLength(Canvas.Width, Canvas.Height));
             _hexByKind = new string[AsciiPalette.KindCount];
         }
 
@@ -74,6 +75,9 @@ namespace Vibora.Presentation
         public BoardLayer Board { get; }
 
         public MenuLayer Menu { get; }
+
+        /// <summary>Las transiciones entre niveles: entre el tablero y el menú.</summary>
+        public LevelTransitionLayer Transition { get; }
 
         public AsciiCanvas Canvas { get; }
 
@@ -101,16 +105,10 @@ namespace Vibora.Presentation
         /// <param name="menu">El menú a dibujar encima, o null si no hay (jugando o fin de partida).</param>
         /// <param name="headVisible">false = la cabeza de la víbora está apagada en su parpadeo.</param>
         /// <param name="hud">Nivel, total y nombre para el HUD y el menú (<see cref="HudInfo.Classic"/> en el golden).</param>
-        public void Compose(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible)
+        /// <param name="transition">La transición entre niveles, o null si no hay (el golden y los tests de antes).</param>
+        public void Compose(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible, LevelTransition? transition = null)
         {
-            Canvas.Fill(' ', CellKind.Empty);
-
-            // 📖 En el menú principal todavía no hay partida: marco y piso, sin víbora ni
-            //    manzana. En la pausa se ve la partida congelada detrás del panel.
-            if (menu == null || MenuLayout.ShowsBoard(menu))
-                Board.Draw(Canvas, board, hud, headVisible);
-            else
-                Board.DrawEmpty(Canvas);
+            DrawBackground(board, hud, menu, headVisible, transition);
 
             if (menu != null)
                 Menu.Draw(Canvas, menu, board, hud);
@@ -124,6 +122,39 @@ namespace Vibora.Presentation
                 _hexByKind[kind] = _palette.HexOf((CellKind)kind);
 
             AsciiSerializer.Write(Canvas, _hexByKind, Text);
+        }
+
+        /// <summary>
+        /// Empieza un barrido: guarda lo que se ve detrás del panel (el nivel que termina, o el
+        /// fondo del menú) para dejarlo delante del frente. Se llama antes de cerrar el menú y de
+        /// cambiar de nivel. No arma el texto.
+        /// </summary>
+        /// <param name="menu">El menú abierto (el cartel, el principal o JUGAR), o null.</param>
+        public void CaptureSweepBackground(IBoardView board, in HudInfo hud, IMenuView? menu, LevelTransition? transition)
+        {
+            DrawBackground(board, hud, menu, headVisible: true, transition);
+            Transition.CaptureOld(Canvas, menu?.Screen ?? MenuScreen.None);
+        }
+
+        /// <summary>Todo lo que va debajo del menú: el tablero con su transición, o el fondo vacío.</summary>
+        private void DrawBackground(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible, LevelTransition? transition)
+        {
+            Canvas.Fill(' ', CellKind.Empty);
+
+            // 📖 En el menú principal todavía no hay partida: marco y piso, sin víbora ni
+            //    manzana. En la pausa se ve la partida congelada detrás del panel.
+            if (menu != null && !MenuLayout.ShowsBoard(menu))
+            {
+                Board.DrawEmpty(Canvas);
+                return;
+            }
+
+            Board.Draw(Canvas, board, hud, headVisible);
+
+            // 📖 La transición solo va sobre el tablero: con el fondo del menú no hay víbora que
+            //    festejar (el cartel ya se cerró).
+            if (transition != null && transition.Kind != LevelTransitionKind.None)
+                Transition.Draw(Canvas, transition, board, Board, Menu);
         }
     }
 }
