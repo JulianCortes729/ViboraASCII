@@ -22,6 +22,9 @@ namespace Vibora.Presentation.Tests
         private AsciiPalette _palette = null!;
         private AsciiFrame _frame = null!;
         private StubBoard _board = null!;
+
+        // 📖 El HUD de nivel, el que usa el juego.
+        private static readonly HudInfo Hud = new HudInfo(3, 8, "LA DONA", 4, false);
         private StubMenuView _menu = null!;
 
         [SetUp]
@@ -54,7 +57,7 @@ namespace Vibora.Presentation.Tests
 
             // Pausa con VOLVER AL MENÚ: la 'Ú' no es ASCII, y tiene que medir lo mismo que las demás.
             _menu = new StubMenuView(MenuScreen.Pause) { Selected = 3 };
-            _frame.Compose(_board, 57, _menu, headVisible: true);
+            _frame.Compose(_board, Hud,_menu, headVisible: true);
         }
 
         [TearDown]
@@ -141,7 +144,7 @@ namespace Vibora.Presentation.Tests
         public void UnaFilaConAlgoEnLaUltimaColumna_NoSeCorre(int row, int column)
         {
             _frame.SetMarker(row, column);
-            _frame.Compose(_board, 57, _menu, headVisible: true);
+            _frame.Compose(_board, Hud,_menu, headVisible: true);
 
             AsciiGridGeometry geometry = Measure(1920f, 1080f);
             TMP_TextInfo info = _label.textInfo;
@@ -188,7 +191,7 @@ namespace Vibora.Presentation.Tests
 
             var intro = new IntroTimeline(new MenuTimings { Black = 1f }, 42, 27);
             intro.Start();
-            _frame.Compose(_board, 57, new StubMenuView(MenuScreen.Main) { Intro = intro }, headVisible: true);
+            _frame.Compose(_board, Hud,new StubMenuView(MenuScreen.Main) { Intro = intro }, headVisible: true);
             Assert.AreEqual(' ', _frame.Canvas.GlyphAt(0, 0), "el cuadro está en negro");
 
             AsciiGridGeometry blank = Measure(width, height);
@@ -208,7 +211,7 @@ namespace Vibora.Presentation.Tests
         {
             var grid = new GridModel(boardWidth, 25);
             var frame = new AsciiFrame(grid, _palette, drawBorder: true);
-            frame.Compose(new StubBoard(grid) { SnakeHead = new GridPos(3, 3), Body = new[] { new GridPos(3, 3) } }, 0, null, headVisible: true);
+            frame.Compose(new StubBoard(grid) { SnakeHead = new GridPos(3, 3), Body = new[] { new GridPos(3, 3) } }, Hud, null, headVisible: true);
 
             _label.rectTransform.sizeDelta = new Vector2(1920f, 1080f);
             Assert.IsTrue(AsciiRenderer.FitToRect(_label, frame.Canvas.Width, frame.Canvas.Height));
@@ -244,7 +247,7 @@ namespace Vibora.Presentation.Tests
         {
             var grid = new GridModel(46, 25);
             var frame = new AsciiFrame(grid, _palette, drawBorder: true);
-            frame.Compose(new StubBoard(grid) { SnakeHead = new GridPos(3, 3), Body = new[] { new GridPos(3, 3) } }, 0, null, headVisible: true);
+            frame.Compose(new StubBoard(grid) { SnakeHead = new GridPos(3, 3), Body = new[] { new GridPos(3, 3) } }, Hud, null, headVisible: true);
 
             _label.rectTransform.sizeDelta = new Vector2(width, height);
             Assert.IsTrue(AsciiRenderer.FitToRect(_label, frame.Canvas.Width, frame.Canvas.Height));

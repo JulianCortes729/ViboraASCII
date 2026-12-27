@@ -13,7 +13,7 @@ manzana, el marco, el HUD y los menús son glifos de una fuente monoespaciada, c
 etiquetas `<color=#hex>` dentro de un solo string. Cada celda del tablero ocupa 2 caracteres
 (así queda cuadrada), en un cuadro de 96×27 (tablero de 46×25 más el marco), que con Cascadia Mono
 es la proporción de 16:9 y llena una pantalla de 1920×1080. La víbora acelera a medida que come, guarda el
-récord y el volumen en disco, suena con clips generados por código (sin assets de audio) y
+progreso de la campaña y el volumen en disco, suena con clips generados por código (sin assets de audio) y
 tira un rayo en cruz al comer. Ganar es llenar el tablero entero.
 
 Al abrir el juego, el menú se **construye solo** (intro de ~4,9 s): dos víboras dibujan el
@@ -99,7 +99,7 @@ La lógica con tiempos de Presentation (`IntroTimeline`, `PanelTransition`, `Ray
 | Metrónomo | ✅ funciona | `Infrastructure/TickDriver.cs`, `Core/TickAccumulator.cs` | Tope de 4 pasos por frame contra la espiral de la muerte |
 | Velocidad | ✅ funciona | `Core/SpeedCurve.cs` | Se recalcula **desde el score**, nunca se incrementa |
 | Manzana | ✅ funciona | `Core/FoodSpawner.cs`, `Core/IRandom.cs` | Respawn después de crecer; si no hay celda libre, se ganó |
-| Récord | ✅ funciona | `Core/HighScoreTracker.cs`, `Infrastructure/JsonScoreRepository.cs` | `highscore.json`. Abandonar no lo guarda |
+| Récord | ⚪ sin uso desde el 2026-12-26 | `Core/HighScoreTracker.cs`, `Infrastructure/JsonScoreRepository.cs` | El juego ya no lee ni escribe `highscore.json` (decisión 9 de la spec de niveles): el HUD dice nivel y manzanas. El código y sus tests se borran más adelante, con el sí del desarrollador |
 | Volumen | ✅ funciona | `Core/Settings/SfxVolume.cs`, `Infrastructure/JsonSettingsRepository.cs` | 0 a 10 con curva, en `settings.json` (aparte del récord) |
 | Render ASCII | ✅ funciona | `Presentation/AsciiFrame.cs`, `AsciiCanvas.cs`, `BoardLayer.cs`, `Menu/MenuLayer.cs`, `AsciiSerializer.cs`, `AsciiRenderer.cs` | Canvas de glifos y colores → capas → un solo `SetText`. D3 resuelta |
 | Paleta | ✅ funciona | `Presentation/AsciiPalette.cs` + `Settings/AsciiPalette.asset` | ScriptableObject. Ver D6 |
@@ -153,7 +153,7 @@ menú principal solo hay marco y piso. La spec tiene las tablas de cada pantalla
 - **Presentación:** `Assets/Settings/AsciiPalette.asset` — un glifo y un color por `CellKind`.
 - **Guardado** en `Application.persistentDataPath` (en Windows,
   `%USERPROFILE%/AppData/LocalLow/JGameDev/ViboraASCII`; el editor y el build comparten la carpeta):
-  - `highscore.json`: un `int`. Tolera que falte, esté vacío, roto o negativo.
+  - `highscore.json`: un `int`. **Sin uso desde el 2026-12-26**: el juego no lo lee ni lo escribe, y no lo borra.
   - `settings.json`: el volumen de efectos. Separado para que uno roto no arrastre al otro.
   - `progress.json`: el avance de la campaña, `{"version":1,"highest":3,"completed":false}`
     (`JsonProgressRepository`; lo recorta `LevelProgression`). El juego lo usa desde la tarea 10

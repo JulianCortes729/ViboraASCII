@@ -31,8 +31,9 @@ namespace Vibora.Presentation
 
         public MenuLayout Layout => _layout;
 
-        /// <param name="board">La partida, para el cartel de abandonar ("SE PIERDEN n PUNTOS").</param>
-        public void Draw(AsciiCanvas canvas, IMenuView menu, IBoardView board, int highScore)
+        /// <param name="board">La partida, para el cartel de abandonar ("SE PIERDEN n MANZANAS").</param>
+        /// <param name="hud">Hasta dónde llegó el jugador, para el HUD del menú ("NIVEL 4/8").</param>
+        public void Draw(AsciiCanvas canvas, IMenuView menu, IBoardView board, in HudInfo hud)
         {
             MenuScreen screen = menu.Screen;
 
@@ -42,9 +43,9 @@ namespace Vibora.Presentation
             IIntroView? intro = menu.Intro;
 
             if (intro != null)
-                DrawIntro(canvas, menu, intro, highScore);
+                DrawIntro(canvas, menu, intro, hud);
             else
-                DrawMenu(canvas, menu, board, highScore);
+                DrawMenu(canvas, menu, board, hud);
 
             // 📖 Al final: el rayo solo pinta lo que quedó vacío (piso o interior del panel),
             //    nunca texto ni bordes. Por eso todo lo demás tiene que estar dibujado antes.
@@ -52,13 +53,13 @@ namespace Vibora.Presentation
         }
 
         /// <summary>El menú sin intro: HUD, ayuda y el panel según su animación.</summary>
-        private void DrawMenu(AsciiCanvas canvas, IMenuView menu, IBoardView board, int highScore)
+        private void DrawMenu(AsciiCanvas canvas, IMenuView menu, IBoardView board, in HudInfo hud)
         {
             MenuScreen screen = menu.Screen;
 
-            // 📖 Sin partida detrás no hay score que mostrar: el HUD dice solo el récord.
+            // 📖 Sin partida detrás, el HUD dice hasta dónde llegó el jugador.
             if (!MenuLayout.ShowsBoard(menu))
-                DrawBestOnly(canvas, highScore, CellKind.Hud);
+                DrawProgressHud(canvas, hud, CellKind.Hud);
 
             DrawCentered(canvas, _layout.HelpRow, MenuLayout.HelpOf(screen), padded: true);
 
@@ -83,7 +84,7 @@ namespace Vibora.Presentation
                 DrawTitleSnake(canvas, menu.TitleSnakeDead);
 
             if (MenuLayout.IsConfirm(screen))
-                DrawLoss(canvas, board.Score, highScore);
+                DrawLoss(canvas, board.Score);
 
             if (screen == MenuScreen.LevelComplete)
                 DrawLevelComplete(canvas, menu.NextLevelName);
@@ -103,7 +104,7 @@ namespace Vibora.Presentation
         /// La intro: el fondo celda por celda, el HUD y la ayuda cuando aparecen, el panel que se
         /// cierra (corta) y el panel del menú que se abre con su contenido.
         /// </summary>
-        private void DrawIntro(AsciiCanvas canvas, IMenuView menu, IIntroView intro, int highScore)
+        private void DrawIntro(AsciiCanvas canvas, IMenuView menu, IIntroView intro, in HudInfo progress)
         {
             MenuScreen screen = menu.Screen;
 
@@ -112,10 +113,10 @@ namespace Vibora.Presentation
             DrawIntroBackground(canvas, intro);
 
             // 📖 En la completa el HUD y la ayuda aparecen al final, cada uno con su destello;
-            //    en la corta el HUD dice "BEST n" desde el primer cuadro.
+            //    en la corta el HUD dice "NIVEL n/8" desde el primer cuadro.
             IntroReveal hud = intro.RevealOf(IntroPart.Hud);
             if (hud != IntroReveal.Hidden)
-                DrawBestOnly(canvas, highScore, RevealKind(hud, CellKind.Hud));
+                DrawProgressHud(canvas, progress, RevealKind(hud, CellKind.Hud));
 
             IntroReveal help = intro.RevealOf(IntroPart.Help);
             if (help != IntroReveal.Hidden)
@@ -251,15 +252,28 @@ namespace Vibora.Presentation
 
         // ---------------- partes ----------------
 
-        /// <summary>" BEST n " centrado sobre el marco de arriba.</summary>
-        private void DrawBestOnly(AsciiCanvas canvas, int highScore, CellKind kind)
+        /// <summary>
+        /// " NIVEL 4/8 " centrado sobre el marco de arriba: el nivel más lejano habilitado. Con la
+        /// campaña completa, " JUEGO COMPLETO ".
+        /// </summary>
+        private void DrawProgressHud(AsciiCanvas canvas, in HudInfo hud, CellKind kind)
         {
-            int width = 1 + MenuLayout.BestLabel.Length + AsciiCanvas.DigitCount(highScore) + 1;
             int row = _layout.HudRow;
 
+            if (hud.CampaignCompleted)
+            {
+                DrawCentered(canvas, row, MenuLayout.HudCampaignComplete, padded: true, kind);
+                return;
+            }
+
+            int width = 1 + MenuLayout.HudLevelPrefix.Length + AsciiCanvas.DigitCount(hud.ProgressLevel)
+                      + MenuLayout.HudSeparator.Length + AsciiCanvas.DigitCount(hud.LevelCount) + 1;
+
             int column = canvas.PutText(_layout.CenteredColumn(width), row, " ", kind);
-            column = canvas.PutText(column, row, MenuLayout.BestLabel, kind);
-            column = canvas.PutInt(column, row, highScore, kind);
+            column = canvas.PutText(column, row, MenuLayout.HudLevelPrefix, kind);
+            column = canvas.PutInt(column, row, hud.ProgressLevel, kind);
+            column = canvas.PutText(column, row, MenuLayout.HudSeparator, kind);
+            column = canvas.PutInt(column, row, hud.LevelCount, kind);
             canvas.PutText(column, row, " ", kind);
         }
 
@@ -381,31 +395,21 @@ namespace Vibora.Presentation
             DrawSnake(canvas, column, row, MenuLayout.TitleSnakeSegments);
         }
 
-        /// <summary>La segunda línea del cartel: cuánto se pierde al abandonar.</summary>
-        private void DrawLoss(AsciiCanvas canvas, int score, int highScore)
+        /// <summary>La segunda línea del cartel: las manzanas del nivel que se pierden al abandonar.</summary>
+        private void DrawLoss(AsciiCanvas canvas, int apples)
         {
             int row = _layout.TitleRow(MenuScreen.ConfirmRestart) + 1;
 
-            // 📖 Abandonar no guarda el récord (regla 11): si el puntaje lo superaba, eso es
-            //    lo que se pierde y hay que decirlo.
-            if (score > highScore)
+            if (apples == 1)
             {
-                int width = MenuLayout.LoseRecordPrefix.Length + AsciiCanvas.DigitCount(score);
-                int column = canvas.PutText(_layout.CenteredColumn(width), row, MenuLayout.LoseRecordPrefix, CellKind.Hud);
-                canvas.PutInt(column, row, score, CellKind.Hud);
+                DrawCentered(canvas, row, MenuLayout.LoseOneApple, padded: false);
                 return;
             }
 
-            if (score == 1)
-            {
-                DrawCentered(canvas, row, MenuLayout.LoseOnePoint, padded: false);
-                return;
-            }
-
-            int lossWidth = MenuLayout.LosePointsPrefix.Length + AsciiCanvas.DigitCount(score) + MenuLayout.LosePointsSuffix.Length;
-            int next = canvas.PutText(_layout.CenteredColumn(lossWidth), row, MenuLayout.LosePointsPrefix, CellKind.Hud);
-            next = canvas.PutInt(next, row, score, CellKind.Hud);
-            canvas.PutText(next, row, MenuLayout.LosePointsSuffix, CellKind.Hud);
+            int width = MenuLayout.LoseApplesPrefix.Length + AsciiCanvas.DigitCount(apples) + MenuLayout.LoseApplesSuffix.Length;
+            int next = canvas.PutText(_layout.CenteredColumn(width), row, MenuLayout.LoseApplesPrefix, CellKind.Hud);
+            next = canvas.PutInt(next, row, apples, CellKind.Hud);
+            canvas.PutText(next, row, MenuLayout.LoseApplesSuffix, CellKind.Hud);
         }
 
         private void DrawItems(AsciiCanvas canvas, IMenuView menu)

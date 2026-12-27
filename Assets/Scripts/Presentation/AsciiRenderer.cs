@@ -240,7 +240,8 @@ namespace Vibora.Presentation
         /// <summary>Vuelca el estado actual del tablero, y el menú si hay uno abierto, a la pantalla.</summary>
         /// <param name="menu">El menú abierto, o null si se está jugando o en el fin de partida.</param>
         /// <param name="headVisible">false = la cabeza de la víbora está apagada en su parpadeo.</param>
-        public void Render(IBoardView board, int highScore, IMenuView? menu, bool headVisible)
+        /// <param name="hud">Nivel, total y nombre para el HUD y el menú.</param>
+        public void Render(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible)
         {
             if (_palette == null)
                 return;
@@ -261,7 +262,7 @@ namespace Vibora.Presentation
 
             using (_buildMarker.Auto())
             {
-                _frame.Compose(board, highScore, menu, headVisible);
+                _frame.Compose(board, hud, menu, headVisible);
             }
 
             using (_setTextMarker.Auto())

@@ -9,6 +9,9 @@ namespace Vibora.Presentation.Tests
     [TestFixture]
     public sealed class AsciiFrameTests
     {
+        // 📖 El HUD de nivel, el que usa el juego (el clásico es solo del golden).
+        private static readonly HudInfo Hud = new HudInfo(3, 8, "LA DONA", 4, false);
+
         private AsciiPalette _palette = null!;
         private GridModel _grid = null!;
         private GameLoop _loop = null!;
@@ -39,7 +42,7 @@ namespace Vibora.Presentation.Tests
         {
             var frame = new AsciiFrame(_grid, _palette, drawBorder: true);
 
-            frame.Compose(_loop, 0, null, headVisible: true);
+            frame.Compose(_loop, Hud,null, headVisible: true);
 
             Assert.AreEqual(27, frame.Text.ToString().Split('\n').Length);
         }
@@ -61,9 +64,9 @@ namespace Vibora.Presentation.Tests
             IMenuView? menu = screen == MenuScreen.None ? null : new StubMenuView(screen) { VolumeLevel = 7 };
 
             // Una pasada de calentamiento: la primera llamada puede armar caches de Unity.
-            frame.Compose(_loop, 12345, menu, headVisible: true);
+            frame.Compose(_loop, Hud,menu, headVisible: true);
 
-            Assert.That(() => frame.Compose(_loop, 12345, menu, headVisible: true), Is.Not.AllocatingGCMemory());
+            Assert.That(() => frame.Compose(_loop, Hud,menu, headVisible: true), Is.Not.AllocatingGCMemory());
         }
 
         // 📖 Criterio 13 de la spec de niveles (la parte del nivel; el barrido llega en la tarea 16).
@@ -87,9 +90,9 @@ namespace Vibora.Presentation.Tests
             frame.Board.TriggerRay(loop.SnakeHead);
             IMenuView? menu = screen == MenuScreen.None ? null : new StubMenuView(screen);
 
-            frame.Compose(loop, 0, menu, headVisible: true);
+            frame.Compose(loop, Hud,menu, headVisible: true);
 
-            Assert.That(() => frame.Compose(loop, 0, menu, headVisible: true), Is.Not.AllocatingGCMemory());
+            Assert.That(() => frame.Compose(loop, Hud,menu, headVisible: true), Is.Not.AllocatingGCMemory());
         }
 
         // 📖 Tarea 6 de la spec de niveles: el cuadro del juego es fijo y el nivel más grande lo llena.
@@ -119,8 +122,8 @@ namespace Vibora.Presentation.Tests
 
             foreach (IMenuView? menu in new IMenuView?[] { null, new StubMenuView(MenuScreen.Main), new StubMenuView(MenuScreen.Pause) })
             {
-                fitted.Compose(loop, 7, menu, headVisible: true);
-                fixedFrame.Compose(loop, 7, menu, headVisible: true);
+                fitted.Compose(loop, Hud,menu, headVisible: true);
+                fixedFrame.Compose(loop, Hud,menu, headVisible: true);
 
                 Assert.AreEqual(fitted.Text.ToString(), fixedFrame.Text.ToString(), $"menú {menu?.Screen.ToString() ?? "ninguno"}");
             }
@@ -143,7 +146,7 @@ namespace Vibora.Presentation.Tests
             var frame = new AsciiFrame(_grid, _palette, drawBorder: true);
 
             Assert.IsTrue(frame.SetMarker(12, 40));
-            frame.Compose(_loop, 0, new StubMenuView(MenuScreen.Pause), headVisible: true);
+            frame.Compose(_loop, Hud,new StubMenuView(MenuScreen.Pause), headVisible: true);
 
             Assert.AreEqual(AsciiFrame.MarkerGlyph, frame.Canvas.GlyphAt(40, 12), "encima del panel de la pausa");
             Assert.AreEqual(CellKind.Hud, frame.Canvas.KindAt(40, 12));
@@ -167,7 +170,7 @@ namespace Vibora.Presentation.Tests
             frame.SetMarker(5, 5);
             frame.SetMarker(-1, -1);
 
-            frame.Compose(_loop, 0, null, headVisible: true);
+            frame.Compose(_loop, Hud,null, headVisible: true);
 
             StringAssert.DoesNotContain(AsciiFrame.MarkerGlyph.ToString(), frame.Text.ToString());
         }
@@ -178,7 +181,7 @@ namespace Vibora.Presentation.Tests
             var frame = new AsciiFrame(_grid, _palette, drawBorder: true);
             frame.SetMarker(500, 500);
 
-            Assert.DoesNotThrow(() => frame.Compose(_loop, 0, null, headVisible: true));
+            Assert.DoesNotThrow(() => frame.Compose(_loop, Hud,null, headVisible: true));
         }
 
         [Test]

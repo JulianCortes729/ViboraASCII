@@ -78,8 +78,8 @@ namespace Vibora.Core
             }
         }
 
-        // 📖 Abandonar no es terminar: devuelve GameStarted y nunca Ended. Como el récord solo se
-        //    guarda en el camino de Ended, abandonar no puede guardarlo aunque alguien se olvide.
+        // 📖 Abandonar no es terminar: devuelve GameStarted y nunca Ended, así quien aplica el
+        //    cambio no lo trata como una muerte.
         public StateChange Restart()
         {
             switch (Current)

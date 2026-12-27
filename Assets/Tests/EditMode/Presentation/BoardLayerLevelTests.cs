@@ -32,7 +32,7 @@ namespace Vibora.Presentation.Tests
             layer.SetLevel(level);
 
             var canvas = new AsciiCanvas(Columns, Rows);
-            layer.Draw(canvas, board ?? new StubBoard(level), 0, headVisible: true);
+            layer.Draw(canvas, board ?? new StubBoard(level), HudInfo.Classic(0), headVisible: true);
             return (layer, canvas);
         }
 
@@ -150,7 +150,7 @@ namespace Vibora.Presentation.Tests
             {
                 layer.AdvanceRay(0.02f);
                 var canvas = new AsciiCanvas(Columns, Rows);
-                layer.Draw(canvas, new StubBoard(level), 0, headVisible: true);
+                layer.Draw(canvas, new StubBoard(level), HudInfo.Classic(0), headVisible: true);
 
                 Assert.AreEqual(' ', canvas.GlyphAt(layer.LevelColumn + 4, layer.LevelRow), $"el rincón negro, cuadro {i}");
                 Assert.AreEqual(CellKind.Wall, canvas.KindAt(layer.LevelColumn + 2, layer.LevelRow), $"el contorno, cuadro {i}");
@@ -205,7 +205,7 @@ namespace Vibora.Presentation.Tests
             var level = new GridModel(3, 3);
 
             Assert.Throws<InvalidOperationException>(
-                () => layer.Draw(new AsciiCanvas(Columns, Rows), new StubBoard(level), 0, headVisible: true));
+                () => layer.Draw(new AsciiCanvas(Columns, Rows), new StubBoard(level), HudInfo.Classic(0), headVisible: true));
         }
 
         [TestCase(0, 27)]
@@ -223,6 +223,94 @@ namespace Vibora.Presentation.Tests
 
             Assert.AreEqual((84, 27), (layer.Columns, layer.Rows));
             Assert.AreEqual((2, 1), (layer.LevelColumn, layer.LevelRow));
+        }
+
+        // ---------------- HUD y ayuda de nivel (tarea 13) ----------------
+
+        private static readonly HudInfo LaDona = new HudInfo(3, 8, "LA DONA", 3, false);
+
+        /// <summary>Un nivel de 40×25 jugándose, con 4 de 12 manzanas comidas.</summary>
+        private (BoardLayer layer, AsciiCanvas canvas) DrawnWithHud(bool isOver = false, bool isWon = false, int score = 4)
+        {
+            var level = new GridModel(40, 25);
+            var board = new StubBoard(level) { Score = score, FoodTarget = 12, IsOver = isOver, IsWon = isWon };
+
+            var layer = new BoardLayer(Columns, Rows, _palette, drawBorder: true);
+            layer.SetLevel(level);
+
+            var canvas = new AsciiCanvas(Columns, Rows);
+            layer.Draw(canvas, board, LaDona, headVisible: true);
+            return (layer, canvas);
+        }
+
+        private static string Trimmed(AsciiCanvas canvas, int row) => Text(canvas, 0, row, Columns).Trim().Trim('#', ' ');
+
+        [Test]
+        public void Jugando_ElHudDiceNivelNombreYManzanas()
+        {
+            (_, AsciiCanvas canvas) = DrawnWithHud();
+
+            // " NIVEL 3/8  LA DONA  MANZANAS 4/12 " mide 35: (96 - 35) / 2 = 30.
+            Assert.AreEqual(" NIVEL 3/8  LA DONA  MANZANAS 4/12 ", Text(canvas, 30, 0, 35));
+            Assert.AreEqual(CellKind.Hud, canvas.KindAt(31, 0));
+        }
+
+        [Test]
+        public void AlMorir_ElHudDiceChocaste()
+        {
+            (_, AsciiCanvas canvas) = DrawnWithHud(isOver: true, score: 7);
+
+            Assert.AreEqual("NIVEL 3/8  LA DONA  CHOCASTE  7/12", Trimmed(canvas, 0));
+        }
+
+        [Test]
+        public void AlGanar_ElHudDiceCompleto()
+        {
+            (_, AsciiCanvas canvas) = DrawnWithHud(isOver: true, isWon: true, score: 12);
+
+            Assert.AreEqual("NIVEL 3/8  LA DONA  ¡COMPLETO!  12/12", Trimmed(canvas, 0));
+        }
+
+        [Test]
+        public void Jugando_LaAyudaDiceComoMoverYPausar()
+        {
+            (_, AsciiCanvas canvas) = DrawnWithHud();
+
+            Assert.AreEqual("FLECHAS MOVER  ESC PAUSA", Trimmed(canvas, Rows - 1));
+            Assert.AreEqual(CellKind.Hud, canvas.KindAt(Columns / 2, Rows - 1));
+        }
+
+        [Test]
+        public void AlMorir_LaAyudaDiceComoReintentar()
+        {
+            (_, AsciiCanvas canvas) = DrawnWithHud(isOver: true);
+
+            Assert.AreEqual("ENTER REINTENTAR  ESC MENÚ", Trimmed(canvas, Rows - 1));
+        }
+
+        // 📖 El HUD clásico es el del golden: sin ayuda abajo, el marco queda entero.
+        [Test]
+        public void ConElHudClasico_NoHayAyuda()
+        {
+            (_, AsciiCanvas canvas) = Drawn(new GridModel(46, 25));
+
+            StringAssert.DoesNotContain("FLECHAS", Text(canvas, 0, Rows - 1, Columns));
+            StringAssert.Contains("SCORE", Text(canvas, 0, 0, Columns));
+        }
+
+        // 📖 El HUD más largo posible (nombre de 14 letras, ¡COMPLETO! y dos cifras) entra en el cuadro.
+        [Test]
+        public void ElHudMasLargo_EntraEnElCuadro()
+        {
+            var level = new GridModel(10, 25);
+            var board = new StubBoard(level) { Score = 99, FoodTarget = 99, IsOver = true, IsWon = true };
+            var layer = new BoardLayer(Columns, Rows, _palette, drawBorder: true);
+            layer.SetLevel(level);
+            var canvas = new AsciiCanvas(Columns, Rows);
+
+            layer.Draw(canvas, board, new HudInfo(8, 8, "ABCDEFGHIJKLMN", 8, false), headVisible: true);
+
+            StringAssert.Contains("NIVEL 8/8  ABCDEFGHIJKLMN  ¡COMPLETO!  99/99", Text(canvas, 0, 0, Columns));
         }
     }
 }

@@ -107,7 +107,7 @@ namespace Vibora.Presentation
         /// <summary>El cursor-víbora entra en JUGAR: desde acá el menú responde.</summary>
         Cursor,
 
-        /// <summary>"BEST n" sobre el marco de arriba.</summary>
+        /// <summary>"NIVEL n/8" (o "JUEGO COMPLETO") sobre el marco de arriba.</summary>
         Hud,
 
         /// <summary>La ayuda de controles sobre el marco de abajo.</summary>
@@ -567,7 +567,7 @@ namespace Vibora.Presentation
             _revealOffsets[(int)IntroPart.Item3] = 2f * step;
             _revealOffsets[(int)IntroPart.Cursor] = 3f * step;
 
-            // 📖 El HUD pasa a "BEST n" en el primer cuadro; la ayuda aparece cuando el menú
+            // 📖 El HUD pasa a "NIVEL n/8" en el primer cuadro; la ayuda aparece cuando el menú
             //    empieza a responder, que es cuando sirve. Sin rayo que revele, nada destella.
             _revealOffsets[(int)IntroPart.Hud] = -_eatAt;
             _revealOffsets[(int)IntroPart.Help] = 0f;

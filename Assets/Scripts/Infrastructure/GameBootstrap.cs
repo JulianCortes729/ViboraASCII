@@ -60,7 +60,6 @@ namespace Vibora.Infrastructure
         // 📖 El nivel que arranca SEGUIR. Lo decide CompleteCurrent al ganar; -1 = no hay.
         private int _nextLevel = -1;
 
-        private HighScoreTracker? _highScoreTracker;
         private SfxVolume? _sfxVolume;
         private MenuDirector? _menu;
         private MenuTimings _menuTimings;
@@ -73,7 +72,9 @@ namespace Vibora.Infrastructure
 
         // 📖 Después de morir, Enter y Escape se ignoran un rato para que se vea la muerte.
         private readonly DeathLock _deathLock = new DeathLock();
-        private const string ScoreFileName = "highscore.json";
+
+        // 📖 highscore.json ya no se lee ni se escribe (decisión 9 de la spec de niveles): con
+        //    objetivos por nivel el récord de manzanas perdió sentido. El archivo no se borra.
         private const string SettingsFileName = "settings.json";
         private const string ProgressFileName = "progress.json";
         private readonly GameStateMachine _states = new GameStateMachine();
@@ -130,9 +131,6 @@ namespace Vibora.Infrastructure
             //    contorno. La fuente se ajusta una vez; cambiar de nivel no la toca.
             _renderer.Initialize();
             ShowCurrentLevel();
-
-            string scorePath = Path.Combine(Application.persistentDataPath, ScoreFileName);
-            _highScoreTracker = new HighScoreTracker(new JsonScoreRepository(scorePath));
 
             // 📖 Antes de cualquier sonido: la intro del menú ya tiene que sonar al volumen guardado.
             string settingsPath = Path.Combine(Application.persistentDataPath, SettingsFileName);
@@ -288,7 +286,7 @@ namespace Vibora.Infrastructure
         /// </remarks>
         private void BuildNewGame()
         {
-            if (_progression == null || _tickDriver == null || _inputReader == null || _renderer == null || _highScoreTracker == null)
+            if (_progression == null || _tickDriver == null || _inputReader == null || _renderer == null)
                 return;
 
             LevelDefinition level = _progression.CurrentLevel;
@@ -352,7 +350,7 @@ namespace Vibora.Infrastructure
 
         private void OnTick()
         {
-            if (_loop == null || _renderer == null || _progression == null || _tickDriver == null || _highScoreTracker == null)
+            if (_loop == null || _renderer == null || _progression == null || _tickDriver == null)
                 return;
 
             int scoreAntes = _loop.Score;
@@ -381,24 +379,12 @@ namespace Vibora.Infrastructure
                 return;
             }
 
-            // 📖 El récord se actualiza ANTES de dibujar (el dibujo va en LateUpdate): así el
-            //    último frame —el que queda congelado en pantalla— muestra el récord nuevo.
-            bool esRecord = _highScoreTracker.Submit(_loop.Score);
-
             // 📖 El tick se frena acá y no adentro del GameLoop: el Core no sabe que
-            //    existe un metrónomo, y no tiene por qué saberlo.
+            //    existe un metrónomo, y no tiene por qué saberlo. Al morir no se guarda nada.
             Apply(_states.NotifyGameOver());
+            _sfx?.PlayDead();
 
-            if (esRecord)
-                _sfx?.PlayRecord();
-            else
-                _sfx?.PlayDead();
-
-            Debug.Log(esRecord
-                    ? $"[{nameof(GameBootstrap)}] ¡Nuevo récord! {_loop.Score}"
-                    : $"[{nameof(GameBootstrap)}] Récord actual: {_highScoreTracker.Best}");
-
-            Debug.Log($"[{nameof(GameBootstrap)}] Fin: {outcome} · score {_loop.Score} · {_loop.StepCount} pasos. Enter para reiniciar.");
+            Debug.Log($"[{nameof(GameBootstrap)}] Fin: {outcome} · {_loop.Score}/{_loop.FoodTarget} manzanas · {_loop.StepCount} pasos. Enter para reintentar.");
         }
 
         /// <summary>Lo que pidió el menú: casi todo pasa por la máquina de estados y termina en <see cref="Apply"/>.</summary>
@@ -422,7 +408,7 @@ namespace Vibora.Infrastructure
                     Apply(_states.Resume());
                     break;
                 case MenuCommand.Restart:
-                    // 📖 Restart nunca devuelve Ended: abandonar no envía el puntaje al récord.
+                    // 📖 REINICIAR NIVEL: el mismo nivel desde cero. Abandonar no guarda nada.
                     Apply(_states.Restart());
                     break;
                 case MenuCommand.QuitToMainMenu:
@@ -564,7 +550,7 @@ namespace Vibora.Infrastructure
            
         private void Draw()
         {
-            if (_loop == null || _renderer == null || _highScoreTracker == null)
+            if (_loop == null || _renderer == null || _progression == null)
                 return;
 
             IMenuView? menu = _menu != null && _menu.IsOpen ? _menu : null;
@@ -572,7 +558,11 @@ namespace Vibora.Infrastructure
             // 📖 La cabeza parpadea en la pausa (lo cuenta el director) y en la gracia.
             bool headVisible = menu != null ? _menu!.HeadVisible : _grace.HeadVisible;
 
-            _renderer.Render(_loop, _highScoreTracker.Best, menu, headVisible);
+            // 🔴GC Un struct con el nombre del nivel (el string de su definición): no reserva memoria.
+            var hud = new HudInfo(_progression.Current + 1, _progression.Count, _progression.CurrentLevel.Name,
+                _progression.Highest + 1, _progression.Completed);
+
+            _renderer.Render(_loop, hud, menu, headVisible);
         }
 
         /// <summary>

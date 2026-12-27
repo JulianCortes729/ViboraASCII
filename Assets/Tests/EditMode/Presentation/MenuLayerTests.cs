@@ -30,7 +30,12 @@ namespace Vibora.Presentation.Tests
         [TearDown]
         public void TearDown() => Object.DestroyImmediate(_palette);
 
-        private void Draw(IMenuView menu, int highScore = 12) => _layer.Draw(_canvas, menu, _board, highScore);
+        // 📖 Jugando LA DONA (nivel 3 de 8), con el 4 ya habilitado: el menú dice "NIVEL 4/8".
+        private static readonly HudInfo Progress = new HudInfo(3, 8, "LA DONA", 4, false);
+
+        private void Draw(IMenuView menu) => Draw(menu, Progress);
+
+        private void Draw(IMenuView menu, in HudInfo hud) => _layer.Draw(_canvas, menu, _board, hud);
 
         private string Text(int column, int row, int length)
         {
@@ -100,13 +105,32 @@ namespace Vibora.Presentation.Tests
         }
 
         [Test]
-        public void MenuPrincipal_HudSoloConRecordYAyuda()
+        public void MenuPrincipal_HudConElNivelMasLejanoYAyuda()
         {
-            Draw(new StubMenuView(MenuScreen.Main), highScore: 12);
+            Draw(new StubMenuView(MenuScreen.Main));
 
-            Assert.AreEqual(" BEST 12 ", Text(37, 0, 9));
-            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(38, 0));
+            // " NIVEL 4/8 " mide 11: (84 - 11) / 2 = 36.
+            Assert.AreEqual(" NIVEL 4/8 ", Text(36, 0, 11));
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(37, 0));
             Assert.AreEqual(" FLECHAS MOVER  ENTER ELEGIR ", Text(27, 26, 29));
+        }
+
+        // Criterio 17: después del final, el menú dice JUEGO COMPLETO.
+        [Test]
+        public void MenuPrincipal_ConLaCampanaCompleta_DiceJuegoCompleto()
+        {
+            Draw(new StubMenuView(MenuScreen.Main), new HudInfo(8, 8, "LA FORTALEZA", 8, campaignCompleted: true));
+
+            Assert.AreEqual("JUEGO COMPLETO", Trimmed(0));
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(_canvas.Width / 2, 0));
+        }
+
+        [Test]
+        public void MenuPrincipal_ConDosCifras_SigueCentrado()
+        {
+            Draw(new StubMenuView(MenuScreen.Main), new HudInfo(1, 12, "X", 10, false));
+
+            Assert.AreEqual("NIVEL 10/12", Trimmed(0));
         }
 
         // ---------------- pausa ----------------
@@ -125,7 +149,7 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual("ENTER ELEGIR  ESC CONTINUAR", Trimmed(26));
         }
 
-        // 📖 En la pausa el HUD lo pone el tablero (SCORE y BEST): el menú no lo pisa.
+        // 📖 En la pausa el HUD lo pone el tablero (nivel y manzanas): el menú no lo pisa.
         [Test]
         public void Pausa_NoTocaElHud()
         {
@@ -255,11 +279,11 @@ namespace Vibora.Presentation.Tests
         }
 
         [Test]
-        public void Opciones_DesdeElMenu_HudSoloConRecord()
+        public void Opciones_DesdeElMenu_HudConElNivelMasLejano()
         {
-            Draw(new StubMenuView(MenuScreen.Options) { OptionsOrigin = MenuScreen.Main }, highScore: 3);
+            Draw(new StubMenuView(MenuScreen.Options) { OptionsOrigin = MenuScreen.Main });
 
-            Assert.AreEqual("BEST 3", Trimmed(0));
+            Assert.AreEqual("NIVEL 4/8", Trimmed(0));
         }
 
         // ---------------- cartel de abandonar ----------------
@@ -272,7 +296,7 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual('x', _canvas.GlyphAt(26, 9));
             Assert.AreEqual(CellKind.SnakeDead, _canvas.KindAt(26, 9));
             Assert.AreEqual('x', _canvas.GlyphAt(56, 18));
-            Assert.AreEqual("¿ABANDONAR LA PARTIDA?", Inner(11));
+            Assert.AreEqual("¿REINICIAR EL NIVEL?", Inner(11));
             Assert.AreEqual("o o @ NO, SEGUIR", Text(30, 14, 16));
             Assert.AreEqual("SÍ, REINICIAR", Text(36, 16, 13));
             Assert.AreEqual("ENTER ELEGIR  ESC CANCELAR", Trimmed(26));
@@ -284,18 +308,19 @@ namespace Vibora.Presentation.Tests
             Draw(new StubMenuView(MenuScreen.ConfirmQuitToMenu));
 
             Assert.AreEqual("SÍ, IR AL MENÚ", Text(36, 16, 14));
+            Assert.AreEqual("¿ABANDONAR LA PARTIDA?", Inner(11), "volver al menú sigue preguntando por la partida");
         }
 
-        [TestCase(5, 12, "SE PIERDEN 5 PUNTOS")]
-        [TestCase(1, 12, "SE PIERDE 1 PUNTO")]
-        [TestCase(0, 12, "SE PIERDEN 0 PUNTOS")]
-        [TestCase(12, 12, "SE PIERDEN 12 PUNTOS")]   // igualar el récord no es superarlo
-        [TestCase(20, 12, "SE PIERDE TU RÉCORD: 20")] // criterio 12
-        public void Cartel_DiceQueSePierde(int score, int highScore, string expected)
+        // 📖 Sin récord, lo que se pierde son las manzanas del nivel (singular con 1).
+        [TestCase(MenuScreen.ConfirmRestart, 4, "SE PIERDEN 4 MANZANAS")]
+        [TestCase(MenuScreen.ConfirmRestart, 1, "SE PIERDE 1 MANZANA")]
+        [TestCase(MenuScreen.ConfirmRestart, 0, "SE PIERDEN 0 MANZANAS")]
+        [TestCase(MenuScreen.ConfirmQuitToMenu, 12, "SE PIERDEN 12 MANZANAS")]
+        public void Cartel_DiceCuantasManzanasSePierden(MenuScreen screen, int apples, string expected)
         {
-            _board.Score = score;
+            _board.Score = apples;
 
-            Draw(new StubMenuView(MenuScreen.ConfirmRestart), highScore);
+            Draw(new StubMenuView(screen));
 
             Assert.AreEqual(expected, Inner(12));
             Assert.AreEqual(CellKind.Hud, _canvas.KindAt(_canvas.Width / 2, 12));
@@ -323,7 +348,7 @@ namespace Vibora.Presentation.Tests
             var canvas = new AsciiCanvas(20, 10);
             var layer = new MenuLayer(new MenuLayout(canvas.Width, canvas.Height), _palette);
 
-            Assert.DoesNotThrow(() => layer.Draw(canvas, new StubMenuView(screen) { VolumeLevel = 10 }, _board, 99999));
+            Assert.DoesNotThrow(() => layer.Draw(canvas, new StubMenuView(screen) { VolumeLevel = 10 }, _board, new HudInfo(99, 99, "ABCDEFGHIJKLMN", 99, false)));
         }
 
         [Test]
@@ -332,7 +357,7 @@ namespace Vibora.Presentation.Tests
             var canvas = new AsciiCanvas(100, 31);
             var layer = new MenuLayer(new MenuLayout(canvas.Width, canvas.Height), _palette);
 
-            layer.Draw(canvas, new StubMenuView(MenuScreen.Main), _board, 0);
+            layer.Draw(canvas, new StubMenuView(MenuScreen.Main), _board, Progress);
 
             Assert.AreEqual('#', canvas.GlyphAt(26 + 8, 7 + 2));
             Assert.AreEqual('@', canvas.GlyphAt(34 + 8, 12 + 2));
@@ -607,11 +632,11 @@ namespace Vibora.Presentation.Tests
             start(intro);
             intro.Skip();
             var actual = new AsciiCanvas(board.Columns, board.Rows);
-            layer.Draw(actual, new StubMenuView(MenuScreen.Main) { Intro = intro }, _board, 12);
+            layer.Draw(actual, new StubMenuView(MenuScreen.Main) { Intro = intro }, _board, Progress);
 
             var expected = new AsciiCanvas(board.Columns, board.Rows);
             board.DrawEmpty(expected);
-            layer.Draw(expected, new StubMenuView(MenuScreen.Main), _board, 12);
+            layer.Draw(expected, new StubMenuView(MenuScreen.Main), _board, Progress);
 
             for (int row = 0; row < expected.Height; row++)
             {
@@ -634,7 +659,7 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual('#', _canvas.GlyphAt(40, 12), "la línea crece desde el centro, en la fila del medio");
             Assert.AreEqual('.', _canvas.GlyphAt(26, 12), "todavía no llegó al ancho del panel");
             Assert.AreEqual('.', _canvas.GlyphAt(26, 7), "todavía no hay bordes");
-            StringAssert.DoesNotContain("BEST", Text(0, 0, _canvas.Width));
+            StringAssert.DoesNotContain("NIVEL", Text(0, 0, _canvas.Width));
             StringAssert.DoesNotContain("FLECHAS", Text(0, 26, _canvas.Width));
         }
 
@@ -702,7 +727,7 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual("OPCIONES", Text(36, 14, 8));
             Assert.AreEqual(CellKind.Ray, _canvas.KindAt(36, 14), "recién revelado: magenta");
             Assert.AreEqual("", Inner(16), "SALIR todavía no");
-            StringAssert.DoesNotContain("BEST", Text(0, 0, _canvas.Width));
+            StringAssert.DoesNotContain("NIVEL", Text(0, 0, _canvas.Width));
 
             intro.Reveals[(int)IntroPart.Cursor] = IntroReveal.Shown;
             intro.Reveals[(int)IntroPart.Hud] = IntroReveal.Flashing;
@@ -711,7 +736,7 @@ namespace Vibora.Presentation.Tests
 
             Assert.AreEqual("o o @ JUGAR", Text(30, 12, 11));
             Assert.AreEqual(CellKind.Hud, _canvas.KindAt(36, 12));
-            StringAssert.Contains("BEST 12", Text(0, 0, _canvas.Width));
+            StringAssert.Contains("NIVEL 4/8", Text(0, 0, _canvas.Width));
             Assert.AreEqual(CellKind.Ray, _canvas.KindAt(_canvas.Width / 2, 0), "el HUD recién revelado es magenta");
             StringAssert.DoesNotContain("FLECHAS", Text(0, 26, _canvas.Width), "la ayuda es lo último");
         }
@@ -719,12 +744,12 @@ namespace Vibora.Presentation.Tests
         // ---------------- intro corta (tarea 18) ----------------
 
         [Test]
-        public void IntroCorta_LaPartidaSigueDetras_YElHudDiceSoloElRecord()
+        public void IntroCorta_LaPartidaSigueDetras_YElHudDiceElNivelMasLejano()
         {
             // 📖 El canvas de prueba hace de tablero: una víbora en el interior y el HUD de la
             //    partida en el marco de arriba.
             _canvas.Put(20, 5, 'o', CellKind.SnakeBody);
-            _canvas.PutText(30, 0, "SCORE 5", CellKind.Hud);
+            _canvas.PutText(24, 0, "LA DONA  MANZANAS 5/12", CellKind.Hud);
 
             Draw(new StubMenuView(MenuScreen.Main) { Intro = ShortIntroOverGame() });
 
@@ -733,8 +758,8 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual('.', _canvas.GlyphAt(40, 12), "sin panel del menú todavía");
 
             string hud = Text(0, 0, _canvas.Width);
-            StringAssert.DoesNotContain("SCORE", hud, "el marco de arriba se repinta");
-            StringAssert.Contains(" BEST 12 ", hud, "el HUD dice solo el récord desde el primer cuadro");
+            StringAssert.DoesNotContain("MANZANAS", hud, "el marco de arriba se repinta");
+            StringAssert.Contains(" NIVEL 4/8 ", hud, "el HUD del menú desde el primer cuadro");
             StringAssert.DoesNotContain("ENTER", Text(0, 26, _canvas.Width), "la ayuda todavía no");
         }
 

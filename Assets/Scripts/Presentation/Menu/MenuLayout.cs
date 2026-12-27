@@ -62,13 +62,29 @@ namespace Vibora.Presentation
         public const string PauseTitle = "P A U S A";
         public const string OptionsTitle = "O P C I O N E S";
         public const string ConfirmTitle = "¿ABANDONAR LA PARTIDA?";
+        public const string RestartConfirmTitle = "¿REINICIAR EL NIVEL?";
 
-        public const string LoseOnePoint = "SE PIERDE 1 PUNTO";
-        public const string LosePointsPrefix = "SE PIERDEN ";
-        public const string LosePointsSuffix = " PUNTOS";
-        public const string LoseRecordPrefix = "SE PIERDE TU RÉCORD: ";
+        // 📖 Sin récord, lo que se pierde al abandonar son las manzanas del nivel.
+        public const string LoseOneApple = "SE PIERDE 1 MANZANA";
+        public const string LoseApplesPrefix = "SE PIERDEN ";
+        public const string LoseApplesSuffix = " MANZANAS";
 
-        public const string BestLabel = "BEST ";
+        // ---- HUD (fila 0) y ayuda (fila 26) de la partida: los dibuja BoardLayer ----
+
+        /// <summary>"NIVEL 3/8": en el HUD de la partida y, con el más lejano, en el del menú.</summary>
+        public const string HudLevelPrefix = "NIVEL ";
+        public const string HudSeparator = "/";
+        public const string HudGap = "  ";
+
+        // 📖 El estado va antes del contador: "MANZANAS 4/12", "CHOCASTE  7/12", "¡COMPLETO!  12/12".
+        public const string HudApplesLabel = "MANZANAS ";
+        public const string HudCrashedLabel = "CHOCASTE  ";
+        public const string HudCompleteLabel = "¡COMPLETO!  ";
+
+        public const string HudCampaignComplete = "JUEGO COMPLETO";
+
+        public const string PlayHelp = "FLECHAS MOVER  ESC PAUSA";
+        public const string DeathHelp = "ENTER REINTENTAR  ESC MENÚ";
 
         public const string MainHelp = "FLECHAS MOVER  ENTER ELEGIR";
         public const string PauseHelp = "ENTER ELEGIR  ESC CONTINUAR";
@@ -291,6 +307,7 @@ namespace Vibora.Presentation
             MenuScreen.Options => OptionsTitle,
             MenuScreen.LevelComplete => LevelTitle,
             MenuScreen.CampaignComplete => CampaignTitle,
+            MenuScreen.ConfirmRestart => RestartConfirmTitle,
             _ => ConfirmTitle
         };
 

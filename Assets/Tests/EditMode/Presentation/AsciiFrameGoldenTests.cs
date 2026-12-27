@@ -81,7 +81,8 @@ namespace Vibora.Presentation.Tests
 
             public string Render(IBoardView board, int highScore)
             {
-                _frame.Compose(board, highScore, null, headVisible: true);
+                // 📖 El golden es de antes de los niveles: HUD clásico con SCORE y BEST.
+                _frame.Compose(board, HudInfo.Classic(highScore), null, headVisible: true);
                 return _frame.Text.ToString();
             }
         }

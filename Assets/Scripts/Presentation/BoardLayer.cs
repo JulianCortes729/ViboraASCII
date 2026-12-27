@@ -24,6 +24,8 @@ namespace Vibora.Presentation
         //    alto/ancho 1.98; dos glifos la dejan en 0.99, o sea cuadrada.
         public const int CharsPerCell = 2;
 
+        // 📖 Los textos del HUD clásico (el del golden). Los del HUD de nivel están en MenuLayout,
+        //    con todos los demás, para que el test de la regla 20 los revise.
         private const string ScoreLabel = "SCORE ";
         private const string BestScoreLabel = " BEST ";
         private const string LostLabel = "FIN";
@@ -137,21 +139,34 @@ namespace Vibora.Presentation
 
         public void AdvanceRay(float deltaTime) => _rayEffect.Advance(deltaTime);
 
-        /// <summary>Pinta el nivel centrado en el cuadro, con el score arriba.</summary>
+        /// <summary>Pinta el nivel centrado en el cuadro, con el HUD arriba y la ayuda abajo.</summary>
+        /// <param name="hud">Nivel, total y nombre. Con <see cref="HudInfo.Classic"/>, el HUD de antes y sin ayuda (el golden).</param>
         /// <param name="headVisible">
         /// false = la cabeza se dibuja como piso. Es el parpadeo de la pausa y de la gracia
         /// al continuar: la cabeza es lo único del tablero que se mueve con el juego frenado.
         /// </param>
         /// <exception cref="InvalidOperationException">Si no se eligió un nivel.</exception>
-        public void Draw(AsciiCanvas canvas, IBoardView board, int highScore, bool headVisible)
+        public void Draw(AsciiCanvas canvas, IBoardView board, in HudInfo hud, bool headVisible)
         {
             if (_grid == null || _backdrop == null)
                 throw new InvalidOperationException("No hay nivel: llamá a SetLevel antes de dibujar.");
 
             DrawLevel(canvas, _grid, _backdrop, board, headVisible);
 
-            if (Border > 0)
-                DrawHud(canvas, board, highScore);
+            if (Border == 0)
+                return;
+
+            if (hud.IsClassic)
+            {
+                DrawClassicHud(canvas, board, hud.Best);
+                return;
+            }
+
+            DrawLevelHud(canvas, board, hud);
+
+            // 📖 La ayuda cambia con el momento. Con un menú abierto (pausa, carteles) la pisa
+            //    la del menú, que se dibuja después.
+            DrawPadded(canvas, Rows - 1, board.IsOver && !board.IsWon ? MenuLayout.DeathHelp : MenuLayout.PlayHelp);
         }
 
         /// <summary>
@@ -208,8 +223,48 @@ namespace Vibora.Presentation
                 canvas.Put(column + pad, row, ' ', kind);
         }
 
-        /// <summary>El score centrado en la fila de arriba del cuadro.</summary>
-        private void DrawHud(AsciiCanvas canvas, IBoardView board, int highScore)
+        /// <summary>
+        /// "NIVEL 3/8  LA DONA  MANZANAS 4/12" centrado en la fila de arriba. Al morir dice
+        /// CHOCASTE y al ganar ¡COMPLETO!, en el lugar de MANZANAS.
+        /// </summary>
+        private void DrawLevelHud(AsciiCanvas canvas, IBoardView board, in HudInfo hud)
+        {
+            string state = !board.IsOver ? MenuLayout.HudApplesLabel
+                         : board.IsWon ? MenuLayout.HudCompleteLabel
+                         : MenuLayout.HudCrashedLabel;
+
+            // 📖 Un espacio de cada lado, para que el texto no toque el contorno.
+            int width = 1 + MenuLayout.HudLevelPrefix.Length + AsciiCanvas.DigitCount(hud.Level)
+                      + MenuLayout.HudSeparator.Length + AsciiCanvas.DigitCount(hud.LevelCount)
+                      + MenuLayout.HudGap.Length + hud.LevelName.Length + MenuLayout.HudGap.Length
+                      + state.Length + AsciiCanvas.DigitCount(board.Score)
+                      + MenuLayout.HudSeparator.Length + AsciiCanvas.DigitCount(board.FoodTarget) + 1;
+
+            int column = canvas.PutText(Math.Max(0, (Columns - width) / 2), 0, " ", CellKind.Hud);
+            column = canvas.PutText(column, 0, MenuLayout.HudLevelPrefix, CellKind.Hud);
+            column = canvas.PutInt(column, 0, hud.Level, CellKind.Hud);
+            column = canvas.PutText(column, 0, MenuLayout.HudSeparator, CellKind.Hud);
+            column = canvas.PutInt(column, 0, hud.LevelCount, CellKind.Hud);
+            column = canvas.PutText(column, 0, MenuLayout.HudGap, CellKind.Hud);
+            column = canvas.PutText(column, 0, hud.LevelName, CellKind.Hud);
+            column = canvas.PutText(column, 0, MenuLayout.HudGap, CellKind.Hud);
+            column = canvas.PutText(column, 0, state, CellKind.Hud);
+            column = canvas.PutInt(column, 0, board.Score, CellKind.Hud);
+            column = canvas.PutText(column, 0, MenuLayout.HudSeparator, CellKind.Hud);
+            column = canvas.PutInt(column, 0, board.FoodTarget, CellKind.Hud);
+            canvas.PutText(column, 0, " ", CellKind.Hud);
+        }
+
+        /// <summary>Un texto centrado en el cuadro con un espacio de cada lado, en amarillo.</summary>
+        private void DrawPadded(AsciiCanvas canvas, int row, string text)
+        {
+            int column = canvas.PutText(Math.Max(0, (Columns - text.Length - 2) / 2), row, " ", CellKind.Hud);
+            column = canvas.PutText(column, row, text, CellKind.Hud);
+            canvas.PutText(column, row, " ", CellKind.Hud);
+        }
+
+        /// <summary>El HUD de antes de los niveles: score y récord. Solo lo usa el golden.</summary>
+        private void DrawClassicHud(AsciiCanvas canvas, IBoardView board, int highScore)
         {
             // 📖 Si el texto no entra, se prioriza el texto y el marco se pierde: mejor un
             //    score legible que un marco prolijo. Lo que se pase del ancho se recorta.
@@ -232,7 +287,7 @@ namespace Vibora.Presentation
             canvas.PutText(column, 0, " ", CellKind.Hud);
         }
 
-        /// <summary>Cuántos caracteres ocupa el score. Debe coincidir con lo que escribe <see cref="DrawHud"/>.</summary>
+        /// <summary>Cuántos caracteres ocupa el score. Debe coincidir con lo que escribe <see cref="DrawClassicHud"/>.</summary>
         private static int HudWidth(IBoardView board, int highScore)
         {
             // Un espacio a cada lado para que el texto no toque el marco.

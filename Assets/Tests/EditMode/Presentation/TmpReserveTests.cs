@@ -23,6 +23,9 @@ namespace Vibora.Presentation.Tests
         private AsciiFrame _frame = null!;
         private StubBoard _board = null!;
 
+        // 📖 El HUD de nivel más largo posible: el nombre con el máximo de letras y CHOCASTE.
+        private static readonly HudInfo Hud = new HudInfo(8, 8, "ABCDEFGHIJKLMN", 8, false);
+
         [SetUp]
         public void SetUp()
         {
@@ -71,7 +74,7 @@ namespace Vibora.Presentation.Tests
             while (intro.IsPlaying)
             {
                 intro.Advance(IntroTimeline.FrameStep, out _);
-                _frame.Compose(_board, 999, menu, headVisible: true);
+                _frame.Compose(_board, Hud,menu, headVisible: true);
                 Show();
 
                 if (!ReferenceEquals(previous, _label.textInfo.characterInfo))
@@ -115,7 +118,7 @@ namespace Vibora.Presentation.Tests
             Reserve();
             TMP_CharacterInfo[] reserved = _label.textInfo.characterInfo;
 
-            _frame.Compose(_board, 999, null, headVisible: true);
+            _frame.Compose(_board, Hud,null, headVisible: true);
             Show();
 
             Assert.Greater(_frame.Text.Length, 6000, "el cuadro es largo de verdad");
