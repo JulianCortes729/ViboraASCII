@@ -134,6 +134,14 @@ namespace Vibora.Presentation
         private int _rippleRings;
 
         private bool _swapReported;
+
+        // 📖 Lo que ya sonó en esta transición. Con banderas y no con "cruzó el instante": así
+        //    suena una vez aunque su momento sea el 0 (un congelamiento en 0 en el MenuConfig).
+        private bool _arpeggioPlayed;
+        private bool _foodPlayed;
+        private int _ticksPlayed;
+        private bool _skipped;
+
         private double _elapsed;
         private double _shownTime;
 
@@ -214,15 +222,26 @@ namespace Vibora.Presentation
         /// </summary>
         public void Skip()
         {
-            if (IsPlaying)
-                _elapsed = Duration;
+            if (!IsPlaying)
+                return;
+
+            _elapsed = Duration;
+
+            // 📖 Como al saltear la intro: lo salteado no suena, solo el cartel o el nivel listo.
+            _skipped = true;
         }
+
+        /// <summary>Le pasa el tiempo a la transición, sin sonido (los tests que solo miran el dibujo).</summary>
+        public LevelTransitionChange Advance(float deltaTime) => Advance(deltaTime, out _);
 
         /// <summary>Le pasa el tiempo a la transición.</summary>
         /// <param name="deltaTime">Segundos de este cuadro.</param>
+        /// <param name="sound">Lo que tiene que sonar en este cuadro: como mucho uno.</param>
         /// <returns>Lo que hay que hacer: un evento, redibujar (como mucho 25 veces por segundo) o nada.</returns>
-        public LevelTransitionChange Advance(float deltaTime)
+        public LevelTransitionChange Advance(float deltaTime, out MenuSound sound)
         {
+            sound = MenuSound.None;
+
             if (!IsPlaying)
                 return LevelTransitionChange.None;
 
@@ -242,6 +261,8 @@ namespace Vibora.Presentation
                 _shownTime = now;
                 changed = Evaluate(now);
             }
+
+            sound = SoundAt(now);
 
             if (Kind == LevelTransitionKind.Sweep && !_swapReported && now + TimeEpsilon >= _closeEnd)
             {
@@ -313,6 +334,10 @@ namespace Vibora.Presentation
                 : _blinkEnd + Positive(timings.RevealFlash);
 
             _swapReported = false;
+            _arpeggioPlayed = false;
+            _foodPlayed = false;
+            _ticksPlayed = 0;
+            _skipped = false;
             _elapsed = 0.0;
             _shownTime = 0.0;
 
@@ -322,6 +347,56 @@ namespace Vibora.Presentation
         }
 
         private static float Positive(float value) => Math.Max(0f, value);
+
+        // ---------------- sonido ----------------
+
+        /// <summary>
+        /// Lo que suena en el instante mostrado (tablas "Celebración" y "Barrido" de la spec). El de
+        /// comer y el de abrir el cartel los reproduce el bootstrap, que sabe cuándo pasan.
+        /// </summary>
+        private MenuSound SoundAt(double now)
+        {
+            if (_skipped)
+                return MenuSound.None;
+
+            float t = (float)(now + TimeEpsilon);
+
+            switch (Kind)
+            {
+                // 📖 La ola arranca con su arpegio. En el final suena el del final en su lugar: los
+                //    dos juntos chocarían.
+                case LevelTransitionKind.Celebrate:
+                case LevelTransitionKind.Finale:
+                    if (_arpeggioPlayed || t < _freezeEnd)
+                        return MenuSound.None;
+
+                    _arpeggioPlayed = true;
+                    return Kind == LevelTransitionKind.Finale ? MenuSound.FinaleArpeggio : MenuSound.LevelCompleteArpeggio;
+
+                case LevelTransitionKind.Sweep:
+                    if (!_foodPlayed && t >= _blinkEnd)
+                    {
+                        _foodPlayed = true;
+                        return MenuSound.LevelFirstFood;
+                    }
+
+                    // 📖 El tic del marco de la intro, cada FrameTickEvery diagonales (4). Si en un
+                    //    salto del reloj pasan dos, suena uno: como las dos víboras de la intro.
+                    int every = _timings.FrameTickEvery;
+                    if (every <= 0 || Stage != LevelTransitionStage.Sweep)
+                        return MenuSound.None;
+
+                    int ticks = _sweepFront / every;
+                    if (ticks <= _ticksPlayed)
+                        return MenuSound.None;
+
+                    _ticksPlayed = ticks;
+                    return MenuSound.IntroFrameTick;
+
+                default:
+                    return MenuSound.None;
+            }
+        }
 
         /// <summary>Con 2 parpadeos de 80 ms son 160 ms: prendida, apagada, prendida, apagada.</summary>
         private static float HeadBlinkDuration(in MenuTimings timings)

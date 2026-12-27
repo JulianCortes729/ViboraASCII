@@ -310,7 +310,11 @@ namespace Vibora.Infrastructure
             if (skip)
                 transition.Skip();
 
-            ApplyTransition(transition.Advance(Time.unscaledDeltaTime));
+            LevelTransitionChange change = transition.Advance(Time.unscaledDeltaTime, out MenuSound sound);
+
+            // 📖 Antes de aplicar: el cartel que abre OpenPanel suena después del último sonido de la ola.
+            _sfx?.Play(sound);
+            ApplyTransition(change);
         }
 
         private void ApplyTransition(LevelTransitionChange change)
@@ -466,10 +470,8 @@ namespace Vibora.Infrastructure
             LevelAdvance advance = _progression.CompleteCurrent();
             _nextLevel = advance.NextLevel;
 
+            // 📖 Al ganar suena el de comer (lo reprodujo OnTick); el arpegio llega con la ola.
             Apply(advance.CampaignCompleted ? _states.NotifyCampaignCompleted() : _states.NotifyLevelCompleted());
-
-            // 🧩 Hasta los sonidos nuevos (tarea 17 de la spec de niveles) festeja el del récord.
-            _sfx?.PlayRecord();
 
             Debug.Log(advance.CampaignCompleted
                 ? $"[{nameof(GameBootstrap)}] {name} completo: ¡campaña completa!"

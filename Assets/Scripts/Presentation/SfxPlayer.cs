@@ -28,6 +28,30 @@ namespace Vibora.Presentation
         public float Volume => _volume;
     }
 
+    /// <summary>Varias notas de onda cuadrada, una tras otra, en un solo clip: cada nota dura lo mismo.</summary>
+    [Serializable]
+    public struct SfxArpeggio
+    {
+        [SerializeField] private float[] _notes;
+        [SerializeField, Range(0.01f, 0.3f)] private float _noteDuration;
+        [SerializeField, Range(0f, 1f)] private float _volume;
+
+        public SfxArpeggio(float[] notes, float noteDuration, float volume)
+        {
+            _notes = notes;
+            _noteDuration = noteDuration;
+            _volume = volume;
+        }
+
+        /// <summary>Las notas en Hz, de la primera a la última.</summary>
+        public float[] Notes => _notes ?? Array.Empty<float>();
+
+        /// <summary>Cuánto dura cada nota, en segundos.</summary>
+        public float NoteDuration => _noteDuration;
+
+        public float Volume => _volume;
+    }
+
     [RequireComponent(typeof(AudioSource))]
     [DisallowMultipleComponent]
     public sealed class SfxPlayer : MonoBehaviour
@@ -93,6 +117,18 @@ namespace Vibora.Presentation
         [Tooltip("El título se corre un instante.")]
         [SerializeField] private SfxTone _toneIntroGlitch = new SfxTone(110f, 0.03f, 0.8f);
 
+        // 📖 Notas de las tablas "Celebración" y "Final" de docs/specs/sistema-de-niveles.md. Las
+        //    duraciones y volúmenes no están en la spec: son un punto de partida para ajustar de oído.
+        [Header("Niveles (Hz, segundos, volumen)")]
+        [Tooltip("La ola de la celebración al completar un nivel.")]
+        [SerializeField] private SfxArpeggio _levelCompleteArpeggio = new SfxArpeggio(new[] { 660f, 880f, 1320f }, 0.08f, 0.6f);
+
+        [Tooltip("Destella la primera manzana del nivel nuevo, al terminar el barrido.")]
+        [SerializeField] private SfxTone _toneLevelFirstFood = new SfxTone(660f, 0.03f, 0.6f);
+
+        [Tooltip("El final de la campaña: la onda recorre el piso.")]
+        [SerializeField] private SfxArpeggio _finaleArpeggio = new SfxArpeggio(new[] { 523f, 659f, 784f, 1047f, 1319f }, 0.12f, 0.6f);
+
         private AudioClip _clipEat = null!;
         private AudioClip _clipRecord = null!;
         private AudioClip _clipDead = null!;
@@ -105,6 +141,9 @@ namespace Vibora.Presentation
         private AudioClip _clipIntroFrameClose = null!;
         private AudioClip _clipIntroPanelSplit = null!;
         private AudioClip _clipIntroGlitch = null!;
+        private AudioClip _clipLevelComplete = null!;
+        private AudioClip _clipLevelFirstFood = null!;
+        private AudioClip _clipFinale = null!;
 
         // 📖 Un blip por letra del título, cada uno más agudo: se fabrican todos en Awake.
         private AudioClip[] _clipIntroLetters = null!;
@@ -138,6 +177,9 @@ namespace Vibora.Presentation
             _clipIntroFrameClose = CrearTono("IntroFrameClose", _toneIntroFrameClose.Frequency, _toneIntroFrameClose.Duration);
             _clipIntroPanelSplit = CrearTono("IntroPanelSplit", _toneIntroPanelSplit.Frequency, _toneIntroPanelSplit.Duration);
             _clipIntroGlitch = CrearTono("IntroGlitch", _toneIntroGlitch.Frequency, _toneIntroGlitch.Duration);
+            _clipLevelComplete = CrearArpegio("LevelComplete", _levelCompleteArpeggio);
+            _clipLevelFirstFood = CrearTono("LevelFirstFood", _toneLevelFirstFood.Frequency, _toneLevelFirstFood.Duration);
+            _clipFinale = CrearArpegio("Finale", _finaleArpeggio);
 
             _clipIntroLetters = new AudioClip[TitleLetterCount()];
             for (int i = 0; i < _clipIntroLetters.Length; i++)
@@ -230,8 +272,26 @@ namespace Vibora.Presentation
                 case MenuSound.IntroEat:
                     PlayClip(_clipEat, 1f);
                     break;
+                case MenuSound.LevelCompleteArpeggio:
+                    PlayClip(_clipLevelComplete, _levelCompleteArpeggio.Volume);
+                    break;
+                case MenuSound.LevelFirstFood:
+                    PlayClip(_clipLevelFirstFood, _toneLevelFirstFood.Volume);
+                    break;
+                case MenuSound.FinaleArpeggio:
+                    PlayClip(_clipFinale, _finaleArpeggio.Volume);
+                    break;
             }
         }
+
+        [ContextMenu("Play Level Complete")]
+        private void PlayLevelCompleteFromMenu() => Play(MenuSound.LevelCompleteArpeggio);
+
+        [ContextMenu("Play Level First Food")]
+        private void PlayLevelFirstFoodFromMenu() => Play(MenuSound.LevelFirstFood);
+
+        [ContextMenu("Play Finale")]
+        private void PlayFinaleFromMenu() => Play(MenuSound.FinaleArpeggio);
 
         [ContextMenu("Play Menu Move")]
         private void PlayMoveFromMenu() => Play(MenuSound.Move);
@@ -286,38 +346,66 @@ namespace Vibora.Presentation
         /// <summary>Fabrica un clip con una onda cuadrada de la nota y la duración pedidas.</summary>
         private AudioClip CrearTono(string nombre, float notaHz, float segundos)
         {
-            // 📖 Cuántas "fotos" necesitamos. El Max con 1 evita que una duración muy chica
-            //    redondee a 0 samples: AudioClip.Create con 0 falla.
-            int totalSamples = Mathf.Max(1, (int)(SampleRate * segundos));
+            return CrearClip(nombre, SquareWave(new[] { notaHz }, segundos, SampleRate));
+        }
 
-            AudioClip clip = AudioClip.Create(nombre, totalSamples, 1, SampleRate, false);
+        /// <summary>Fabrica un clip con las notas del arpegio una tras otra.</summary>
+        private AudioClip CrearArpegio(string nombre, SfxArpeggio arpegio)
+            => CrearClip(nombre, SquareWave(arpegio.Notes, arpegio.NoteDuration, SampleRate));
 
-            float[] datos = new float[totalSamples];
-
-            // 📖 Los últimos 10 ms se reservan para apagar el sonido de a poco.
-            int samplesDeFade = Mathf.Max(1, Mathf.Min(totalSamples, (int)(SampleRate * 0.01f)));
-
-            for (int i = 0; i < totalSamples; i++)
-            {
-                // 📖 En qué punto del ciclo estamos, en radianes. Una vuelta entera son 2π.
-                float fase = 2f * Mathf.PI * notaHz * i / SampleRate;
-
-                // 📖 El seno oscila SUAVE entre -1 y 1; quedarse con el signo lo convierte
-                //    en un salto seco entre -1 y +1. Eso es la onda cuadrada.
-                float onda = Mathf.Sign(Mathf.Sin(fase));
-
-                // 📖 Cuántos samples faltan para el final, llevado a un número entre 0 y 1.
-                //    Vale 1 durante casi todo el clip y cae a 0 en los últimos milisegundos.
-                //    Sin esto el parlante pasa de +1 a 0 de golpe y se oye un CLICK.
-                float fade = Mathf.Min(1f, (totalSamples - i) / (float)samplesDeFade);
-
-                datos[i] = onda * fade;
-            }
+        private static AudioClip CrearClip(string nombre, float[] datos)
+        {
+            AudioClip clip = AudioClip.Create(nombre, datos.Length, 1, SampleRate, false);
 
             // 📖 Recién acá el sonido entra al clip. Sin esta línea, silencio.
             clip.SetData(datos, 0);
 
             return clip;
+        }
+
+        /// <summary>
+        /// Las muestras de varias notas de onda cuadrada, una tras otra, cada una de
+        /// <paramref name="noteDuration"/> segundos y apagándose en sus últimos 10 ms. Una sola
+        /// nota es un tono. Pública y pura para testearla sin audio.
+        /// </summary>
+        /// <remarks>Se llama solo en Awake: el arreglo que crea no es basura por cuadro.</remarks>
+        public static float[] SquareWave(float[] notes, float noteDuration, int sampleRate)
+        {
+            if (notes == null)
+                throw new ArgumentNullException(nameof(notes));
+
+            // 📖 Cuántas "fotos" necesitamos por nota. El Max con 1 evita que una duración muy
+            //    chica redondee a 0 samples: AudioClip.Create con 0 falla.
+            int noteSamples = Mathf.Max(1, (int)(sampleRate * noteDuration));
+            float[] datos = new float[Mathf.Max(1, noteSamples * notes.Length)];
+
+            // 📖 Los últimos 10 ms de cada nota se reservan para apagarla de a poco.
+            int samplesDeFade = Mathf.Max(1, Mathf.Min(noteSamples, (int)(sampleRate * 0.01f)));
+
+            for (int note = 0; note < notes.Length; note++)
+            {
+                int start = note * noteSamples;
+
+                for (int i = 0; i < noteSamples; i++)
+                {
+                    // 📖 En qué punto del ciclo estamos, en radianes. Una vuelta entera son 2π.
+                    //    Cada nota arranca su ciclo de cero.
+                    float fase = 2f * Mathf.PI * notes[note] * i / sampleRate;
+
+                    // 📖 El seno oscila SUAVE entre -1 y 1; quedarse con el signo lo convierte
+                    //    en un salto seco entre -1 y +1. Eso es la onda cuadrada.
+                    float onda = Mathf.Sign(Mathf.Sin(fase));
+
+                    // 📖 Cuántos samples faltan para el final de la nota, llevado a un número
+                    //    entre 0 y 1. Vale 1 durante casi toda la nota y cae a 0 en los últimos
+                    //    milisegundos. Sin esto el parlante pasa de +1 a 0 de golpe: un CLICK.
+                    float fade = Mathf.Min(1f, (noteSamples - i) / (float)samplesDeFade);
+
+                    datos[start + i] = onda * fade;
+                }
+            }
+
+            return datos;
         }
     }
 }

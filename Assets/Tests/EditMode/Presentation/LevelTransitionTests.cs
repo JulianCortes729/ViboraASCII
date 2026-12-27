@@ -493,6 +493,131 @@ namespace Vibora.Presentation.Tests
             return LevelTransitionChange.None;
         }
 
+        // ---------------- sonido (tarea 17) ----------------
+
+        /// <summary>Corre la transición de a 10 ms hasta el final y anota cuándo suena cada cosa.</summary>
+        private static System.Collections.Generic.List<(MenuSound sound, float at)> SoundsUntilEnd(LevelTransition transition)
+        {
+            var sounds = new System.Collections.Generic.List<(MenuSound, float)>();
+
+            for (int frame = 0; frame < 1000 && transition.IsPlaying; frame++)
+            {
+                transition.Advance(0.01f, out MenuSound sound);
+
+                if (sound != MenuSound.None)
+                    sounds.Add((sound, transition.ShownTime));
+            }
+
+            return sounds;
+        }
+
+        [Test]
+        public void Celebracion_ElArpegioSuenaUnaVezCuandoArrancaLaOla()
+        {
+            LevelTransition transition = Create(SpecTimings());
+            transition.StartCelebrate(10);
+
+            var sounds = SoundsUntilEnd(transition);
+
+            Assert.AreEqual(1, sounds.Count, "un solo sonido: el de comer y el del cartel los pone el bootstrap");
+            Assert.AreEqual(MenuSound.LevelCompleteArpeggio, sounds[0].sound);
+            Assert.AreEqual(0.2f, sounds[0].at, 1e-4f, "al terminar los 200 ms quieto");
+        }
+
+        [Test]
+        public void Final_SuenaElArpegioDelFinalEnLugarDelDeCompletado()
+        {
+            LevelTransition transition = Create(SpecTimings());
+            transition.StartFinale(10, 40);
+
+            var sounds = SoundsUntilEnd(transition);
+
+            Assert.AreEqual(1, sounds.Count);
+            Assert.AreEqual(MenuSound.FinaleArpeggio, sounds[0].sound);
+        }
+
+        [Test]
+        public void ConElCongelamientoEn0_ElArpegioIgualSuena()
+        {
+            MenuTimings timings = SpecTimings();
+            timings.LevelCompleteFreeze = 0f;
+            LevelTransition transition = Create(timings);
+            transition.StartCelebrate(3);
+
+            transition.Advance(0f, out MenuSound sound);
+
+            Assert.AreEqual(MenuSound.LevelCompleteArpeggio, sound);
+        }
+
+        [Test]
+        public void Barrido_TicCada4DiagonalesYElBlipDeLaManzanaAlFinal()
+        {
+            MenuTimings timings = SpecTimings();
+            timings.FrameTickEvery = 4;
+            LevelTransition transition = Create(timings);
+            transition.StartSweep();
+
+            var sounds = SoundsUntilEnd(transition);
+            int ticks = 0;
+
+            foreach ((MenuSound sound, float at) in sounds)
+            {
+                if (sound != MenuSound.IntroFrameTick)
+                    continue;
+
+                ticks++;
+                Assert.That(at, Is.InRange(0.1f, 0.5f), "solo mientras barre");
+            }
+
+            // 📖 76 diagonales de frente en 10 saltos del reloj: casi 2 tics por salto, y suena uno.
+            Assert.That(ticks, Is.InRange(8, 19), "el tic del marco, a lo largo del barrido");
+
+            Assert.AreEqual(MenuSound.LevelFirstFood, sounds[sounds.Count - 1].sound, "lo último que suena");
+            Assert.AreEqual(0.68f, sounds[sounds.Count - 1].at, 1e-4f,
+                "cuando destella la manzana: el primer salto del reloj de 40 ms desde los 660 ms");
+        }
+
+        [Test]
+        public void Barrido_SinTicEnElMenuConfig_SoloSuenaLaManzana()
+        {
+            LevelTransition transition = Create(SpecTimings());
+            transition.StartSweep();
+
+            var sounds = SoundsUntilEnd(transition);
+
+            Assert.AreEqual(1, sounds.Count, "FrameTickEvery en 0 apaga el tic");
+            Assert.AreEqual(MenuSound.LevelFirstFood, sounds[0].sound);
+        }
+
+        [TestCase(LevelTransitionKind.Celebrate)]
+        [TestCase(LevelTransitionKind.Sweep)]
+        public void Saltear_NoSuenaLoSalteado(LevelTransitionKind kind)
+        {
+            MenuTimings timings = SpecTimings();
+            timings.FrameTickEvery = 4;
+            LevelTransition transition = Create(timings);
+
+            if (kind == LevelTransitionKind.Sweep)
+                transition.StartSweep();
+            else
+                transition.StartCelebrate(5);
+
+            transition.Advance(0.01f);
+            transition.Skip();
+
+            Assert.IsEmpty(SoundsUntilEnd(transition), "como al saltear la intro: ni arpegio ni manzana");
+        }
+
+        [Test]
+        public void SinEmpezar_NoSuenaNada()
+        {
+            LevelTransition transition = Create(SpecTimings());
+
+            transition.Advance(1f, out MenuSound sound);
+
+            Assert.AreEqual(MenuSound.None, sound);
+        }
+
         // ---------------- redibujos y memoria (criterio 24) ----------------
 
         [Test]

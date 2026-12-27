@@ -105,7 +105,7 @@ La lógica con tiempos de Presentation (`IntroTimeline`, `PanelTransition`, `Ray
 | Paleta | ✅ funciona | `Presentation/AsciiPalette.cs` + `Settings/AsciiPalette.asset` | ScriptableObject. Ver D6 |
 | Tiempos de los menús | ✅ funciona | `Presentation/Menu/MenuConfig.cs` + `Settings/MenuConfig.asset` | En ms; llegan en segundos a `MenuTimings`. "Ritmo de las animaciones" (120 %) las escala todas |
 | Rayo | ✅ funciona | `Presentation/RayEffect.cs` | El de comer en el tablero y el de los menús (confirmar, intro). C# puro |
-| Sonido | ✅ funciona | `Presentation/SfxPlayer.cs`, `Menu/MenuSound.cs` | Clips sintetizados en código: partida, menús e intro |
+| Sonido | ✅ funciona | `Presentation/SfxPlayer.cs`, `Menu/MenuSound.cs` | Clips sintetizados en código: partida, menús, intro y transiciones de nivel (arpegios de completado y del final, `SfxArpeggio`) |
 | Cableado | ✅ funciona | `Infrastructure/GameBootstrap.cs` (494 líneas) | Composition root manual: el único que sabe quién usa a quién |
 | Obstáculos / niveles | ⬜ no existe | — | — |
 | Power-ups | ⬜ no existe | — | — |
