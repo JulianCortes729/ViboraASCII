@@ -54,6 +54,7 @@ Assets/
   Scripts/Core/Menus/            MenuFlow (qué pantalla, qué ítem) y MenuScreen
   Scripts/Core/Settings/         SfxVolume y el puerto ISettingsRepository
   Scripts/Infrastructure/        el mundo real: input, tiempo, disco, cableado
+  Scripts/Editor/                solo editor: el Inspector de los niveles (LevelAssetEditor)
   Scripts/Presentation/          el dibujo (canvas, capas, serializador) y el sonido
   Scripts/Presentation/Menu/     el menú: director, capa, posiciones, intro y animaciones
   Levels/                        los 8 LevelAsset y LevelCatalog.asset (el orden de juego)
@@ -69,7 +70,8 @@ docs/specs/sistema-de-menus.md   la spec de los menús, con el registro de cada 
 docs/specs/sistema-de-niveles.md la spec de los niveles (en curso), con el registro de cada tarea
 ```
 
-Cinco asambleas propias, con las dependencias apuntando siempre hacia adentro:
+Seis asambleas propias: las tres del juego, las dos de tests y `Vibora.Editor`, que solo existe en el
+editor y referencia a las tres del juego. Las dependencias apuntan siempre hacia adentro:
 
 ```
 Vibora.Core  ←  Vibora.Presentation  ←  Vibora.Infrastructure
