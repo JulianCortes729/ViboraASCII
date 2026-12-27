@@ -136,6 +136,27 @@ namespace Vibora.Presentation
 
         // ---- Niveles ----
 
+        /// <summary>Al comer la última manzana, todo quieto (salvo el rayo) antes de la ola.</summary>
+        public float LevelCompleteFreeze { get; set; }
+
+        /// <summary>Lo que tarda la ola de la celebración en pasar de un segmento al siguiente.</summary>
+        public float WaveSegment { get; set; }
+
+        /// <summary>La ola dura como mucho esto, aunque la víbora sea larga.</summary>
+        public float WaveMax { get; set; }
+
+        /// <summary>El barrido diagonal que construye el nivel siguiente.</summary>
+        public float LevelSweep { get; set; }
+
+        /// <summary>Parpadeos de la cabeza al aparecer en el nivel nuevo. 0 = aparece de una.</summary>
+        public int HeadAppearBlinks { get; set; }
+
+        /// <summary>Cada parpadeo de la cabeza: mitad prendida, mitad apagada.</summary>
+        public float HeadAppearBlink { get; set; }
+
+        /// <summary>Lo que tarda la onda del final en avanzar una celda.</summary>
+        public float FinaleRippleCell { get; set; }
+
         /// <summary>Al abrirse el cartel de nivel o del final, Enter y el click no responden (sin escalar).</summary>
         public float LevelEndConfirmLock { get; set; }
 

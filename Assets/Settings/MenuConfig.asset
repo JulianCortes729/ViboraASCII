@@ -60,6 +60,13 @@ MonoBehaviour:
   _headBlinkOnPercent: 70
   _escapeIgnoreAfterSubpanelMs: 200
   _deathInputLockMs: 300
+  _levelCompleteFreezeMs: 200
+  _waveSegmentMs: 40
+  _waveMaxMs: 600
+  _levelSweepMs: 400
+  _headAppearBlinks: 2
+  _headAppearBlinkMs: 80
+  _finaleRippleCellMs: 15
   _levelEndConfirmLockMs: 250
   _sameSoundMinIntervalMs: 35
   _volumeTestMinIntervalMs: 60

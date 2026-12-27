@@ -79,7 +79,7 @@ Vibora.Core  ←  Vibora.Presentation  ←  Vibora.Infrastructure
 
 `Core` no referencia a nadie y **no usa UnityEngine**: por eso se testea sin abrir el editor.
 La lógica con tiempos de Presentation (`IntroTimeline`, `PanelTransition`, `RayEffect`,
-`MenuDirector`) también es C# puro: recibe el `deltaTime` por parámetro.
+`LevelTransition`, `MenuDirector`) también es C# puro: recibe el `deltaTime` por parámetro.
 
 ## Sistemas
 
