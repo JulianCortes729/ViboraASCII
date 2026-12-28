@@ -526,7 +526,7 @@ A la celebración se suma una onda que hace destellar cada `.` según su distanc
 - Selección de niveles: `highest` ya la habilita, pero no hay pantalla.
 - Reglas nuevas para la manzana (distancia mínima a la cabeza, evitar rincones, `,` para celdas prohibidas). Se evalúan después del playtest.
 - Récord por nivel (tiempo o pasos).
-- Borrar `HighScoreTracker`, `JsonScoreRepository` y sus tests: commit aparte, con el sí de Julián.
+- Borrar `HighScoreTracker`, `JsonScoreRepository` y sus tests: commit aparte, con el sí de Julián. **Hecho el 2026-12-28**, junto con `IScoreRepository` y el sonido del récord de `SfxPlayer`.
 - Editor de mapas pintable con el mouse.
 - Música.
 
@@ -741,4 +741,4 @@ Cada tarea deja el juego jugable y termina con los tests en verde.
 
 Ninguna. Resueltas por Julián el 2026-12-22:
 1. **El asmdef `Vibora.Editor`** para ver el mapa con fuente monoespaciada (tarea 18): aprobado.
-2. **El código del récord** (`HighScoreTracker`, `JsonScoreRepository` y sus tests) se borra más adelante, en un commit aparte. Esta spec solo lo saca de la pantalla.
+2. **El código del récord** (`HighScoreTracker`, `JsonScoreRepository` y sus tests) se borra más adelante, en un commit aparte. Esta spec solo lo saca de la pantalla. **Borrado el 2026-12-28.**

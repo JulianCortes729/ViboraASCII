@@ -10,9 +10,9 @@ namespace Vibora.Infrastructure
     /// <see cref="ISettingsRepository"/> contra el disco de verdad.
     /// </summary>
     /// <remarks>
-    /// 🧩 Archivo propio y no un campo más en highscore.json: tienen ciclos de vida distintos
-    ///    (el récord cambia al morir, el volumen en Opciones) y un archivo corrupto no debe
-    ///    arrastrar al otro.
+    /// 🧩 Archivo propio y no un campo más en progress.json: tienen ciclos de vida distintos
+    ///    (el progreso cambia al completar un nivel, el volumen en Opciones) y un archivo
+    ///    corrupto no debe arrastrar al otro.
     /// </remarks>
     public sealed class JsonSettingsRepository : ISettingsRepository
     {

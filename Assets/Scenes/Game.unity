@@ -483,10 +483,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Vibora.Presentation::Vibora.Presentation.SfxPlayer
   _frequencyClipEat: 600
-  _frequencyClipRecord: 1320
   _frequencyClipDead: 150
   _durationClipEat: 0.06
-  _durationClipRecord: 0.25
   _durationClipDead: 0.4
   _toneMove:
     _frequency: 660
@@ -529,6 +527,26 @@ MonoBehaviour:
     _frequency: 110
     _duration: 0.03
     _volume: 0.8
+  _levelCompleteArpeggio:
+    _notes:
+    - 660
+    - 880
+    - 1320
+    _noteDuration: 0.08
+    _volume: 0.6
+  _toneLevelFirstFood:
+    _frequency: 660
+    _duration: 0.03
+    _volume: 0.6
+  _finaleArpeggio:
+    _notes:
+    - 523
+    - 659
+    - 784
+    - 1047
+    - 1319
+    _noteDuration: 0.12
+    _volume: 0.6
 --- !u!82 &1143531593
 AudioSource:
   m_ObjectHideFlags: 0

@@ -101,7 +101,6 @@ La lógica con tiempos de Presentation (`IntroTimeline`, `PanelTransition`, `Ray
 | Metrónomo | ✅ funciona | `Infrastructure/TickDriver.cs`, `Core/TickAccumulator.cs` | Tope de 4 pasos por frame contra la espiral de la muerte |
 | Velocidad | ✅ funciona | `Core/SpeedCurve.cs` | Se recalcula **desde el score**, nunca se incrementa |
 | Manzana | ✅ funciona | `Core/FoodSpawner.cs`, `Core/IRandom.cs` | Al azar entre las celdas transitables libres; la primera, en el `0` del mapa. Comer la del objetivo gana el nivel sin hacer aparecer otra |
-| Récord | ⚪ sin uso desde el 2026-12-26 | `Core/HighScoreTracker.cs`, `Infrastructure/JsonScoreRepository.cs` | El juego ya no lee ni escribe `highscore.json` (decisión 9 de la spec de niveles): el HUD dice nivel y manzanas. El código y sus tests se borran más adelante, con el sí del desarrollador |
 | Volumen | ✅ funciona | `Core/Settings/SfxVolume.cs`, `Infrastructure/JsonSettingsRepository.cs` | 0 a 10 con curva, en `settings.json` (aparte del récord) |
 | Render ASCII | ✅ funciona | `Presentation/AsciiFrame.cs`, `AsciiCanvas.cs`, `BoardLayer.cs`, `Menu/MenuLayer.cs`, `AsciiSerializer.cs`, `AsciiRenderer.cs` | Canvas de glifos y colores → capas → un solo `SetText`. D3 resuelta |
 | Paleta | ✅ funciona | `Presentation/AsciiPalette.cs` + `Settings/AsciiPalette.asset` | ScriptableObject. Ver D6 |
@@ -161,7 +160,7 @@ menú principal solo hay marco y piso. La spec tiene las tablas de cada pantalla
 - **Presentación:** `Assets/Settings/AsciiPalette.asset` — un glifo y un color por `CellKind`.
 - **Guardado** en `Application.persistentDataPath` (en Windows,
   `%USERPROFILE%/AppData/LocalLow/JGameDev/ViboraASCII`; el editor y el build comparten la carpeta):
-  - `highscore.json`: un `int`. **Sin uso desde el 2026-12-26**: el juego no lo lee ni lo escribe, y no lo borra.
+  - `highscore.json`: un `int` del modo clásico. **Sin uso desde el 2026-12-26** y sin código desde el 2026-12-28: el juego no lo lee, no lo escribe y no lo borra.
   - `settings.json`: el volumen de efectos. Separado para que uno roto no arrastre al otro.
   - `progress.json`: el avance de la campaña, `{"version":1,"highest":3,"completed":false}`
     (`JsonProgressRepository`; lo recorta `LevelProgression`). El juego lo usa desde la tarea 10
@@ -233,7 +232,7 @@ Development Build de Windows a 120 cuadros por segundo, con el Profiler del edit
 | **D6** | Los valores por defecto de `AsciiPalette` en C# están desincronizados del `.asset`: el rayo es verde en el código y **magenta** en el asset. Cambiar el default no cambia el juego. | 🟡 Bajo, pero engaña |
 | ~~D7~~ | ~~Nada medido en un build real.~~ **Medido el 2026-12-20:** ver "Rendimiento medido en build". | ✅ |
 | **D8** | `unity-check` marca "método `this`" en `IRandom.cs:24`, `MenuInputFrame.cs:17` y `RayEffect.cs:42`. Es **falso positivo**: es encadenamiento de constructores (`: this(...)`), no un método. No arreglarlo. | ⚪ Ruido |
-| **D13** | El código del récord quedó sin uso (`HighScoreTracker`, `JsonScoreRepository`, `SfxPlayer.PlayRecord` y sus tests). Se borra en un commit aparte, con el sí del desarrollador. | 🟡 Bajo |
+| ~~D13~~ | ~~El código del récord quedó sin uso.~~ **Borrado el 2026-12-28:** `HighScoreTracker`, `IScoreRepository`, `JsonScoreRepository`, el sonido del récord de `SfxPlayer` y sus 19 tests. | ✅ |
 | **D14** | `LevelAssetEditor` no tiene tests unitarios: haría falta que un asmdef de tests referencie `Vibora.Editor`. Se comprobó por MCP con los 8 niveles y uno roto. | ⚪ Bajo |
 | **D12** | `runInBackground` está apagado en Player Settings: sin el foco, el juego entero se congela (no solo la partida). Coincide con no pausar por Alt+Tab, pero al volver la partida sigue sin aviso. | ⚪ A decidir si molesta |
 | ~~D9~~ | **No aplica: web descartada.** En web el récord no se persistiría sin sincronizar `persistentDataPath` (`autoSyncPersistentDataPath` o `JS_FileSystem_Sync()`). Se deja anotado por si web vuelve. | ⚪ No aplica |

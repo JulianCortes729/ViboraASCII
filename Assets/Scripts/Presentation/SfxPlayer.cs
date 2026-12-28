@@ -69,15 +69,11 @@ namespace Vibora.Presentation
         [Range(50f, 2000f)]
         [SerializeField] private float _frequencyClipEat = 880f;
         [Range(50f, 2000f)]
-        [SerializeField] private float _frequencyClipRecord = 1320f;
-        [Range(50f, 2000f)]
         [SerializeField] private float _frequencyClipDead = 160f;
 
         [Header("Duration")]
         [Range(0f, 1f)]
         [SerializeField] private float _durationClipEat = 0.06f;
-        [Range(0f, 1f)]
-        [SerializeField] private float _durationClipRecord = 0.25f;
         [Range(0f, 1f)]
         [SerializeField] private float _durationClipDead = 0.35f;
 
@@ -130,7 +126,6 @@ namespace Vibora.Presentation
         [SerializeField] private SfxArpeggio _finaleArpeggio = new SfxArpeggio(new[] { 523f, 659f, 784f, 1047f, 1319f }, 0.12f, 0.6f);
 
         private AudioClip _clipEat = null!;
-        private AudioClip _clipRecord = null!;
         private AudioClip _clipDead = null!;
         private AudioClip _clipMove = null!;
         private AudioClip _clipBack = null!;
@@ -166,7 +161,6 @@ namespace Vibora.Presentation
 
             // 📖 Todos los clips se fabrican una sola vez acá: en el menú no se crea nada.
             _clipEat = CrearTono("Eat", _frequencyClipEat, _durationClipEat);
-            _clipRecord = CrearTono("Record", _frequencyClipRecord, _durationClipRecord);
             _clipDead = CrearTono("Dead", _frequencyClipDead, _durationClipDead);
             _clipMove = CrearTono("MenuMove", _toneMove.Frequency, _toneMove.Duration);
             _clipBack = CrearTono("MenuBack", _toneBack.Frequency, _toneBack.Duration);
@@ -209,12 +203,6 @@ namespace Vibora.Presentation
         public void PlayEat()
         {
             PlayClip(_clipEat, 1f);
-        }
-
-        [ContextMenu("Play Record")]
-        public void PlayRecord()
-        {
-            PlayClip(_clipRecord, 1f);
         }
 
         [ContextMenu("Play Dead")]
