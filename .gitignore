@@ -79,3 +79,5 @@ crashlytics-build.properties
 .claude/
 
 CLAUDE.md
+# Capturas del Profiler (cientos de MB)
+/ProfilerCaptures/

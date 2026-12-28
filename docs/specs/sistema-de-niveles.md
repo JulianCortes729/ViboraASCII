@@ -1,6 +1,6 @@
 # Sistema de niveles
 
-- Estado: borrador
+- Estado: terminada (2026-12-28): implementada, medida en build y con el playtest completo de la campaña
 - Fecha: 2026-12-21 (cuadro de 96×27: 2026-12-22; niveles a cuadro completo: 2026-12-23)
 - Motor: Unity 6000.5.7f1 (C#, URP 2D, Input System)
 - Base: `docs/mapa.md` (2026-12-21) y `docs/specs/sistema-de-menus.md` (terminada)
@@ -719,6 +719,7 @@ Cada tarea deja el juego jugable y termina con los tests en verde.
 18. **(Opcional, con el sí del asmdef)** el editor del mapa con fuente monoespaciada y errores.
    **Hecha (2026-12-27, falta mirarla en el Inspector):** asmdef `Vibora.Editor` en `Assets/Scripts/Editor/` (solo Editor; referencia Core, Presentation e Infrastructure; con su `csc.rsp` de nullable). `LevelAssetEditor` dibuja los campos de siempre y el mapa en un `TextArea` con `CASCADIAMONO.TTF` a 12 px, sin cortar líneas y con el alto justo para sus filas. Debajo, un `HelpBox` con lo que dice `LevelAsset.ToDefinition` (las mismas reglas que el juego y `LevelCatalogTests`): los errores en rojo, o "Nivel válido: 42×25 celdas, 1050 transitables, objetivo 9 manzanas, víbora de 3." Valida al abrir el asset, al cambiar un campo y al deshacer, no en cada repintado. Sin tests unitarios: para testearlo habría que sumar `Vibora.Editor` a un asmdef de tests (configuración). Se comprobó por MCP: Unity usa este Inspector para los 8 niveles, los 8 dan válido con sus medidas, un nivel roto en memoria da sus dos errores con fila y columna, y la fuente se encuentra. 1106 de 1106.
 19. **Build y cierre:** medir en build el nivel más denso (reserva de TMP y GC), playtest completo, y actualizar `docs/mapa.md` y las decisiones de `CLAUDE.md`.
+   **Hecha (2026-12-28):** el largo del texto se midió con el `Compose` del juego en el peor caso de cada nivel (víbora del largo máximo en damero, rayo, ola, onda, cartel, barrido y pausa): el más denso es DOS SALAS en el barrido, con 5.654 caracteres, el 55 % de la reserva de 10.368, y un TMP real no rehízo el arreglo. Builds de release (`builds/windows/`, 105 MB) y Development (`builds/windows-dev/`, 172 MB) sin errores ni avisos; `ProjectSettings` restaurados. `docs/mapa.md` y las decisiones de `CLAUDE.md`, al día. **GC (2026-12-28, criterio 26 cumplido):** en la captura del Development Build, del final de LA CELDA al barrido y una partida en DOS SALAS, 1995 de 2000 cuadros reservan 0 B; los otros 5 son eventos únicos (completar el nivel, cambiar de nivel, TMP una vez con 3 KB, una compilación JIT y el cierre del juego). `TMP.SetArraySizes` corre con 0 B. **Playtest (2026-12-28):** la campaña completa funciona en la release, según el desarrollador.
 
 ## Riesgos
 
