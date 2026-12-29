@@ -197,6 +197,7 @@ Todo con aritmética sobre structs y sin basura (🔴GC). El cuadro se redibuja 
 2. **Tiempos:** la sección "Comer" en `MenuConfig` y `MenuTimings`, más el test de escala. El asset se guarda con el editor.
    **Hecha (2026-12-29):** los 8 valores están en la sección "Comer (ms)" del Inspector de `MenuConfig`, con los rangos de la tabla, y llegan a `MenuTimings` con el prefijo `Eat`. Todavía no los usa nadie. 1096 de 1096, golden idéntico.
 3. **`EatEffect`, anillos:** `Trigger`, `Advance` con aviso de cambios, `RingAt`, eco y límite de 3. Criterios 1 a 4, 6 y 7.
+   **Hecha (2026-12-29):** `RingAt` devuelve `EatRingCell` (ninguno, cerca, medio o lejos) y la capa lo traduce a `CellKind`. Cada par de anillos es un struct, con el eco calculado a partir de la misma edad. Los pares se pisan en ronda: como duran todos lo mismo, el siguiente lugar es siempre uno libre o el más viejo. 27 tests nuevos en `EatEffectTests`. Todavía no lo usa nadie. 1123 de 1123, golden idéntico.
 4. **`EatEffect`, el resto:** bocados con su límite de 4, cabeza, contador, manzana nueva, `StopBites` y `Clear`. Criterios 5 a 7.
 5. **`EatEffectLayer` y `AsciiFrame`:** la capa, `Compose(..., eat)` y `Render(..., eat)`. Criterios 8 a 13.
 6. **`GameBootstrap`:** disparar al comer en lugar del rayo, apagar en los casos de la regla 15, cortar el bocado al chocar, `Advance` en `Update` y redibujo por cambios. Se borra `AsciiRenderer.TriggerRayEffect`. Secuencia de cuadros por MCP con los assets reales.
