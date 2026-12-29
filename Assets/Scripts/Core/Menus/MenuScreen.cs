@@ -13,7 +13,16 @@ namespace Vibora.Core
         ConfirmRestart,
 
         /// <summary>Cartel de abandonar abierto desde VOLVER AL MENÚ ("SÍ, IR AL MENÚ").</summary>
-        ConfirmQuitToMenu
+        ConfirmQuitToMenu,
+
+        /// <summary>Cartel de nivel completado: SEGUIR o VOLVER AL MENÚ (spec de niveles).</summary>
+        LevelComplete,
+
+        /// <summary>Cartel del final, después del último nivel: solo VOLVER AL MENÚ.</summary>
+        CampaignComplete,
+
+        /// <summary>JUGAR con progreso: CONTINUAR · NIVEL n o DESDE EL NIVEL 1 (regla 22 de la spec de niveles).</summary>
+        PlayChoice
     }
 
     /// <summary>Cada opción que se puede elegir en algún menú.</summary>
@@ -28,7 +37,16 @@ namespace Vibora.Core
         Volume,
         Back,
         No,
-        Yes
+        Yes,
+
+        /// <summary>SEGUIR, en el cartel de nivel completado.</summary>
+        NextLevel,
+
+        /// <summary>CONTINUAR · NIVEL n: el nivel más lejano habilitado.</summary>
+        ContinueLevel,
+
+        /// <summary>DESDE EL NIVEL 1, sin borrar el progreso.</summary>
+        FromFirstLevel
     }
 
     /// <summary>
@@ -52,7 +70,7 @@ namespace Vibora.Core
         /// <summary>Se volvió a la pantalla anterior: de Opciones a su origen, o del cartel a la pausa.</summary>
         WentBack,
 
-        /// <summary>JUGAR: empezar una partida.</summary>
+        /// <summary>JUGAR sin progreso, o CONTINUAR: empezar en el nivel más lejano habilitado.</summary>
         StartGame,
 
         /// <summary>SALIR: cerrar la aplicación.</summary>
@@ -64,8 +82,20 @@ namespace Vibora.Core
         /// <summary>SÍ en el cartel de REINICIAR: partida nueva sin guardar récord.</summary>
         Restart,
 
-        /// <summary>SÍ en el cartel de VOLVER AL MENÚ: menú principal sin guardar récord.</summary>
+        /// <summary>
+        /// SÍ en el cartel de VOLVER AL MENÚ: menú principal sin guardar récord. También VOLVER
+        /// AL MENÚ o Escape en los carteles de nivel, donde no hay nada que perder.
+        /// </summary>
         QuitToMainMenu,
+
+        /// <summary>SEGUIR en el cartel de nivel completado: arranca el nivel siguiente.</summary>
+        NextLevel,
+
+        /// <summary>JUGAR con progreso: se abrió la pantalla de CONTINUAR o DESDE EL NIVEL 1.</summary>
+        OpenedPlayChoice,
+
+        /// <summary>DESDE EL NIVEL 1: empezar la partida en el primer nivel, sin borrar el progreso.</summary>
+        StartFromFirstLevel,
 
         /// <summary>El volumen subió o bajó un nivel (ya quedó guardado).</summary>
         VolumeChanged,

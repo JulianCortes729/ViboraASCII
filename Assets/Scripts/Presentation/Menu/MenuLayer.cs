@@ -31,8 +31,9 @@ namespace Vibora.Presentation
 
         public MenuLayout Layout => _layout;
 
-        /// <param name="board">La partida, para el cartel de abandonar ("SE PIERDEN n PUNTOS").</param>
-        public void Draw(AsciiCanvas canvas, IMenuView menu, IBoardView board, int highScore)
+        /// <param name="board">La partida, para el cartel de abandonar ("SE PIERDEN n MANZANAS").</param>
+        /// <param name="hud">Hasta dónde llegó el jugador, para el HUD del menú ("NIVEL 4/8").</param>
+        public void Draw(AsciiCanvas canvas, IMenuView menu, IBoardView board, in HudInfo hud)
         {
             MenuScreen screen = menu.Screen;
 
@@ -42,23 +43,39 @@ namespace Vibora.Presentation
             IIntroView? intro = menu.Intro;
 
             if (intro != null)
-                DrawIntro(canvas, menu, intro, highScore);
+                DrawIntro(canvas, menu, intro, hud);
             else
-                DrawMenu(canvas, menu, board, highScore);
+                DrawMenu(canvas, menu, board, hud);
 
             // 📖 Al final: el rayo solo pinta lo que quedó vacío (piso o interior del panel),
             //    nunca texto ni bordes. Por eso todo lo demás tiene que estar dibujado antes.
             DrawRay(canvas, menu);
         }
 
+        /// <summary>
+        /// El panel de <paramref name="screen"/> cerrándose: solo el borde, sin título ni contenido.
+        /// Lo usan la intro corta y el barrido entre niveles.
+        /// </summary>
+        /// <param name="openness">Cuánto le falta cerrarse: 1 = abierto, 0 = ya no se ve.</param>
+        public void DrawClosingPanel(AsciiCanvas canvas, MenuScreen screen, float openness)
+        {
+            if (screen == MenuScreen.None)
+                return;
+
+            PanelFrame frame = _layout.PanelFrameAt(screen, MenuScreen.None, openness, 1f);
+
+            if (frame.IsVisible)
+                DrawPanel(canvas, screen, frame);
+        }
+
         /// <summary>El menú sin intro: HUD, ayuda y el panel según su animación.</summary>
-        private void DrawMenu(AsciiCanvas canvas, IMenuView menu, IBoardView board, int highScore)
+        private void DrawMenu(AsciiCanvas canvas, IMenuView menu, IBoardView board, in HudInfo hud)
         {
             MenuScreen screen = menu.Screen;
 
-            // 📖 Sin partida detrás no hay score que mostrar: el HUD dice solo el récord.
+            // 📖 Sin partida detrás, el HUD dice hasta dónde llegó el jugador.
             if (!MenuLayout.ShowsBoard(menu))
-                DrawBestOnly(canvas, highScore, CellKind.Hud);
+                DrawProgressHud(canvas, hud, CellKind.Hud);
 
             DrawCentered(canvas, _layout.HelpRow, MenuLayout.HelpOf(screen), padded: true);
 
@@ -69,7 +86,11 @@ namespace Vibora.Presentation
             if (frame.IsVisible)
             {
                 DrawPanel(canvas, screen, frame);
-                DrawTitle(canvas, screen, frame.TitleLength, shift: 0);
+
+                if (screen == MenuScreen.LevelComplete)
+                    DrawLevelTitle(canvas, frame.TitleLength, menu.CompletedLevel);
+                else
+                    DrawTitle(canvas, screen, frame.TitleLength, shift: 0);
             }
 
             if (!frame.ShowContent)
@@ -79,7 +100,13 @@ namespace Vibora.Presentation
                 DrawTitleSnake(canvas, menu.TitleSnakeDead);
 
             if (MenuLayout.IsConfirm(screen))
-                DrawLoss(canvas, board.Score, highScore);
+                DrawLoss(canvas, board.Score);
+
+            if (screen == MenuScreen.LevelComplete)
+                DrawLevelComplete(canvas, menu.NextLevelName);
+
+            if (screen == MenuScreen.CampaignComplete)
+                DrawCampaignComplete(canvas, menu.LevelCount);
 
             DrawItems(canvas, menu);
 
@@ -93,7 +120,7 @@ namespace Vibora.Presentation
         /// La intro: el fondo celda por celda, el HUD y la ayuda cuando aparecen, el panel que se
         /// cierra (corta) y el panel del menú que se abre con su contenido.
         /// </summary>
-        private void DrawIntro(AsciiCanvas canvas, IMenuView menu, IIntroView intro, int highScore)
+        private void DrawIntro(AsciiCanvas canvas, IMenuView menu, IIntroView intro, in HudInfo progress)
         {
             MenuScreen screen = menu.Screen;
 
@@ -102,10 +129,10 @@ namespace Vibora.Presentation
             DrawIntroBackground(canvas, intro);
 
             // 📖 En la completa el HUD y la ayuda aparecen al final, cada uno con su destello;
-            //    en la corta el HUD dice "BEST n" desde el primer cuadro.
+            //    en la corta el HUD dice "NIVEL n/8" desde el primer cuadro.
             IntroReveal hud = intro.RevealOf(IntroPart.Hud);
             if (hud != IntroReveal.Hidden)
-                DrawBestOnly(canvas, highScore, RevealKind(hud, CellKind.Hud));
+                DrawProgressHud(canvas, progress, RevealKind(hud, CellKind.Hud));
 
             IntroReveal help = intro.RevealOf(IntroPart.Help);
             if (help != IntroReveal.Hidden)
@@ -113,14 +140,7 @@ namespace Vibora.Presentation
 
             // 📖 Corta: el panel que estaba abierto se cierra sobre la partida, al revés de
             //    como se abre. Cerrándose no tiene título ni contenido.
-            MenuScreen closing = intro.ClosingScreen;
-            if (closing != MenuScreen.None)
-            {
-                PanelFrame old = _layout.PanelFrameAt(closing, MenuScreen.None, intro.ClosingOpenness, 1f);
-
-                if (old.IsVisible)
-                    DrawPanel(canvas, closing, old);
-            }
+            DrawClosingPanel(canvas, intro.ClosingScreen, intro.ClosingOpenness);
 
             // 📖 El panel del menú se abre con la misma forma que la pausa, con sus propios tiempos.
             PanelFrame frame = _layout.PanelFrameAt(screen, MenuScreen.None, intro.PanelOpenness, 1f);
@@ -241,15 +261,28 @@ namespace Vibora.Presentation
 
         // ---------------- partes ----------------
 
-        /// <summary>" BEST n " centrado sobre el marco de arriba.</summary>
-        private void DrawBestOnly(AsciiCanvas canvas, int highScore, CellKind kind)
+        /// <summary>
+        /// " NIVEL 4/8 " centrado sobre el marco de arriba: el nivel más lejano habilitado. Con la
+        /// campaña completa, " JUEGO COMPLETO ".
+        /// </summary>
+        private void DrawProgressHud(AsciiCanvas canvas, in HudInfo hud, CellKind kind)
         {
-            int width = 1 + MenuLayout.BestLabel.Length + AsciiCanvas.DigitCount(highScore) + 1;
             int row = _layout.HudRow;
 
+            if (hud.CampaignCompleted)
+            {
+                DrawCentered(canvas, row, MenuLayout.HudCampaignComplete, padded: true, kind);
+                return;
+            }
+
+            int width = 1 + MenuLayout.HudLevelPrefix.Length + AsciiCanvas.DigitCount(hud.ProgressLevel)
+                      + MenuLayout.HudSeparator.Length + AsciiCanvas.DigitCount(hud.LevelCount) + 1;
+
             int column = canvas.PutText(_layout.CenteredColumn(width), row, " ", kind);
-            column = canvas.PutText(column, row, MenuLayout.BestLabel, kind);
-            column = canvas.PutInt(column, row, highScore, kind);
+            column = canvas.PutText(column, row, MenuLayout.HudLevelPrefix, kind);
+            column = canvas.PutInt(column, row, hud.ProgressLevel, kind);
+            column = canvas.PutText(column, row, MenuLayout.HudSeparator, kind);
+            column = canvas.PutInt(column, row, hud.LevelCount, kind);
             canvas.PutText(column, row, " ", kind);
         }
 
@@ -286,6 +319,71 @@ namespace Vibora.Presentation
             return count;
         }
 
+        /// <summary>
+        /// "N I V E L   3" centrado, con las primeras <paramref name="length"/> letras de la parte
+        /// fija. El número aparece con la última letra.
+        /// </summary>
+        private void DrawLevelTitle(AsciiCanvas canvas, int length, int level)
+        {
+            int row = _layout.TitleRow(MenuScreen.LevelComplete);
+            int column = _layout.CenteredColumn(MenuLayout.LevelTitleWidth(level));
+            int count = Math.Clamp(length, 0, MenuLayout.LevelTitle.Length);
+
+            for (int i = 0; i < count; i++)
+                canvas.Put(column + i, row, MenuLayout.LevelTitle[i], CellKind.Hud);
+
+            if (count < MenuLayout.LevelTitle.Length)
+                return;
+
+            column += MenuLayout.LevelTitle.Length + MenuLayout.LevelTitleGap.Length;
+            PutSpacedInt(canvas, column, row, level, CellKind.Hud);
+        }
+
+        /// <summary>"C O M P L E T O" debajo del título y "SIGUE: LA ESCUADRA" dos filas más abajo.</summary>
+        private void DrawLevelComplete(AsciiCanvas canvas, string nextLevelName)
+        {
+            int row = _layout.TitleRow(MenuScreen.LevelComplete);
+            DrawCentered(canvas, row + 1, MenuLayout.LevelCompleteLine, padded: false);
+
+            // 📖 El nombre viene del nivel: es el string del asset, no se crea uno por cuadro.
+            //    LevelValidator lo limita a 14 letras, así entra en el panel.
+            int width = MenuLayout.NextLevelPrefix.Length + nextLevelName.Length;
+            int column = canvas.PutText(_layout.CenteredColumn(width), row + 3, MenuLayout.NextLevelPrefix, CellKind.MenuText);
+            canvas.PutText(column, row + 3, nextLevelName, CellKind.Hud);
+        }
+
+        /// <summary>"8 DE 8 NIVELES" y "GRACIAS POR JUGAR" debajo de "G A N A S T E".</summary>
+        private void DrawCampaignComplete(AsciiCanvas canvas, int levelCount)
+        {
+            int row = _layout.TitleRow(MenuScreen.CampaignComplete) + 2;
+            int digits = AsciiCanvas.DigitCount(levelCount);
+            int width = digits * 2 + MenuLayout.LevelsOfInfix.Length + MenuLayout.LevelsSuffix.Length;
+
+            // 📖 Se ganó la campaña entera: los dos números son el total.
+            int column = canvas.PutInt(_layout.CenteredColumn(width), row, levelCount, CellKind.Hud);
+            column = canvas.PutText(column, row, MenuLayout.LevelsOfInfix, CellKind.Hud);
+            column = canvas.PutInt(column, row, levelCount, CellKind.Hud);
+            canvas.PutText(column, row, MenuLayout.LevelsSuffix, CellKind.Hud);
+
+            DrawCentered(canvas, row + 1, MenuLayout.ThanksLine, padded: false, CellKind.MenuText);
+        }
+
+        /// <summary>Un número con un espacio entre cifras ("1 0"), sin crear strings.</summary>
+        private static void PutSpacedInt(AsciiCanvas canvas, int column, int row, int value, CellKind kind)
+        {
+            int digits = AsciiCanvas.DigitCount(value);
+            int divisor = 1;
+
+            for (int i = 1; i < digits; i++)
+                divisor *= 10;
+
+            for (int i = 0; i < digits; i++)
+            {
+                canvas.Put(column + i * 2, row, (char)('0' + value / divisor % 10), kind);
+                divisor /= 10;
+            }
+        }
+
         /// <summary>La víbora del título: 9 segmentos y la cabeza, debajo de las letras.</summary>
         /// <param name="dead">Se eligió SALIR: toda la víbora es 'x' rojo oscuro, como al perder.</param>
         private void DrawTitleSnake(AsciiCanvas canvas, bool dead)
@@ -306,31 +404,21 @@ namespace Vibora.Presentation
             DrawSnake(canvas, column, row, MenuLayout.TitleSnakeSegments);
         }
 
-        /// <summary>La segunda línea del cartel: cuánto se pierde al abandonar.</summary>
-        private void DrawLoss(AsciiCanvas canvas, int score, int highScore)
+        /// <summary>La segunda línea del cartel: las manzanas del nivel que se pierden al abandonar.</summary>
+        private void DrawLoss(AsciiCanvas canvas, int apples)
         {
             int row = _layout.TitleRow(MenuScreen.ConfirmRestart) + 1;
 
-            // 📖 Abandonar no guarda el récord (regla 11): si el puntaje lo superaba, eso es
-            //    lo que se pierde y hay que decirlo.
-            if (score > highScore)
+            if (apples == 1)
             {
-                int width = MenuLayout.LoseRecordPrefix.Length + AsciiCanvas.DigitCount(score);
-                int column = canvas.PutText(_layout.CenteredColumn(width), row, MenuLayout.LoseRecordPrefix, CellKind.Hud);
-                canvas.PutInt(column, row, score, CellKind.Hud);
+                DrawCentered(canvas, row, MenuLayout.LoseOneApple, padded: false);
                 return;
             }
 
-            if (score == 1)
-            {
-                DrawCentered(canvas, row, MenuLayout.LoseOnePoint, padded: false);
-                return;
-            }
-
-            int lossWidth = MenuLayout.LosePointsPrefix.Length + AsciiCanvas.DigitCount(score) + MenuLayout.LosePointsSuffix.Length;
-            int next = canvas.PutText(_layout.CenteredColumn(lossWidth), row, MenuLayout.LosePointsPrefix, CellKind.Hud);
-            next = canvas.PutInt(next, row, score, CellKind.Hud);
-            canvas.PutText(next, row, MenuLayout.LosePointsSuffix, CellKind.Hud);
+            int width = MenuLayout.LoseApplesPrefix.Length + AsciiCanvas.DigitCount(apples) + MenuLayout.LoseApplesSuffix.Length;
+            int next = canvas.PutText(_layout.CenteredColumn(width), row, MenuLayout.LoseApplesPrefix, CellKind.Hud);
+            next = canvas.PutInt(next, row, apples, CellKind.Hud);
+            canvas.PutText(next, row, MenuLayout.LoseApplesSuffix, CellKind.Hud);
         }
 
         private void DrawItems(AsciiCanvas canvas, IMenuView menu)
@@ -363,8 +451,12 @@ namespace Vibora.Presentation
                     ? CellKind.Ray
                     : ItemKind(selected);
 
-                string label = MenuLayout.LabelOf(screen, MenuFlow.ItemAt(screen, i));
-                canvas.PutText(_layout.ItemTextColumnShifted, row, label, kind);
+                MenuItem item = MenuFlow.ItemAt(screen, i);
+                canvas.PutText(_layout.ItemTextColumnShifted, row, MenuLayout.LabelOf(screen, item), kind);
+
+                // 📖 El número de CONTINUAR va con el mismo color que su texto, también al destellar.
+                if (item == MenuItem.ContinueLevel)
+                    canvas.PutInt(_layout.ContinueNumberColumn, row, menu.ContinueLevel, kind);
             }
         }
 

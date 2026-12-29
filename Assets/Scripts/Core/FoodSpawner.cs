@@ -40,16 +40,20 @@ namespace Vibora.Core
             if (snake == null)
                 throw new ArgumentNullException(nameof(snake));
 
+            // 📖 Las dos pasadas recorren solo las celdas que se pisan, en orden de filas. En
+            //    un rectángulo es el mismo orden que recorrer x e y, así que con la misma
+            //    semilla elige las mismas celdas que antes de los niveles (el golden no cambia).
+            //    Se cuentan las libres en vez de restar el largo: si algún día otra cosa ocupa
+            //    celdas (un obstáculo que se mueve), la cuenta sigue bien.
+            int walkable = _grid.WalkableCount;
+
             // --- Pasada 1: cuántas celdas libres hay ---
             int freeCells = 0;
 
-            for (int y = 0; y < _grid.Height; y++)
+            for (int i = 0; i < walkable; i++)
             {
-                for (int x = 0; x < _grid.Width; x++)
-                {
-                    if (!snake.Occupies(new GridPos(x, y)))
-                        freeCells++;
-                }
+                if (!snake.Occupies(_grid.WalkableAt(i)))
+                    freeCells++;
             }
 
             if (freeCells == 0)
@@ -63,23 +67,20 @@ namespace Vibora.Core
             int target = _random.Next(freeCells);
 
             // --- Pasada 2: llegar a la libre número 'target' ---
-            for (int y = 0; y < _grid.Height; y++)
+            for (int i = 0; i < walkable; i++)
             {
-                for (int x = 0; x < _grid.Width; x++)
+                GridPos candidate = _grid.WalkableAt(i);
+
+                if (snake.Occupies(candidate))
+                    continue;
+
+                if (target == 0)
                 {
-                    var candidate = new GridPos(x, y);
-
-                    if (snake.Occupies(candidate))
-                        continue;
-
-                    if (target == 0)
-                    {
-                        position = candidate;
-                        return true;
-                    }
-
-                    target--;
+                    position = candidate;
+                    return true;
                 }
+
+                target--;
             }
 
             // 📖 Inalcanzable: la pasada 2 recorre exactamente las mismas celdas que

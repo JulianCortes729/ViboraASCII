@@ -55,5 +55,21 @@ namespace Vibora.Presentation
 
         /// <summary>La intro que se está reproduciendo, o null si no hay. Mientras corre, es lo único que se dibuja.</summary>
         IIntroView? Intro { get; }
+
+        // ---------------- carteles de nivel (spec de niveles, tarea 12) ----------------
+
+        /// <summary>El número del nivel que se acaba de completar, contando desde 1 ("N I V E L   3").</summary>
+        int CompletedLevel { get; }
+
+        /// <summary>Cuántos niveles tiene la campaña ("8 DE 8 NIVELES").</summary>
+        int LevelCount { get; }
+
+        /// <summary>El nombre del nivel que arranca SEGUIR ("SIGUE: LA ESCUADRA").</summary>
+        string NextLevelName { get; }
+
+        // ---------------- JUGAR con progreso (spec de niveles, tarea 14) ----------------
+
+        /// <summary>El número de "CONTINUAR · NIVEL n", desde 1. 0 = sin progreso.</summary>
+        int ContinueLevel { get; }
     }
 }

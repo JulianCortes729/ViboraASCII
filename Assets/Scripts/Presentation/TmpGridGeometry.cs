@@ -38,13 +38,34 @@ namespace Vibora.Presentation
             TMP_CharacterInfo firstChar = textInfo.characterInfo[firstIndex];
             TMP_CharacterInfo lastChar = textInfo.characterInfo[firstIndex + columns - 1];
 
+            float ascent = first.ascender - first.baseline;
+
             geometry = AsciiGridGeometry.FromLines(
                 firstChar.origin, lastChar.xAdvance, columns,
                 first.baseline, last.baseline,
-                first.ascender - first.baseline, first.baseline - first.descender,
-                rows);
+                ascent, first.baseline - first.descender,
+                rows, CapHeight(textInfo, ascent));
 
             return geometry.IsValid;
+        }
+
+        /// <summary>
+        /// Alto de las mayúsculas en las unidades del rect, para la banda del mouse (B04).
+        /// </summary>
+        /// <remarks>
+        /// 📖 La fuente da el alto de las mayúsculas y la ascendente en sus propias unidades.
+        /// La escala a las del rect sale de la ascendente que midió TMP en la línea, así no
+        /// depende de cómo TMP escala el tamaño de fuente por dentro.
+        /// </remarks>
+        /// <returns>0 si la fuente no lo dice: el mouse cuenta la fila entera, como antes.</returns>
+        private static float CapHeight(TMP_TextInfo textInfo, float ascent)
+        {
+            TMP_FontAsset? font = textInfo.textComponent != null ? textInfo.textComponent.font : null;
+
+            if (font == null || font.faceInfo.ascentLine <= 0f || font.faceInfo.capLine <= 0f)
+                return 0f;
+
+            return font.faceInfo.capLine * ascent / font.faceInfo.ascentLine;
         }
     }
 }

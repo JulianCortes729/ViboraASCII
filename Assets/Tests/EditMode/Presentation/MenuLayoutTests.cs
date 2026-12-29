@@ -9,7 +9,10 @@ namespace Vibora.Presentation.Tests
     public sealed class MenuLayoutTests
     {
         private static readonly MenuScreen[] Screens =
-            { MenuScreen.Main, MenuScreen.Pause, MenuScreen.Options, MenuScreen.ConfirmRestart, MenuScreen.ConfirmQuitToMenu };
+        {
+            MenuScreen.Main, MenuScreen.Pause, MenuScreen.Options, MenuScreen.ConfirmRestart, MenuScreen.ConfirmQuitToMenu,
+            MenuScreen.LevelComplete, MenuScreen.CampaignComplete, MenuScreen.PlayChoice
+        };
 
         private readonly MenuLayout _layout = new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows);
 
@@ -25,6 +28,7 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(26, _layout.HelpRow);
         }
 
+        [TestCase(96, 27, 6, 0)]   // el cuadro del juego desde la tarea 0 de la spec de niveles
         [TestCase(100, 31, 8, 2)]
         [TestCase(88, 27, 2, 0)]
         [TestCase(86, 28, 0, 0)]   // corrimiento impar (1): se redondea a par
@@ -36,6 +40,20 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(offsetX, layout.OffsetX);
             Assert.AreEqual(offsetY, layout.OffsetY);
             Assert.AreEqual(0, layout.PanelLeftColumn % 2, "el borde tiene que caer en columna par");
+        }
+
+        // 📖 El panel ocupa de la columna PanelLeft a PanelRight + 1 (cada '#' son 2 caracteres):
+        //    centrado es que sobre lo mismo a los dos lados.
+        [TestCase(84)]
+        [TestCase(96)]
+        public void ElPanel_QuedaCentradoALoAncho(int columns)
+        {
+            var layout = new MenuLayout(columns, 27);
+
+            int leftGap = layout.PanelLeftColumn;
+            int rightGap = columns - 1 - (layout.PanelRightColumn + 1);
+
+            Assert.AreEqual(leftGap, rightGap);
         }
 
         [Test]
@@ -240,6 +258,88 @@ namespace Vibora.Presentation.Tests
             }
         }
 
+        // ---------------- carteles de nivel (spec de niveles, tarea 12) ----------------
+
+        [Test]
+        public void CartelDeNivel_ItemsEnLasFilas15Y17()
+        {
+            Assert.AreEqual(15, _layout.ItemRow(MenuScreen.LevelComplete, 0));
+            Assert.AreEqual(17, _layout.ItemRow(MenuScreen.LevelComplete, 1));
+            Assert.AreEqual(15, _layout.ItemRow(MenuScreen.CampaignComplete, 0));
+            Assert.AreEqual("SEGUIR", MenuLayout.LabelOf(MenuScreen.LevelComplete, MenuItem.NextLevel));
+        }
+
+        [Test]
+        public void CartelDeNivel_ElMouseEncuentraSeguirSoloSobreLoQueSeVe()
+        {
+            Assert.IsTrue(_layout.TryItemAt(MenuScreen.LevelComplete, 15, 41, out int index));
+            Assert.AreEqual(0, index);
+            Assert.IsFalse(_layout.TryItemAt(MenuScreen.LevelComplete, 15, 42, out _), "después de la última letra de SEGUIR");
+            Assert.IsTrue(_layout.TryItemAt(MenuScreen.LevelComplete, 17, 49, out index));
+            Assert.AreEqual(1, index);
+            Assert.IsFalse(_layout.TryItemAt(MenuScreen.LevelComplete, 12, 40, out _), "la línea de SIGUE no es un ítem");
+        }
+
+        [TestCase(3, 13)]
+        [TestCase(12, 15)]
+        public void AnchoDelTituloDeNivel_SeparaLasCifras(int level, int width)
+        {
+            Assert.AreEqual(width, MenuLayout.LevelTitleWidth(level));
+        }
+
+        // 📖 El nombre más largo que acepta el validador entra en el interior del panel.
+        [Test]
+        public void SigueConElNombreMasLargo_EntraEnElPanel()
+        {
+            int width = MenuLayout.NextLevelPrefix.Length + LevelValidator.MaxNameLength;
+            int column = _layout.CenteredColumn(width);
+
+            Assert.Greater(column, MenuLayout.PanelLeft);
+            Assert.Less(column + width - 1, MenuLayout.PanelRight);
+        }
+
+        [Test]
+        public void CartelDelFinal_LasLineasEntranEnElPanel()
+        {
+            foreach (string line in new[] { MenuLayout.LevelCompleteLine, MenuLayout.ThanksLine, "88" + MenuLayout.LevelsOfInfix + "88" + MenuLayout.LevelsSuffix })
+            {
+                int column = _layout.CenteredColumn(line.Length);
+
+                Assert.Greater(column, MenuLayout.PanelLeft, line);
+                Assert.Less(column + line.Length - 1, MenuLayout.PanelRight, line);
+            }
+        }
+
+        // ---------------- JUGAR con progreso (spec de niveles, tarea 14) ----------------
+
+        [Test]
+        public void PantallaDeJugar_ItemsEnLasFilas12Y14()
+        {
+            Assert.AreEqual(12, _layout.ItemRow(MenuScreen.PlayChoice, 0));
+            Assert.AreEqual(14, _layout.ItemRow(MenuScreen.PlayChoice, 1));
+            Assert.AreEqual((8, 16), _layout.PanelRows(MenuScreen.PlayChoice));
+            Assert.AreEqual(10, _layout.TitleRow(MenuScreen.PlayChoice));
+        }
+
+        // 📖 "CONTINUAR · NIVEL 4": el texto de la 36 a la 52 y el número en la 54. La zona
+        //    llega hasta el número, como en VOLUMEN.
+        [TestCase(4, 54, true)]
+        [TestCase(4, 55, false)]
+        [TestCase(12, 55, true)]
+        [TestCase(12, 56, false)]   // el borde del panel
+        public void LaZonaDeContinuar_LlegaHastaElNumero(int level, int column, bool expected)
+        {
+            Assert.AreEqual(54, _layout.ContinueNumberColumn);
+            Assert.AreEqual(expected, _layout.TryItemAt(MenuScreen.PlayChoice, 12, column, out _, level));
+        }
+
+        // 📖 Con dos cifras el número todavía entra en el interior del panel.
+        [Test]
+        public void ContinuarConDosCifras_EntraEnElPanel()
+        {
+            Assert.Less(_layout.ItemLastColumn(MenuScreen.PlayChoice, 0, 99), MenuLayout.PanelRight);
+        }
+
         [Test]
         public void ElSiDelCartel_DiceAdondeVa()
         {
@@ -268,6 +368,7 @@ namespace Vibora.Presentation.Tests
         [TestCase(MenuScreen.Options, MenuScreen.Pause, true)]
         [TestCase(MenuScreen.ConfirmRestart, MenuScreen.None, true)]
         [TestCase(MenuScreen.ConfirmQuitToMenu, MenuScreen.None, true)]
+        [TestCase(MenuScreen.PlayChoice, MenuScreen.None, false)]
         public void ShowsBoard(MenuScreen screen, MenuScreen origin, bool expected)
         {
             var menu = new StubMenuView(screen) { OptionsOrigin = origin };

@@ -99,11 +99,27 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(0.3f, timings.ResumeGrace, 1e-6f, "la gracia es del juego");
             Assert.AreEqual(1f, timings.HeadBlinkPeriod, 1e-6f);
             Assert.AreEqual(0.2f, timings.EscapeIgnoreAfterSubpanel, 1e-6f);
-            Assert.AreEqual(0.3f, timings.EscapeIgnoreAfterDeath, 1e-6f);
+            Assert.AreEqual(0.3f, timings.DeathInputLock, 1e-6f, "el bloqueo al morir no se escala");
+            Assert.AreEqual(0.25f, timings.LevelEndConfirmLock, 1e-6f, "el bloqueo del cartel no se escala");
             Assert.AreEqual(0.035f, timings.SameSoundMinInterval, 1e-6f);
             Assert.AreEqual(0.06f, timings.VolumeTestMinInterval, 1e-6f);
             Assert.AreEqual(2, timings.AnticipationBlinks, "las cantidades no son tiempos");
             Assert.AreEqual(10, timings.MenuRayThickness);
+        }
+
+        // 📖 Spec de niveles, "Globales": salvo los bloqueos, todo se escala por el ritmo.
+        [Test]
+        public void LosTiemposDeLasTransicionesDeNivel_SeEscalanPorElRitmo()
+        {
+            MenuTimings timings = _config.ToTimings();
+
+            Assert.AreEqual(0.24f, timings.LevelCompleteFreeze, 1e-5f, "200 ms × 1,2");
+            Assert.AreEqual(0.048f, timings.WaveSegment, 1e-5f, "40 ms × 1,2");
+            Assert.AreEqual(0.72f, timings.WaveMax, 1e-5f, "600 ms × 1,2");
+            Assert.AreEqual(0.48f, timings.LevelSweep, 1e-5f, "400 ms × 1,2");
+            Assert.AreEqual(0.096f, timings.HeadAppearBlink, 1e-5f, "80 ms × 1,2");
+            Assert.AreEqual(0.018f, timings.FinaleRippleCell, 1e-5f, "15 ms × 1,2");
+            Assert.AreEqual(2, timings.HeadAppearBlinks, "una cantidad no se escala");
         }
 
         [Test]

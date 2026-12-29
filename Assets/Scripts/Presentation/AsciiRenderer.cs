@@ -22,7 +22,8 @@ namespace Vibora.Presentation
     {
         // 📖 Cuántos caracteres de texto con tags se reservan por cada carácter del cuadro. Medido
         //    con el cuadro de 84×27: la intro llega a 4.400 y una víbora enredada de 300, a 8.800.
-        //    Con 4 son 9.072, unos 3,3 MB. El peor caso teórico (24) costaría 20 MB y no pasa nunca.
+        //    Con 4 son 9.072, unos 3,3 MB; con el de 96×27 del juego, 10.368 y unos 3,9 MB. El
+        //    peor caso teórico (24) costaría más de 20 MB y no pasa nunca.
         private const int ReservedPerCharacter = 4;
 
         [SerializeField] private AsciiPalette? _palette;
@@ -100,19 +101,46 @@ namespace Vibora.Presentation
         }
 
         /// <summary>
-        /// Ata el renderer a un tablero y calcula el tamaño de fuente que lo hace entrar.
-        /// Lo llama el bootstrap antes del primer Render.
+        /// Arma el cuadro del juego (<see cref="AsciiFrame.GameColumns"/> × <see cref="AsciiFrame.GameRows"/>),
+        /// calcula el tamaño de fuente que lo hace entrar y reserva la memoria de TMP. Lo llama
+        /// el bootstrap una sola vez, antes de <see cref="ShowLevel"/> y del primer Render.
         /// </summary>
-        public void Initialize(GridModel grid)
+        /// <remarks>
+        /// 📖 Tarea 6 de la spec de niveles: el cuadro mide siempre lo mismo, sea cual sea el
+        /// nivel. Así el fontSize, la geometría del mouse y la reserva se calculan una vez y
+        /// cambiar de nivel no mueve nada en pantalla salvo el tablero.
+        /// </remarks>
+        public void Initialize()
         {
             // 📖 Sin paleta no hay nada que dibujar. El error ya lo avisó Awake.
             if (_palette == null)
                 return;
 
-            _frame = new AsciiFrame(grid, _palette, _drawBorder);
+            _frame = new AsciiFrame(AsciiFrame.GameColumns, AsciiFrame.GameRows, _palette, _drawBorder);
             FitToRect(_label, _frame.Canvas.Width, _frame.Canvas.Height, this);
             ReserveCharacters(_label, _frame.Canvas.Width, _frame.Canvas.Height);
             _geometryDirty = true;
+        }
+
+        /// <summary>
+        /// Elige el nivel que se dibuja: centrado en el cuadro, con su contorno. No reajusta la
+        /// fuente ni la geometría del mouse. Reserva memoria (el fondo del nivel): una vez por
+        /// nivel, nunca por cuadro.
+        /// </summary>
+        public void ShowLevel(GridModel grid)
+        {
+            if (_frame == null)
+            {
+                Debug.LogError($"[{nameof(AsciiRenderer)}] ShowLevel sin Initialize.", this);
+                return;
+            }
+
+            // 📖 El validador de niveles ya lo impide; esto cubre un tablero armado a mano
+            //    (el del bootstrap hasta la tarea 8 de la spec de niveles).
+            if (BoardLayer.ColumnsFor(grid, _drawBorder) > _frame.Canvas.Width || BoardLayer.RowsFor(grid, _drawBorder) > _frame.Canvas.Height)
+                Debug.LogWarning($"[{nameof(AsciiRenderer)}] El tablero de {grid.Width}×{grid.Height} no entra en el cuadro de {_frame.Canvas.Width}×{_frame.Canvas.Height}: se va a ver recortado.", this);
+
+            _frame.Board.SetLevel(grid);
         }
 
         /// <summary>
@@ -140,8 +168,32 @@ namespace Vibora.Presentation
         /// <returns>false si el punto cae fuera del cuadro o todavía no se dibujó nada.</returns>
         public bool TryGetCellAt(Vector2 screenPosition, out int row, out int column)
         {
+            if (TryGetLocalPoint(screenPosition, out Vector2 local))
+                return _geometry.TryHit(local.x, local.y, out row, out column);
+
             row = -1;
             column = -1;
+            return false;
+        }
+
+        /// <summary>
+        /// Como <see cref="TryGetCellAt"/>, pero a lo alto cuenta solo la banda de las
+        /// mayúsculas: en el aire entre dos líneas no hay nada. Para el mouse de los menús (B04).
+        /// </summary>
+        public bool TryGetLetterAt(Vector2 screenPosition, out int row, out int column)
+        {
+            if (TryGetLocalPoint(screenPosition, out Vector2 local))
+                return _geometry.TryHitLetters(local.x, local.y, out row, out column);
+
+            row = -1;
+            column = -1;
+            return false;
+        }
+
+        /// <summary>Un punto de la pantalla en coordenadas locales del rect, con la geometría al día.</summary>
+        private bool TryGetLocalPoint(Vector2 screenPosition, out Vector2 local)
+        {
+            local = default;
 
             if (_frame == null)
                 return false;
@@ -157,10 +209,7 @@ namespace Vibora.Presentation
             Canvas? canvas = _label.canvas;
             Camera? eventCamera = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
 
-            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_label.rectTransform, screenPosition, eventCamera, out Vector2 local))
-                return false;
-
-            return _geometry.TryHit(local.x, local.y, out row, out column);
+            return RectTransformUtility.ScreenPointToLocalPointInRectangle(_label.rectTransform, screenPosition, eventCamera, out local);
         }
 
         /// <summary>
@@ -191,7 +240,9 @@ namespace Vibora.Presentation
         /// <summary>Vuelca el estado actual del tablero, y el menú si hay uno abierto, a la pantalla.</summary>
         /// <param name="menu">El menú abierto, o null si se está jugando o en el fin de partida.</param>
         /// <param name="headVisible">false = la cabeza de la víbora está apagada en su parpadeo.</param>
-        public void Render(IBoardView board, int highScore, IMenuView? menu, bool headVisible)
+        /// <param name="hud">Nivel, total y nombre para el HUD y el menú.</param>
+        /// <param name="transition">La transición entre niveles en curso (o la última, que sigue a la vista), o null.</param>
+        public void Render(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible, LevelTransition? transition = null)
         {
             if (_palette == null)
                 return;
@@ -202,11 +253,17 @@ namespace Vibora.Presentation
                 return;
             }
 
+            if (_frame.Board.Level == null)
+            {
+                Debug.LogError($"[{nameof(AsciiRenderer)}] Render sin ShowLevel.", this);
+                return;
+            }
+
             _frame.Board.AdvanceRay(Time.deltaTime);
 
             using (_buildMarker.Auto())
             {
-                _frame.Compose(board, highScore, menu, headVisible);
+                _frame.Compose(board, hud, menu, headVisible, transition);
             }
 
             using (_setTextMarker.Auto())
@@ -214,6 +271,19 @@ namespace Vibora.Presentation
                 // ⚠️API Confirmá el overload SetText(StringBuilder) en tu TMP.
                 _label.SetText(_frame.Text);
             }
+        }
+
+        /// <summary>Al empezar un barrido entre niveles: guarda lo que se ve detrás del panel.</summary>
+        /// <param name="menu">El menú que se va a cerrar (el cartel, el principal o JUGAR), o null.</param>
+        public void CaptureSweepBackground(IBoardView board, in HudInfo hud, IMenuView? menu, LevelTransition? transition)
+        {
+            if (_frame == null || _frame.Board.Level == null)
+            {
+                Debug.LogError($"[{nameof(AsciiRenderer)}] CaptureSweepBackground sin Initialize o sin ShowLevel.", this);
+                return;
+            }
+
+            _frame.CaptureSweepBackground(board, hud, menu, transition);
         }
 
         public void TriggerRayEffect(GridPos origin)
@@ -228,8 +298,9 @@ namespace Vibora.Presentation
         }
 
         /// <summary>
-        /// Pone el fontSize más grande con el que el cuadro entra completo en el rect, y el
-        /// margen izquierdo que lo centra a lo ancho. Pública para que los tests de la
+        /// Pone el fontSize más grande con el que lo que se ve del cuadro entra en el rect, y
+        /// el margen izquierdo que lo centra a lo ancho (sin contar el espacio de relleno del
+        /// final de cada fila). Pública para que los tests de la
         /// geometría midan con exactamente el mismo ajuste.
         /// </summary>
         /// <param name="context">Para los mensajes de error en la consola (opcional).</param>
@@ -254,15 +325,21 @@ namespace Vibora.Presentation
             float charWidthRatio = sample.glyph.metrics.horizontalAdvance / pointSize;
             float lineHeightRatio = font.faceInfo.lineHeight / pointSize;
 
+            // 📖 B03: cada fila termina en "# ": la última columna es el espacio de relleno de la
+            //    celda del marco y nunca se ve. Se ajusta y se centra lo que se ve; ese espacio
+            //    queda fuera del rect (el TMP no corta: overflow). Centrando las 96 columnas,
+            //    sobraba un carácter de negro solo a la derecha y el mapa parecía torcido.
+            int drawnColumns = Mathf.Max(1, columns - (BoardLayer.CharsPerCell - 1));
+
             Rect rect = label.rectTransform.rect;
-            float byWidth = rect.width / (columns * charWidthRatio);
+            float byWidth = rect.width / (drawnColumns * charWidthRatio);
             float byHeight = rect.height / (rows * lineHeightRatio);
             float fontSize = Mathf.Min(byWidth, byHeight);
 
             // 📖 Lo que sobra a lo ancho se reparte a los dos lados. Como el fontSize es el
-            //    mínimo de los dos, el bloque nunca es más ancho que el rect: el margen no
+            //    mínimo de los dos, lo que se ve nunca es más ancho que el rect: el margen no
             //    puede dar negativo.
-            float blockWidth = columns * charWidthRatio * fontSize;
+            float blockWidth = drawnColumns * charWidthRatio * fontSize;
             float sideMargin = Mathf.Max(0f, (rect.width - blockWidth) / 2f);
 
             label.fontSize = fontSize;

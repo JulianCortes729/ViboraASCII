@@ -16,7 +16,11 @@ namespace Vibora.Presentation
     /// </remarks>
     public readonly struct AsciiGridGeometry
     {
-        public AsciiGridGeometry(float left, float top, float columnWidth, float rowHeight, int columns, int rows)
+        /// <param name="baselineDrop">Cuánto baja la línea base desde el borde de arriba de su fila.</param>
+        /// <param name="capHeight">Alto de las mayúsculas sobre la línea base. 0 = sin banda:
+        /// <see cref="TryHitLetters"/> da lo mismo que <see cref="TryHit"/>.</param>
+        public AsciiGridGeometry(float left, float top, float columnWidth, float rowHeight, int columns, int rows,
+            float baselineDrop = 0f, float capHeight = 0f)
         {
             Left = left;
             Top = top;
@@ -24,6 +28,8 @@ namespace Vibora.Presentation
             RowHeight = rowHeight;
             Columns = columns;
             Rows = rows;
+            BaselineDrop = baselineDrop;
+            CapHeight = capHeight;
         }
 
         /// <summary>X del borde izquierdo de la columna 0.</summary>
@@ -40,6 +46,12 @@ namespace Vibora.Presentation
 
         public int Rows { get; }
 
+        /// <summary>Cuánto baja la línea base desde el borde de arriba de su fila.</summary>
+        public float BaselineDrop { get; }
+
+        /// <summary>Alto de las mayúsculas sobre la línea base (0 si no se midió).</summary>
+        public float CapHeight { get; }
+
         /// <summary>false en el valor por defecto, o si TMP todavía no midió nada.</summary>
         public bool IsValid => ColumnWidth > 0f && RowHeight > 0f && Columns > 0 && Rows > 0;
 
@@ -52,9 +64,11 @@ namespace Vibora.Presentation
         /// <param name="lastBaseline">Línea base de la última línea.</param>
         /// <param name="ascent">Cuánto sube la línea 0 sobre su línea base (positivo).</param>
         /// <param name="descent">Cuánto baja la línea 0 bajo su línea base (positivo).</param>
+        /// <param name="capHeight">Alto de las mayúsculas sobre la línea base (0 = sin banda).</param>
         public static AsciiGridGeometry FromLines(
             float firstOrigin, float lastAdvance, int columns,
-            float firstBaseline, float lastBaseline, float ascent, float descent, int rows)
+            float firstBaseline, float lastBaseline, float ascent, float descent, int rows,
+            float capHeight = 0f)
         {
             if (columns <= 0 || rows <= 0)
                 return default;
@@ -71,7 +85,28 @@ namespace Vibora.Presentation
             float glyphCenter = firstBaseline + (ascent - descent) / 2f;
             float top = glyphCenter + rowHeight / 2f;
 
-            return new AsciiGridGeometry(firstOrigin, top, columnWidth, rowHeight, columns, rows);
+            return new AsciiGridGeometry(firstOrigin, top, columnWidth, rowHeight, columns, rows, top - firstBaseline, capHeight);
+        }
+
+        /// <summary>
+        /// Como <see cref="TryHit"/>, pero a lo alto cuenta solo la banda de las mayúsculas
+        /// (de la línea base al alto de las mayúsculas), no el aire entre líneas. Es para el
+        /// mouse de los menús: un ítem se elige cuando el puntero toca su palabra (B04).
+        /// </summary>
+        /// <returns>false si el punto cae fuera de la grilla o en el aire entre dos filas.</returns>
+        public bool TryHitLetters(float x, float y, out int row, out int column)
+        {
+            if (!TryHit(x, y, out row, out column) || CapHeight <= 0f)
+                return row >= 0;
+
+            float baseline = Top - row * RowHeight - BaselineDrop;
+
+            if (y >= baseline && y <= baseline + CapHeight)
+                return true;
+
+            row = -1;
+            column = -1;
+            return false;
         }
 
         /// <summary>La celda que contiene el punto (x, y), en coordenadas locales del rect.</summary>

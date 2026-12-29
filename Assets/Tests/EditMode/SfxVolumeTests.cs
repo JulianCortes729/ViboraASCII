@@ -13,8 +13,7 @@ namespace Vibora.Core.Tests
         /// Repositorio de mentira: guarda en memoria y cuenta cuántas veces escribió.
         /// </summary>
         /// <remarks>
-        /// 🧩 Igual que en HighScoreTrackerTests: que Step devuelva false no prueba que no
-        ///    escribió al disco; SaveCount en cero sí.
+        /// 🧩 Que Step devuelva false no prueba que no escribió al disco; SaveCount en cero sí.
         /// </remarks>
         private sealed class FakeSettingsRepository : ISettingsRepository
         {

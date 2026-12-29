@@ -256,6 +256,84 @@ namespace Vibora.Core.Tests
             Assert.AreEqual(StateChange.Ended, stateMachine.NotifyGameOver());
         }
 
+        // ---------------- niveles (spec de niveles, tarea 10) ----------------
+
+        [Test]
+        public void CompletarUnNivel_EsperaASeguirYSeguirArrancaOtroNivel()
+        {
+            var machine = MachineIn(GameState.Playing);
+
+            Assert.AreEqual(StateChange.LevelCompleted, machine.NotifyLevelCompleted());
+            Assert.AreEqual(GameState.LevelCompleted, machine.Current);
+
+            Assert.AreEqual(StateChange.LevelStarted, machine.StartNextLevel(), "cambia de nivel, no reinicia el mismo");
+            Assert.AreEqual(GameState.Playing, machine.Current);
+        }
+
+        [Test]
+        public void CompletarElUltimo_EsperaAVolverAlMenu()
+        {
+            var machine = MachineIn(GameState.Playing);
+
+            Assert.AreEqual(StateChange.CampaignCompleted, machine.NotifyCampaignCompleted());
+            Assert.AreEqual(GameState.CampaignCompleted, machine.Current);
+            Assert.AreEqual(StateChange.None, machine.StartNextLevel(), "después del último no hay siguiente");
+
+            Assert.AreEqual(StateChange.ReturnedToMenu, machine.QuitToMainMenu());
+            Assert.AreEqual(GameState.MainMenu, machine.Current);
+        }
+
+        [Test]
+        public void DesdeElCartelDeNivel_SePuedeVolverAlMenu()
+        {
+            var machine = MachineIn(GameState.LevelCompleted);
+
+            Assert.AreEqual(StateChange.ReturnedToMenu, machine.QuitToMainMenu());
+            Assert.AreEqual(GameState.MainMenu, machine.Current);
+        }
+
+        [TestCase(GameState.MainMenu)]
+        [TestCase(GameState.Paused)]
+        [TestCase(GameState.GameOver)]
+        [TestCase(GameState.LevelCompleted)]
+        [TestCase(GameState.CampaignCompleted)]
+        public void CompletarFueraDeLaPartida_NoHaceNada(GameState state)
+        {
+            var machine = MachineIn(state);
+
+            Assert.AreEqual(StateChange.None, machine.NotifyLevelCompleted());
+            Assert.AreEqual(StateChange.None, machine.NotifyCampaignCompleted());
+            Assert.AreEqual(state, machine.Current);
+        }
+
+        [TestCase(GameState.MainMenu)]
+        [TestCase(GameState.Playing)]
+        [TestCase(GameState.Paused)]
+        [TestCase(GameState.GameOver)]
+        public void SeguirSinNivelCompletado_NoHaceNada(GameState state)
+        {
+            var machine = MachineIn(state);
+
+            Assert.AreEqual(StateChange.None, machine.StartNextLevel());
+            Assert.AreEqual(state, machine.Current);
+        }
+
+        // 📖 En los carteles no hay pausa, ni reinicio, ni Confirm: cada tecla tiene su método.
+        [TestCase(GameState.LevelCompleted)]
+        [TestCase(GameState.CampaignCompleted)]
+        public void EnLosCartelesDeNivel_LoDeAntesNoAplica(GameState state)
+        {
+            var machine = MachineIn(state);
+
+            Assert.AreEqual(StateChange.None, machine.TogglePause());
+            Assert.AreEqual(StateChange.None, machine.Confirm());
+            Assert.AreEqual(StateChange.None, machine.StartGame());
+            Assert.AreEqual(StateChange.None, machine.Restart());
+            Assert.AreEqual(StateChange.None, machine.Resume());
+            Assert.AreEqual(StateChange.None, machine.NotifyGameOver());
+            Assert.AreEqual(state, machine.Current);
+        }
+
         private static GameStateMachine MachineIn(GameState state)
         {
             var machine = new GameStateMachine();
@@ -272,6 +350,14 @@ namespace Vibora.Core.Tests
                 case GameState.GameOver:
                     machine.Confirm();
                     machine.NotifyGameOver();
+                    break;
+                case GameState.LevelCompleted:
+                    machine.Confirm();
+                    machine.NotifyLevelCompleted();
+                    break;
+                case GameState.CampaignCompleted:
+                    machine.Confirm();
+                    machine.NotifyCampaignCompleted();
                     break;
             }
 

@@ -36,7 +36,7 @@ namespace Vibora.Core
         /// <summary>El tablero donde se mueve.</summary>
         public GridModel Grid => _grid;
 
-        /// <summary>Largo máximo posible: la víbora llenando el tablero entero.</summary>
+        /// <summary>Largo máximo posible: la víbora llenando todas las celdas que se pisan.</summary>
         public int Capacity => _body.Length;
 
         public int Length => _length;
@@ -52,14 +52,16 @@ namespace Vibora.Core
         {
             _grid = grid ?? throw new ArgumentNullException(nameof(grid));
 
-            if (!_grid.Contains(start))
-                throw new ArgumentOutOfRangeException(nameof(start), start, "La cabeza nace fuera del tablero.");
+            if (!_grid.IsWalkable(start))
+                throw new ArgumentOutOfRangeException(nameof(start), start, "La cabeza nace fuera del tablero o en una celda que no se pisa.");
             if (initialLength < 1)
                 throw new ArgumentOutOfRangeException(nameof(initialLength), initialLength, "El largo inicial debe ser >= 1.");
-            if (initialLength > _grid.CellCount)
+            if (initialLength > _grid.WalkableCount)
                 throw new ArgumentOutOfRangeException(nameof(initialLength), initialLength, "El largo inicial no entra en el tablero.");
 
-            _body = new GridPos[_grid.CellCount];
+            // 📖 El buffer mide lo que se puede pisar (el largo máximo); _occupied, todo el
+            //    tablero, porque se indexa por celda.
+            _body = new GridPos[_grid.WalkableCount];
             _occupied = new bool[_grid.CellCount];
 
             _headSlot = 0;
@@ -74,9 +76,9 @@ namespace Vibora.Core
             GridPos cursor = start;
             for (int segment = 0; segment < initialLength; segment++)
             {
-                if (!_grid.Contains(cursor))
+                if (!_grid.IsWalkable(cursor))
                     throw new ArgumentException(
-                        $"La víbora de largo {initialLength} naciendo en {start} mirando {direction} se sale del tablero en {cursor}.",
+                        $"La víbora de largo {initialLength} naciendo en {start} mirando {direction} se sale del tablero o pisa una celda que no se pisa en {cursor}.",
                         nameof(initialLength));
 
                 _body[SlotOf(segment)] = cursor;
@@ -109,7 +111,9 @@ namespace Vibora.Core
             Direction direction = Resolve(requested);
             GridPos next = Head + direction.Delta();
 
-            if (!_grid.Contains(next))
+            // 📖 Una celda que no se pisa (un hueco o el contorno de un nivel) es una pared
+            //    más, igual que el borde del tablero.
+            if (!_grid.IsWalkable(next))
                 return StepOutcome.HitWall;
 
             // 📖 Si el tablero ya está lleno no hay dónde crecer (ganaste).

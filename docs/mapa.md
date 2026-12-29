@@ -1,9 +1,9 @@
 # Mapa de ViboraASCII
 
-> Actualizado el 2026-12-21, al cerrar el sistema de menús (tarea 19 de `docs/specs/sistema-de-menus.md`).
-> Unity 6000.5.7f1 · URP · 2D · Input System (nuevo). Rama `feat/sistema-de-menus`.
+> Actualizado el 2026-12-27, al cerrar el sistema de niveles (tarea 19 de `docs/specs/sistema-de-niveles.md`).
+> Unity 6000.5.7f1 · URP · 2D · Input System (nuevo). Rama `feat/sistema-de-niveles`.
 > Plataforma objetivo: **solo PC** (`.gamedev/config.json`). Web y móvil quedaron descartadas.
-> El relevamiento anterior es del 2026-12-14 (commit `1e38e66`), antes de los menús.
+> El relevamiento anterior es del 2026-12-21, al cerrar los menús; el primero, del 2026-12-14 (commit `1e38e66`).
 
 ## Qué es el juego
 
@@ -11,8 +11,9 @@ El clásico juego de la víbora, dibujado **enteramente con caracteres ASCII** s
 componente de texto (TextMeshPro). No hay sprites ni tilemaps: el tablero, la víbora, la
 manzana, el marco, el HUD y los menús son glifos de una fuente monoespaciada, coloreados con
 etiquetas `<color=#hex>` dentro de un solo string. Cada celda del tablero ocupa 2 caracteres
-(así queda cuadrada), en un cuadro de 84×27. La víbora acelera a medida que come, guarda el
-récord y el volumen en disco, suena con clips generados por código (sin assets de audio) y
+(así queda cuadrada), en un cuadro de 96×27 (tablero de 46×25 más el marco), que con Cascadia Mono
+es la proporción de 16:9 y llena una pantalla de 1920×1080. La víbora acelera a medida que come, guarda el
+progreso de la campaña y el volumen en disco, suena con clips generados por código (sin assets de audio) y
 tira un rayo en cruz al comer. Ganar es llenar el tablero entero.
 
 Al abrir el juego, el menú se **construye solo** (intro de ~4,9 s): dos víboras dibujan el
@@ -49,11 +50,14 @@ Build en `builds/windows-dev/` para conectar el Profiler. `builds/` no va al rep
 Assets/
   Scenes/Game.unity              la única escena, y la única en Build Settings
   Scripts/Core/                  C# puro, sin UnityEngine: las reglas del juego
+  Scripts/Core/Levels/           mapa de texto de un nivel (parser), LevelDefinition y validador
   Scripts/Core/Menus/            MenuFlow (qué pantalla, qué ítem) y MenuScreen
   Scripts/Core/Settings/         SfxVolume y el puerto ISettingsRepository
   Scripts/Infrastructure/        el mundo real: input, tiempo, disco, cableado
+  Scripts/Editor/                solo editor: el Inspector de los niveles (LevelAssetEditor)
   Scripts/Presentation/          el dibujo (canvas, capas, serializador) y el sonido
   Scripts/Presentation/Menu/     el menú: director, capa, posiciones, intro y animaciones
+  Levels/                        los 8 LevelAsset y LevelCatalog.asset (el orden de juego)
   Settings/AsciiPalette.asset    glifos y colores
   Settings/MenuConfig.asset      tiempos y ritmo de los menús
   Fonts/CASCADIAMONO SDF.asset   fuente monoespaciada (rangos 32-126 y 160-255, con tildes)
@@ -63,9 +67,11 @@ Assets/
 docs/mapa.md                     este archivo
 docs/bugs.md                     registro de bugs
 docs/specs/sistema-de-menus.md   la spec de los menús, con el registro de cada tarea
+docs/specs/sistema-de-niveles.md la spec de los niveles (en curso), con el registro de cada tarea
 ```
 
-Cinco asambleas propias, con las dependencias apuntando siempre hacia adentro:
+Seis asambleas propias: las tres del juego, las dos de tests y `Vibora.Editor`, que solo existe en el
+editor y referencia a las tres del juego. Las dependencias apuntan siempre hacia adentro:
 
 ```
 Vibora.Core  ←  Vibora.Presentation  ←  Vibora.Infrastructure
@@ -75,7 +81,7 @@ Vibora.Core  ←  Vibora.Presentation  ←  Vibora.Infrastructure
 
 `Core` no referencia a nadie y **no usa UnityEngine**: por eso se testea sin abrir el editor.
 La lógica con tiempos de Presentation (`IntroTimeline`, `PanelTransition`, `RayEffect`,
-`MenuDirector`) también es C# puro: recibe el `deltaTime` por parámetro.
+`LevelTransition`, `MenuDirector`) también es C# puro: recibe el `deltaTime` por parámetro.
 
 ## Sistemas
 
@@ -83,7 +89,7 @@ La lógica con tiempos de Presentation (`IntroTimeline`, `PanelTransition`, `Ray
 |---|---|---|---|
 | Reglas de la partida | ✅ funciona | `Core/GameLoop.cs`, `Core/SnakeModel.cs` | Víbora en buffer circular; `PeekNext` decide si come **antes** de mover |
 | Grilla y posiciones | ✅ funciona | `Core/GridModel.cs`, `Core/GridPos.cs` | `GridPos` es un `struct` con `IEquatable`: cero allocations al comparar |
-| Estados de la sesión | ✅ funciona | `Core/GameStateMachine.cs`, `Core/GameState.cs` | MainMenu → Playing ↔ Paused → GameOver. Devuelve un `StateChange` y no ejecuta efectos |
+| Estados de la sesión | ✅ funciona | `Core/GameStateMachine.cs`, `Core/GameState.cs` | MainMenu → Playing ↔ Paused → GameOver, más LevelCompleted y CampaignCompleted. Devuelve un `StateChange` y no ejecuta efectos |
 | Flujo de menús | ✅ funciona | `Core/Menus/MenuFlow.cs` | Pantalla, ítem elegido y qué pasa con cada tecla. Aparte de `GameStateMachine`, que solo sumó métodos |
 | Director de menús | ✅ funciona | `Presentation/Menu/MenuDirector.cs` | Entra un `MenuInputFrame` y el tiempo, sale un `MenuStep` (comando, sonido, redibujo). Feedback, bloqueos y la intro |
 | Intro | ✅ funciona | `Presentation/Menu/IntroTimeline.cs`, `AsciiNoise.cs` | Completa y corta: la misma máquina con dos calendarios. Reloj de 40 ms (25 redibujos/s como mucho) |
@@ -94,16 +100,19 @@ La lógica con tiempos de Presentation (`IntroTimeline`, `PanelTransition`, `Ray
 | Mouse | ✅ funciona | `Presentation/TmpGridGeometry.cs`, `AsciiGridGeometry.cs` | Del píxel a la fila y columna del cuadro, midiendo lo que dibujó TMP |
 | Metrónomo | ✅ funciona | `Infrastructure/TickDriver.cs`, `Core/TickAccumulator.cs` | Tope de 4 pasos por frame contra la espiral de la muerte |
 | Velocidad | ✅ funciona | `Core/SpeedCurve.cs` | Se recalcula **desde el score**, nunca se incrementa |
-| Manzana | ✅ funciona | `Core/FoodSpawner.cs`, `Core/IRandom.cs` | Respawn después de crecer; si no hay celda libre, se ganó |
-| Récord | ✅ funciona | `Core/HighScoreTracker.cs`, `Infrastructure/JsonScoreRepository.cs` | `highscore.json`. Abandonar no lo guarda |
+| Manzana | ✅ funciona | `Core/FoodSpawner.cs`, `Core/IRandom.cs` | Al azar entre las celdas transitables libres; la primera, en el `0` del mapa. Comer la del objetivo gana el nivel sin hacer aparecer otra |
 | Volumen | ✅ funciona | `Core/Settings/SfxVolume.cs`, `Infrastructure/JsonSettingsRepository.cs` | 0 a 10 con curva, en `settings.json` (aparte del récord) |
 | Render ASCII | ✅ funciona | `Presentation/AsciiFrame.cs`, `AsciiCanvas.cs`, `BoardLayer.cs`, `Menu/MenuLayer.cs`, `AsciiSerializer.cs`, `AsciiRenderer.cs` | Canvas de glifos y colores → capas → un solo `SetText`. D3 resuelta |
 | Paleta | ✅ funciona | `Presentation/AsciiPalette.cs` + `Settings/AsciiPalette.asset` | ScriptableObject. Ver D6 |
 | Tiempos de los menús | ✅ funciona | `Presentation/Menu/MenuConfig.cs` + `Settings/MenuConfig.asset` | En ms; llegan en segundos a `MenuTimings`. "Ritmo de las animaciones" (120 %) las escala todas |
 | Rayo | ✅ funciona | `Presentation/RayEffect.cs` | El de comer en el tablero y el de los menús (confirmar, intro). C# puro |
-| Sonido | ✅ funciona | `Presentation/SfxPlayer.cs`, `Menu/MenuSound.cs` | Clips sintetizados en código: partida, menús e intro |
-| Cableado | ✅ funciona | `Infrastructure/GameBootstrap.cs` (494 líneas) | Composition root manual: el único que sabe quién usa a quién |
-| Obstáculos / niveles | ⬜ no existe | — | — |
+| Sonido | ✅ funciona | `Presentation/SfxPlayer.cs`, `Menu/MenuSound.cs` | Clips sintetizados en código: partida, menús, intro y transiciones de nivel (arpegios de completado y del final, `SfxArpeggio`) |
+| Cableado | ✅ funciona | `Infrastructure/GameBootstrap.cs` (719 líneas) | Composition root manual: el único que sabe quién usa a quién |
+| Niveles | ✅ funciona | `Core/Levels/` (parser, validador, `LevelDefinition`), `Infrastructure/LevelAsset.cs`, `LevelCatalog.cs` | 8 niveles con forma propia, centrados en el cuadro de 96×27; máscara de transitables en `GridModel`. Reemplazan al modo clásico |
+| Progreso | ✅ funciona | `Core/Levels/LevelProgression.cs`, `Infrastructure/JsonProgressRepository.cs` | El nivel más lejano y si se completó la campaña, en `progress.json`. Se guarda al completar, antes de festejar |
+| Transiciones de nivel | ✅ funciona | `Presentation/Menu/LevelTransition.cs`, `LevelTransitionLayer.cs` | Celebración (ola), barrido diagonal entre niveles y final. Reloj de 40 ms, se saltean con Enter, Espacio o click |
+| Inspector de niveles | ✅ funciona | `Editor/LevelAssetEditor.cs` (asmdef `Vibora.Editor`) | El mapa con la fuente del juego y lo que dice el validador. Solo editor |
+| Obstáculos | ⬜ no existe | — | Puntos de extensión en la spec de niveles |
 | Power-ups | ⬜ no existe | — | — |
 
 **Cómo se comunican.** Inyección por constructor; nadie llama a `FindObjectOfType` ni hay
@@ -140,14 +149,22 @@ menú principal solo hay marco y piso. La spec tiene las tablas de cada pantalla
 ## Datos
 
 - **Configuración del juego:** campos `[SerializeField]` de `GameBootstrap` en la escena
-  (tablero, largo inicial, velocidades, semilla fija, volumen por defecto y su curva).
+  (el catálogo de niveles, semilla fija, volumen por defecto y su curva).
+- **Niveles:** `Assets/Levels/` — un `LevelAsset` por nivel (mapa en texto, objetivo, largo,
+  dirección y velocidad) y `LevelCatalog.asset` con el orden. Solo se agregan al final. JUGAR
+  arranca el primero (EL PATIO) sin progreso; con progreso pregunta CONTINUAR · NIVEL n o DESDE
+  EL NIVEL 1 (`MenuScreen.PlayChoice`). Al ganar, la celebración (`LevelTransition` y
+  `LevelTransitionLayer`) abre el cartel; SEGUIR y JUGAR entran al nivel con un barrido diagonal.
 - **Menús:** `Assets/Settings/MenuConfig.asset` — todos los tiempos en milisegundos, más el
   ritmo general de las animaciones.
 - **Presentación:** `Assets/Settings/AsciiPalette.asset` — un glifo y un color por `CellKind`.
 - **Guardado** en `Application.persistentDataPath` (en Windows,
   `%USERPROFILE%/AppData/LocalLow/JGameDev/ViboraASCII`; el editor y el build comparten la carpeta):
-  - `highscore.json`: un `int`. Tolera que falte, esté vacío, roto o negativo.
+  - `highscore.json`: un `int` del modo clásico. **Sin uso desde el 2026-12-26** y sin código desde el 2026-12-28: el juego no lo lee, no lo escribe y no lo borra.
   - `settings.json`: el volumen de efectos. Separado para que uno roto no arrastre al otro.
+  - `progress.json`: el avance de la campaña, `{"version":1,"highest":3,"completed":false}`
+    (`JsonProgressRepository`; lo recorta `LevelProgression`). El juego lo usa desde la tarea 10
+    de la spec de niveles.
   - No hay guardado de partida.
 
 ## Input
@@ -175,6 +192,27 @@ Development Build de Windows a 120 cuadros por segundo, con el Profiler del edit
   de 300 8.757. Si algún cuadro pasa los 9.072, TMP agranda el arreglo como antes.
 - El dato anterior ("`SetText` aloca ~10 KB por llamada") era del Editor y no vale para el build.
 
+### Niveles (2026-12-27)
+
+- **Reserva de TMP:** con el cuadro de 96×27 son **10.368** elementos (4 por carácter). El largo del
+  texto se midió con el mismo `Compose` del juego (da lo mismo en el editor que en el build), en el
+  peor caso de cada nivel: una víbora del largo máximo del nivel (inicial + objetivo) en damero, que
+  cambia de color en cada celda, con el rayo, la ola, la onda del final, el cartel, el barrido a
+  mitad y la pausa. El más denso es **DOS SALAS durante el barrido: 5.654** (el 55 % de la reserva);
+  los demás, de 4.251 (LA ESCUADRA) a 5.102 (LA FORTALEZA). Pasado por un TMP real con la reserva,
+  el arreglo no se rehízo en ningún cuadro.
+- **Nuestro código:** `Compose` no reserva memoria con un nivel en L, en la celebración, el final ni
+  el barrido (`AsciiFrameTests`, criterio 13).
+- **Builds del 2026-12-27:** release en `builds/windows/` (105 MB) y Development en
+  `builds/windows-dev/` (172 MB), sin errores ni avisos. `Vibora.Editor` no entra en el build.
+- **GC en el Development Build (2026-12-28, criterio 26 ✅):** captura de 2000 cuadros a 120 por
+  segundo que cubre el final de LA CELDA, el barrido a DOS SALAS (el momento más denso) y una partida
+  ahí. **1995 cuadros con 0 B.** Los otros 5 son eventos, no cuadros de juego: completar el nivel
+  (2,8 KB, casi todo el `Debug.Log` con su stack trace), cambiar de nivel (6 KB: el `GameLoop` y el
+  fondo del nivel nuevo), TMP una vez (3 KB en `GenerateText`), la compilación JIT de un camino de
+  `BuildFrame` (228 B) y cerrar el juego (8,6 KB). `TMP.SetArraySizes` corre con 0 B: la reserva
+  alcanza.
+
 ## Terceros (no tocar)
 
 - `Assets/TextMesh Pro/` — se actualiza desde el Package Manager, no se edita.
@@ -194,6 +232,8 @@ Development Build de Windows a 120 cuadros por segundo, con el Profiler del edit
 | **D6** | Los valores por defecto de `AsciiPalette` en C# están desincronizados del `.asset`: el rayo es verde en el código y **magenta** en el asset. Cambiar el default no cambia el juego. | 🟡 Bajo, pero engaña |
 | ~~D7~~ | ~~Nada medido en un build real.~~ **Medido el 2026-12-20:** ver "Rendimiento medido en build". | ✅ |
 | **D8** | `unity-check` marca "método `this`" en `IRandom.cs:24`, `MenuInputFrame.cs:17` y `RayEffect.cs:42`. Es **falso positivo**: es encadenamiento de constructores (`: this(...)`), no un método. No arreglarlo. | ⚪ Ruido |
+| ~~D13~~ | ~~El código del récord quedó sin uso.~~ **Borrado el 2026-12-28:** `HighScoreTracker`, `IScoreRepository`, `JsonScoreRepository`, el sonido del récord de `SfxPlayer` y sus 19 tests. | ✅ |
+| **D14** | `LevelAssetEditor` no tiene tests unitarios: haría falta que un asmdef de tests referencie `Vibora.Editor`. Se comprobó por MCP con los 8 niveles y uno roto. | ⚪ Bajo |
 | **D12** | `runInBackground` está apagado en Player Settings: sin el foco, el juego entero se congela (no solo la partida). Coincide con no pausar por Alt+Tab, pero al volver la partida sigue sin aviso. | ⚪ A decidir si molesta |
 | ~~D9~~ | **No aplica: web descartada.** En web el récord no se persistiría sin sincronizar `persistentDataPath` (`autoSyncPersistentDataPath` o `JS_FileSystem_Sync()`). Se deja anotado por si web vuelve. | ⚪ No aplica |
 
@@ -205,8 +245,12 @@ No hay GDD; las features viven en `docs/specs/`. Lo verificable contra el códig
   cartel de abandonar, intro y transiciones.
 - El build de **PC** compila sin errores ni avisos y pasó el playtest (Salir, volumen entre sesiones,
   intro, ventana y pantalla completa).
-- Falta todo lo que agregue **variedad**: obstáculos, niveles, power-ups.
-- Versión del juego: `1.1` en Player Settings (la primera con menús).
+- **Campaña de 8 niveles** con forma propia, objetivo de manzanas, progreso guardado, JUGAR con
+  CONTINUAR o DESDE EL NIVEL 1, celebración, barrido entre niveles y final.
+- Falta lo que la spec de niveles dejó fuera de alcance: obstáculos, enemigos, tipos de manzana,
+  selección de niveles y música.
+- Versión del juego: `1.1` en Player Settings (la primera con menús). Los niveles todavía no la
+  cambiaron: subirla es un cambio de Player Settings y se decide aparte.
 
 ## Preguntas abiertas
 

@@ -18,6 +18,21 @@ namespace Vibora.Presentation
     {
         public const char MarkerGlyph = '+';
 
+        /// <summary>
+        /// Ancho del cuadro del juego en caracteres: 48 celdas. Con 27 filas es la proporción
+        /// de 16:9 con Cascadia Mono y llena una pantalla de 1920×1080 (tarea 0 de la spec de niveles).
+        /// </summary>
+        public const int GameColumns = 96;
+
+        /// <summary>Alto del cuadro del juego en filas.</summary>
+        public const int GameRows = 27;
+
+        /// <summary>El nivel más ancho que entra en el cuadro del juego con su contorno: 46 celdas.</summary>
+        public const int MaxLevelWidth = GameColumns / BoardLayer.CharsPerCell - 2;
+
+        /// <summary>El nivel más alto que entra en el cuadro del juego con su contorno: 25 celdas.</summary>
+        public const int MaxLevelHeight = GameRows - 2;
+
         private readonly AsciiPalette _palette;
 
         // 📖 Los colores se copian de la paleta en cada cuadro (son referencias a strings
@@ -28,23 +43,41 @@ namespace Vibora.Presentation
         private int _markerRow = -1;
         private int _markerColumn = -1;
 
-        public AsciiFrame(GridModel grid, AsciiPalette palette, bool drawBorder)
+        /// <summary>
+        /// Un cuadro de ese tamaño. El nivel se elige con <c>Board.SetLevel</c> y se dibuja
+        /// centrado (tarea 5 de la spec de niveles).
+        /// </summary>
+        /// <param name="columns">Ancho en caracteres (par). En el juego, 96.</param>
+        /// <param name="rows">Alto en filas. En el juego, 27.</param>
+        public AsciiFrame(int columns, int rows, AsciiPalette palette, bool drawBorder)
         {
-            if (grid == null)
-                throw new ArgumentNullException(nameof(grid));
-
             _palette = palette != null ? palette : throw new ArgumentNullException(nameof(palette));
 
-            Board = new BoardLayer(grid, palette, drawBorder);
+            Board = new BoardLayer(columns, rows, palette, drawBorder);
             Canvas = new AsciiCanvas(Board.Columns, Board.Rows);
             Menu = new MenuLayer(new MenuLayout(Canvas.Width, Canvas.Height), palette);
-            Text = new StringBuilder(AsciiSerializer.WorstCaseLength(Canvas.Width, Canvas.Height));
+            Transition = new LevelTransitionLayer(Canvas.Width, Canvas.Height, palette);
+            Text =new StringBuilder(AsciiSerializer.WorstCaseLength(Canvas.Width, Canvas.Height));
             _hexByKind = new string[AsciiPalette.KindCount];
+        }
+
+        /// <summary>
+        /// Un cuadro justo para un tablero, con ese tablero ya elegido. Es el juego clásico
+        /// (el bootstrap hasta la tarea 6) y el helper del golden: el cuadro mide lo mismo que
+        /// antes de los niveles, así que el dibujo es idéntico.
+        /// </summary>
+        public AsciiFrame(GridModel grid, AsciiPalette palette, bool drawBorder)
+            : this(BoardLayer.ColumnsFor(grid, drawBorder), BoardLayer.RowsFor(grid, drawBorder), palette, drawBorder)
+        {
+            Board.SetLevel(grid);
         }
 
         public BoardLayer Board { get; }
 
         public MenuLayer Menu { get; }
+
+        /// <summary>Las transiciones entre niveles: entre el tablero y el menú.</summary>
+        public LevelTransitionLayer Transition { get; }
 
         public AsciiCanvas Canvas { get; }
 
@@ -71,19 +104,14 @@ namespace Vibora.Presentation
 
         /// <param name="menu">El menú a dibujar encima, o null si no hay (jugando o fin de partida).</param>
         /// <param name="headVisible">false = la cabeza de la víbora está apagada en su parpadeo.</param>
-        public void Compose(IBoardView board, int highScore, IMenuView? menu, bool headVisible)
+        /// <param name="hud">Nivel, total y nombre para el HUD y el menú (<see cref="HudInfo.Classic"/> en el golden).</param>
+        /// <param name="transition">La transición entre niveles, o null si no hay (el golden y los tests de antes).</param>
+        public void Compose(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible, LevelTransition? transition = null)
         {
-            Canvas.Fill(' ', CellKind.Empty);
-
-            // 📖 En el menú principal todavía no hay partida: marco y piso, sin víbora ni
-            //    manzana. En la pausa se ve la partida congelada detrás del panel.
-            if (menu == null || MenuLayout.ShowsBoard(menu))
-                Board.Draw(Canvas, board, highScore, headVisible);
-            else
-                Board.DrawEmpty(Canvas);
+            DrawBackground(board, hud, menu, headVisible, transition);
 
             if (menu != null)
-                Menu.Draw(Canvas, menu, board, highScore);
+                Menu.Draw(Canvas, menu, board, hud);
 
             // 📖 Encima de todo, en un color que no usa el tablero en el piso. Si está fuera
             //    del cuadro, el canvas lo recorta sin decir nada.
@@ -94,6 +122,39 @@ namespace Vibora.Presentation
                 _hexByKind[kind] = _palette.HexOf((CellKind)kind);
 
             AsciiSerializer.Write(Canvas, _hexByKind, Text);
+        }
+
+        /// <summary>
+        /// Empieza un barrido: guarda lo que se ve detrás del panel (el nivel que termina, o el
+        /// fondo del menú) para dejarlo delante del frente. Se llama antes de cerrar el menú y de
+        /// cambiar de nivel. No arma el texto.
+        /// </summary>
+        /// <param name="menu">El menú abierto (el cartel, el principal o JUGAR), o null.</param>
+        public void CaptureSweepBackground(IBoardView board, in HudInfo hud, IMenuView? menu, LevelTransition? transition)
+        {
+            DrawBackground(board, hud, menu, headVisible: true, transition);
+            Transition.CaptureOld(Canvas, menu?.Screen ?? MenuScreen.None);
+        }
+
+        /// <summary>Todo lo que va debajo del menú: el tablero con su transición, o el fondo vacío.</summary>
+        private void DrawBackground(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible, LevelTransition? transition)
+        {
+            Canvas.Fill(' ', CellKind.Empty);
+
+            // 📖 En el menú principal todavía no hay partida: marco y piso, sin víbora ni
+            //    manzana. En la pausa se ve la partida congelada detrás del panel.
+            if (menu != null && !MenuLayout.ShowsBoard(menu))
+            {
+                Board.DrawEmpty(Canvas);
+                return;
+            }
+
+            Board.Draw(Canvas, board, hud, headVisible);
+
+            // 📖 La transición solo va sobre el tablero: con el fondo del menú no hay víbora que
+            //    festejar (el cartel ya se cerró).
+            if (transition != null && transition.Kind != LevelTransitionKind.None)
+                Transition.Draw(Canvas, transition, board, Board, Menu);
         }
     }
 }

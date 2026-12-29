@@ -78,8 +78,8 @@ namespace Vibora.Core
             }
         }
 
-        // 📖 Abandonar no es terminar: devuelve GameStarted y nunca Ended. Como el récord solo se
-        //    guarda en el camino de Ended, abandonar no puede guardarlo aunque alguien se olvide.
+        // 📖 Abandonar no es terminar: devuelve GameStarted y nunca Ended, así quien aplica el
+        //    cambio no lo trata como una muerte.
         public StateChange Restart()
         {
             switch (Current)
@@ -93,14 +93,60 @@ namespace Vibora.Core
         }
 
         // Desde la pausa es abandonar; desde el fin de partida el récord ya se guardó al morir.
+        // 📖 Desde los carteles de nivel el progreso ya se guardó al completar (regla 20).
         public StateChange QuitToMainMenu()
         {
             switch (Current)
             {
                 case GameState.Paused:
                 case GameState.GameOver:
+                case GameState.LevelCompleted:
+                case GameState.CampaignCompleted:
                     Current = GameState.MainMenu;
                     return StateChange.ReturnedToMenu;
+                default:
+                    return StateChange.None;
+            }
+        }
+
+        // ---------------- niveles (spec de niveles) ----------------
+
+        /// <summary>Se comió la última manzana de un nivel que no es el último.</summary>
+        public StateChange NotifyLevelCompleted()
+        {
+            switch (Current)
+            {
+                case GameState.Playing:
+                    Current = GameState.LevelCompleted;
+                    return StateChange.LevelCompleted;
+                default:
+                    return StateChange.None;
+            }
+        }
+
+        /// <summary>Se comió la última manzana del último nivel.</summary>
+        public StateChange NotifyCampaignCompleted()
+        {
+            switch (Current)
+            {
+                case GameState.Playing:
+                    Current = GameState.CampaignCompleted;
+                    return StateChange.CampaignCompleted;
+                default:
+                    return StateChange.None;
+            }
+        }
+
+        /// <summary>SEGUIR en el cartel de nivel completado.</summary>
+        // 📖 Devuelve LevelStarted y no GameStarted: quien lo aplica tiene que cambiar de nivel,
+        //    no reiniciar el mismo.
+        public StateChange StartNextLevel()
+        {
+            switch (Current)
+            {
+                case GameState.LevelCompleted:
+                    Current = GameState.Playing;
+                    return StateChange.LevelStarted;
                 default:
                     return StateChange.None;
             }

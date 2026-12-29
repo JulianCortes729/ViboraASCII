@@ -1585,5 +1585,202 @@ namespace Vibora.Presentation.Tests
             Assert.IsTrue(director.IsIntroPlaying);
             Assert.AreEqual(IntroStage.PanelClose, director.Intro!.Stage);
         }
+
+        // ---------------- carteles de nivel (spec de niveles, tarea 12) ----------------
+
+        // 📖 Los valores iniciales: el panel se abre como la pausa y Enter espera 250 ms.
+        private static readonly MenuTimings LevelEndTimings = new MenuTimings
+        {
+            PauseOpen = 0.12f,
+            LevelEndConfirmLock = 0.25f,
+            HeadBlinkPeriod = 1f,
+            HeadBlinkOnFraction = 0.7f,
+        };
+
+        private static MenuDirector LevelEndDirector()
+            => new MenuDirector(new MenuFlow(new SfxVolume(new MemorySettingsRepository(), 7)), LevelEndTimings,
+                new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows));
+
+        /// <summary>Abre el cartel de nivel 3 completado y espera a que el panel termine de abrirse.</summary>
+        private static MenuDirector OpenedLevelComplete()
+        {
+            MenuDirector director = LevelEndDirector();
+            director.OpenLevelComplete(3, "LA ESCUADRA");
+            director.Update(Frame(), 0.13f);
+            Assert.IsTrue(director.IsSettled);
+            return director;
+        }
+
+        [Test]
+        public void CartelDeNivel_DiceQueNivelSeCompletoYCualSigue()
+        {
+            MenuDirector director = LevelEndDirector();
+            director.OpenLevelComplete(3, "LA ESCUADRA");
+
+            Assert.AreEqual(MenuScreen.LevelComplete, director.Screen);
+            Assert.AreEqual(3, director.CompletedLevel);
+            Assert.AreEqual("LA ESCUADRA", director.NextLevelName);
+            Assert.AreEqual(0, director.Selected, "SEGUIR elegido");
+        }
+
+        [Test]
+        public void CartelDeNivel_SeAbreComoLaPausa()
+        {
+            MenuDirector director = LevelEndDirector();
+            director.OpenLevelComplete(3, "LA ESCUADRA");
+
+            Assert.AreEqual(0f, director.PanelOpenness);
+            director.Update(Frame(), 0.06f);
+            Assert.AreEqual(0.5f, director.PanelOpenness, 0.01f);
+        }
+
+        // Spec, "Bloqueo de Enter en el cartel": un Enter apretado al ganar no salta de nivel.
+        [Test]
+        public void CartelDeNivel_EnterEnLosPrimeros250ms_NoHaceNada()
+        {
+            MenuDirector director = OpenedLevelComplete();
+
+            Assert.AreEqual(MenuCommand.None, director.Update(Frame(submit: true), 0.016f).Command);
+            Assert.IsFalse(director.IsConfirming);
+        }
+
+        [Test]
+        public void CartelDeNivel_EnterPasadoElBloqueo_Sigue()
+        {
+            MenuDirector director = OpenedLevelComplete();
+            director.Update(Frame(), 0.15f);
+
+            Assert.AreEqual(MenuCommand.NextLevel, director.Update(Frame(submit: true), 0.016f).Command);
+        }
+
+        [Test]
+        public void CartelDeNivel_ClickEnSeguirPasadoElBloqueo_Sigue()
+        {
+            MenuDirector director = OpenedLevelComplete();
+            director.Update(Frame(), 0.15f);
+
+            director.Update(Press(15), 0.016f);
+            Assert.AreEqual(MenuCommand.NextLevel, director.Update(Release(15), 0.016f).Command);
+        }
+
+        [Test]
+        public void CartelDeNivel_ClickDuranteElBloqueo_NoHaceNada()
+        {
+            MenuDirector director = OpenedLevelComplete();
+
+            director.Update(Press(15), 0.016f);
+            Assert.AreEqual(MenuCommand.None, director.Update(Release(15), 0.016f).Command);
+            Assert.IsFalse(director.IsConfirming);
+        }
+
+        // 📖 Escape no tiene bloqueo: ir al menú no pierde nada, el progreso ya está guardado.
+        [Test]
+        public void CartelDeNivel_EscapeVaAlMenuEnElActo()
+        {
+            MenuDirector director = OpenedLevelComplete();
+
+            MenuStep step = director.Update(Frame(back: true), 0.016f);
+
+            Assert.AreEqual(MenuCommand.QuitToMainMenu, step.Command);
+            Assert.AreEqual(MenuSound.None, step.Sound);
+        }
+
+        [Test]
+        public void CartelDeNivel_LaCabezaNoParpadea()
+        {
+            MenuDirector director = OpenedLevelComplete();
+
+            director.Update(Frame(), 0.75f);
+
+            Assert.IsTrue(director.HeadVisible, "a los 880 ms la pausa ya la tendría apagada");
+        }
+
+        [Test]
+        public void CartelDelFinal_DiceCuantosNivelesYVuelveAlMenu()
+        {
+            MenuDirector director = LevelEndDirector();
+            director.OpenCampaignComplete(8);
+            director.Update(Frame(), 0.13f);
+            director.Update(Frame(), 0.15f);
+
+            Assert.AreEqual(MenuScreen.CampaignComplete, director.Screen);
+            Assert.AreEqual(8, director.LevelCount);
+            Assert.AreEqual(MenuCommand.QuitToMainMenu, director.Update(Frame(submit: true), 0.016f).Command);
+        }
+
+        // 📖 Desde el cartel, el menú vuelve con la intro corta, que cierra el panel del cartel.
+        [Test]
+        public void DesdeElCartel_LaIntroCortaCierraElCartel()
+        {
+            MenuDirector director = IntroDirector();
+            director.OpenLevelComplete(3, "LA ESCUADRA");
+
+            director.OpenMain(IntroKind.Short);
+
+            Assert.IsTrue(director.IsIntroPlaying);
+            Assert.AreEqual(MenuScreen.LevelComplete, director.Intro!.ClosingScreen);
+        }
+
+        // ---------------- JUGAR con progreso (spec de niveles, tarea 14) ----------------
+
+        /// <summary>Progreso fijo en memoria: nunca escribe a disco.</summary>
+        private sealed class FixedProgressRepository : IProgressRepository
+        {
+            private readonly int _highest;
+
+            public FixedProgressRepository(int highest) => _highest = highest;
+
+            public bool TryLoad(out LevelProgress progress)
+            {
+                progress = new LevelProgress(_highest, false);
+                return true;
+            }
+
+            public void Save(LevelProgress progress)
+            {
+            }
+        }
+
+        /// <summary>Un director con 8 niveles y el más lejano en <paramref name="highest"/>, en el menú principal.</summary>
+        private static MenuDirector DirectorWithProgress(int highest)
+        {
+            var levels = new System.Collections.Generic.List<LevelDefinition>(8);
+            for (int i = 0; i < 8; i++)
+            {
+                Assert.IsTrue(LevelMapParser.TryParse("@.......", out LevelMap? map, new System.Collections.Generic.List<string>()));
+                levels.Add(new LevelDefinition($"N{i + 1}", map!, Direction.Right, 1, 1, new SpeedCurve(8f, 0f, 8f)));
+            }
+
+            var progression = new LevelProgression(levels, new FixedProgressRepository(highest));
+            var director = new MenuDirector(new MenuFlow(new SfxVolume(new MemorySettingsRepository(), 7), progression), Timings,
+                new MenuLayout(MenuLayout.ReferenceColumns, MenuLayout.ReferenceRows));
+            director.OpenMain();
+            return director;
+        }
+
+        [Test]
+        public void JugarConProgreso_AbreLaPantallaYDiceElNivel()
+        {
+            MenuDirector director = DirectorWithProgress(highest: 3);
+
+            Assert.AreEqual(MenuCommand.OpenedPlayChoice, director.Update(Frame(submit: true), 0.016f).Command);
+            Assert.AreEqual(MenuScreen.PlayChoice, director.Screen);
+            Assert.AreEqual(4, director.ContinueLevel);
+        }
+
+        // 📖 El número es parte del ítem: el puntero sobre el "4" elige CONTINUAR.
+        [Test]
+        public void ElPunteroSobreElNumero_EligeContinuar()
+        {
+            MenuDirector director = DirectorWithProgress(highest: 3);
+            director.Update(Frame(submit: true), 0.016f);
+            director.Update(Arrow(Direction.Down), 0.016f);
+            Assert.AreEqual(1, director.Selected);
+
+            MenuStep step = director.Update(Move(12, 54), 0.016f);
+
+            Assert.AreEqual(MenuCommand.SelectionChanged, step.Command);
+            Assert.AreEqual(0, director.Selected);
+        }
     }
 }

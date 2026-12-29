@@ -4,9 +4,9 @@ namespace Vibora.Core
     /// Repositorio de la configuración del jugador. Existe para poder apagarlo en los tests.
     /// </summary>
     /// <remarks>
-    /// 📖 A diferencia de IScoreRepository, acá "no hay nada guardado" no tiene un valor natural:
-    ///    un récord ausente es 0, pero un volumen ausente no es 0 (sería silencio). Por eso TryLoad
-    ///    avisa si encontró algo y el valor por defecto lo decide quien lo llama.
+    /// 📖 "No hay nada guardado" no tiene un valor natural: un volumen ausente no es 0 (sería
+    ///    silencio). Por eso TryLoad avisa si encontró algo y el valor por defecto lo decide quien
+    ///    lo llama.
     /// </remarks>
     public interface ISettingsRepository
     {

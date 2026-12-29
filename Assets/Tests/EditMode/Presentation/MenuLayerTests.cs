@@ -30,7 +30,12 @@ namespace Vibora.Presentation.Tests
         [TearDown]
         public void TearDown() => Object.DestroyImmediate(_palette);
 
-        private void Draw(IMenuView menu, int highScore = 12) => _layer.Draw(_canvas, menu, _board, highScore);
+        // 📖 Jugando LA DONA (nivel 3 de 8), con el 4 ya habilitado: el menú dice "NIVEL 4/8".
+        private static readonly HudInfo Progress = new HudInfo(3, 8, "LA DONA", 4, false);
+
+        private void Draw(IMenuView menu) => Draw(menu, Progress);
+
+        private void Draw(IMenuView menu, in HudInfo hud) => _layer.Draw(_canvas, menu, _board, hud);
 
         private string Text(int column, int row, int length)
         {
@@ -100,13 +105,32 @@ namespace Vibora.Presentation.Tests
         }
 
         [Test]
-        public void MenuPrincipal_HudSoloConRecordYAyuda()
+        public void MenuPrincipal_HudConElNivelMasLejanoYAyuda()
         {
-            Draw(new StubMenuView(MenuScreen.Main), highScore: 12);
+            Draw(new StubMenuView(MenuScreen.Main));
 
-            Assert.AreEqual(" BEST 12 ", Text(37, 0, 9));
-            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(38, 0));
+            // " NIVEL 4/8 " mide 11: (84 - 11) / 2 = 36.
+            Assert.AreEqual(" NIVEL 4/8 ", Text(36, 0, 11));
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(37, 0));
             Assert.AreEqual(" FLECHAS MOVER  ENTER ELEGIR ", Text(27, 26, 29));
+        }
+
+        // Criterio 17: después del final, el menú dice JUEGO COMPLETO.
+        [Test]
+        public void MenuPrincipal_ConLaCampanaCompleta_DiceJuegoCompleto()
+        {
+            Draw(new StubMenuView(MenuScreen.Main), new HudInfo(8, 8, "LA FORTALEZA", 8, campaignCompleted: true));
+
+            Assert.AreEqual("JUEGO COMPLETO", Trimmed(0));
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(_canvas.Width / 2, 0));
+        }
+
+        [Test]
+        public void MenuPrincipal_ConDosCifras_SigueCentrado()
+        {
+            Draw(new StubMenuView(MenuScreen.Main), new HudInfo(1, 12, "X", 10, false));
+
+            Assert.AreEqual("NIVEL 10/12", Trimmed(0));
         }
 
         // ---------------- pausa ----------------
@@ -118,18 +142,132 @@ namespace Vibora.Presentation.Tests
 
             Assert.AreEqual("P A U S A", Text(37, 9, 9));
             Assert.AreEqual("o o @ CONTINUAR", Text(30, 11, 15));
-            Assert.AreEqual("REINICIAR PARTIDA", Text(36, 13, 17));
+            Assert.AreEqual("REINICIAR NIVEL", Text(36, 13, 15));
             Assert.AreEqual("OPCIONES", Text(36, 15, 8));
             Assert.AreEqual("VOLVER AL MENÚ", Text(36, 17, 14));
             Assert.AreEqual('#', _canvas.GlyphAt(26, 19), "el panel de la pausa baja hasta la fila 19");
             Assert.AreEqual("ENTER ELEGIR  ESC CONTINUAR", Trimmed(26));
         }
 
-        // 📖 En la pausa el HUD lo pone el tablero (SCORE y BEST): el menú no lo pisa.
+        // 📖 En la pausa el HUD lo pone el tablero (nivel y manzanas): el menú no lo pisa.
         [Test]
         public void Pausa_NoTocaElHud()
         {
             Draw(new StubMenuView(MenuScreen.Pause));
+
+            Assert.AreEqual(new string('.', 84), Text(0, 0, 84));
+        }
+
+        // ---------------- carteles de nivel (spec de niveles, tarea 12) ----------------
+
+        [Test]
+        public void CartelDeNivel_TituloLineasEItems()
+        {
+            Draw(new StubMenuView(MenuScreen.LevelComplete) { CompletedLevel = 3, NextLevelName = "LA ESCUADRA" });
+
+            Assert.AreEqual("N I V E L   3", Inner(9));
+            Assert.AreEqual("C O M P L E T O", Inner(10));
+            Assert.AreEqual("SIGUE: LA ESCUADRA", Inner(12));
+            Assert.AreEqual("o o @ SEGUIR", Text(30, 15, 12));
+            Assert.AreEqual("VOLVER AL MENÚ", Text(36, 17, 14));
+            Assert.AreEqual("ENTER ELEGIR  ESC MENÚ", Trimmed(26));
+        }
+
+        [Test]
+        public void CartelDeNivel_PanelConElAltoDeLaPausaYBordeDelMarco()
+        {
+            Draw(new StubMenuView(MenuScreen.LevelComplete));
+
+            Assert.AreEqual('#', _canvas.GlyphAt(26, 7));
+            Assert.AreEqual('#', _canvas.GlyphAt(56, 19));
+            Assert.AreEqual(CellKind.Wall, _canvas.KindAt(26, 7), "no es el borde de víbora muerta del cartel de abandonar");
+        }
+
+        [Test]
+        public void CartelDeNivel_ElNombreDelSiguienteVaEnAmarillo()
+        {
+            Draw(new StubMenuView(MenuScreen.LevelComplete) { NextLevelName = "LA ESCUADRA" });
+
+            Assert.AreEqual(CellKind.MenuText, _canvas.KindAt(33, 12), "\"SIGUE:\" en blanco");
+            Assert.AreEqual(CellKind.Hud, _canvas.KindAt(40, 12), "el nombre en amarillo");
+        }
+
+        // 📖 El número va con un espacio entre cifras, como las letras del título.
+        [Test]
+        public void CartelDeNivel_ConDosCifras_LasSepara()
+        {
+            Draw(new StubMenuView(MenuScreen.LevelComplete) { CompletedLevel = 12 });
+
+            Assert.AreEqual("N I V E L   1 2", Inner(9));
+        }
+
+        // 📖 Mientras el panel se abre no hay contenido, igual que en la pausa.
+        [Test]
+        public void CartelDeNivel_AbriendoseNoMuestraElTexto()
+        {
+            Draw(new StubMenuView(MenuScreen.LevelComplete) { PanelOpenness = 0.5f });
+
+            Assert.IsFalse(Trimmed(10).Contains("C O M P L E T O"));
+            Assert.IsFalse(Trimmed(15).Contains("SEGUIR"));
+        }
+
+        [Test]
+        public void CartelDelFinal_TituloLineasEItem()
+        {
+            Draw(new StubMenuView(MenuScreen.CampaignComplete) { LevelCount = 8 });
+
+            Assert.AreEqual("G A N A S T E", Inner(9));
+            Assert.AreEqual("8 DE 8 NIVELES", Inner(11));
+            Assert.AreEqual("GRACIAS POR JUGAR", Inner(12));
+            Assert.AreEqual("o o @ VOLVER AL MENÚ", Text(30, 15, 20));
+            Assert.AreEqual('#', _canvas.GlyphAt(26, 17), "el panel baja hasta la fila 17");
+            Assert.AreEqual("ENTER ELEGIR  ESC MENÚ", Trimmed(26));
+        }
+
+        // ---------------- JUGAR con progreso (spec de niveles, tarea 14) ----------------
+
+        [Test]
+        public void PantallaDeJugar_TituloItemsYAyuda()
+        {
+            Draw(new StubMenuView(MenuScreen.PlayChoice) { ContinueLevel = 4 });
+
+            Assert.AreEqual("J U G A R", Inner(10));
+            Assert.AreEqual("o o @ CONTINUAR · NIVEL 4", Text(30, 12, 25));
+            Assert.AreEqual("DESDE EL NIVEL 1", Inner(14));
+            Assert.AreEqual('#', _canvas.GlyphAt(26, 8), "el panel arranca en la fila 8");
+            Assert.AreEqual('#', _canvas.GlyphAt(26, 16), "y baja hasta la 16");
+            Assert.AreEqual("ENTER ELEGIR  ESC VOLVER", Trimmed(26));
+        }
+
+        // 📖 El número va del color del texto: amarillo elegido, y magenta al confirmar.
+        [Test]
+        public void PantallaDeJugar_ElNumeroVaDelColorDelTexto()
+        {
+            Draw(new StubMenuView(MenuScreen.PlayChoice) { ContinueLevel = 12 });
+
+            Assert.AreEqual("12", Text(54, 12, 2), "dos cifras siguen adentro del panel (borde en 56)");
+            Assert.AreEqual(_canvas.KindAt(36, 12), _canvas.KindAt(54, 12));
+
+            Draw(new StubMenuView(MenuScreen.PlayChoice) { ContinueLevel = 4, ConfirmFlashing = true });
+
+            Assert.AreEqual(CellKind.Ray, _canvas.KindAt(54, 12));
+        }
+
+        // 📖 Se abre desde el menú principal: sin partida detrás y con el nivel más lejano arriba.
+        [Test]
+        public void PantallaDeJugar_SinPartidaDetrasYConElHudDelMenu()
+        {
+            Draw(new StubMenuView(MenuScreen.PlayChoice));
+
+            Assert.AreEqual("NIVEL 4/8", Trimmed(0));
+            Assert.IsFalse(MenuLayout.ShowsBoard(new StubMenuView(MenuScreen.PlayChoice)));
+        }
+
+        // 📖 Detrás queda la partida congelada con su HUD: el cartel no lo pisa.
+        [Test]
+        public void CartelDeNivel_NoTocaElHud()
+        {
+            Draw(new StubMenuView(MenuScreen.LevelComplete));
 
             Assert.AreEqual(new string('.', 84), Text(0, 0, 84));
         }
@@ -180,11 +318,11 @@ namespace Vibora.Presentation.Tests
         }
 
         [Test]
-        public void Opciones_DesdeElMenu_HudSoloConRecord()
+        public void Opciones_DesdeElMenu_HudConElNivelMasLejano()
         {
-            Draw(new StubMenuView(MenuScreen.Options) { OptionsOrigin = MenuScreen.Main }, highScore: 3);
+            Draw(new StubMenuView(MenuScreen.Options) { OptionsOrigin = MenuScreen.Main });
 
-            Assert.AreEqual("BEST 3", Trimmed(0));
+            Assert.AreEqual("NIVEL 4/8", Trimmed(0));
         }
 
         // ---------------- cartel de abandonar ----------------
@@ -197,7 +335,7 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual('x', _canvas.GlyphAt(26, 9));
             Assert.AreEqual(CellKind.SnakeDead, _canvas.KindAt(26, 9));
             Assert.AreEqual('x', _canvas.GlyphAt(56, 18));
-            Assert.AreEqual("¿ABANDONAR LA PARTIDA?", Inner(11));
+            Assert.AreEqual("¿REINICIAR EL NIVEL?", Inner(11));
             Assert.AreEqual("o o @ NO, SEGUIR", Text(30, 14, 16));
             Assert.AreEqual("SÍ, REINICIAR", Text(36, 16, 13));
             Assert.AreEqual("ENTER ELEGIR  ESC CANCELAR", Trimmed(26));
@@ -209,18 +347,19 @@ namespace Vibora.Presentation.Tests
             Draw(new StubMenuView(MenuScreen.ConfirmQuitToMenu));
 
             Assert.AreEqual("SÍ, IR AL MENÚ", Text(36, 16, 14));
+            Assert.AreEqual("¿ABANDONAR LA PARTIDA?", Inner(11), "volver al menú sigue preguntando por la partida");
         }
 
-        [TestCase(5, 12, "SE PIERDEN 5 PUNTOS")]
-        [TestCase(1, 12, "SE PIERDE 1 PUNTO")]
-        [TestCase(0, 12, "SE PIERDEN 0 PUNTOS")]
-        [TestCase(12, 12, "SE PIERDEN 12 PUNTOS")]   // igualar el récord no es superarlo
-        [TestCase(20, 12, "SE PIERDE TU RÉCORD: 20")] // criterio 12
-        public void Cartel_DiceQueSePierde(int score, int highScore, string expected)
+        // 📖 Sin récord, lo que se pierde son las manzanas del nivel (singular con 1).
+        [TestCase(MenuScreen.ConfirmRestart, 4, "SE PIERDEN 4 MANZANAS")]
+        [TestCase(MenuScreen.ConfirmRestart, 1, "SE PIERDE 1 MANZANA")]
+        [TestCase(MenuScreen.ConfirmRestart, 0, "SE PIERDEN 0 MANZANAS")]
+        [TestCase(MenuScreen.ConfirmQuitToMenu, 12, "SE PIERDEN 12 MANZANAS")]
+        public void Cartel_DiceCuantasManzanasSePierden(MenuScreen screen, int apples, string expected)
         {
-            _board.Score = score;
+            _board.Score = apples;
 
-            Draw(new StubMenuView(MenuScreen.ConfirmRestart), highScore);
+            Draw(new StubMenuView(screen));
 
             Assert.AreEqual(expected, Inner(12));
             Assert.AreEqual(CellKind.Hud, _canvas.KindAt(_canvas.Width / 2, 12));
@@ -248,7 +387,7 @@ namespace Vibora.Presentation.Tests
             var canvas = new AsciiCanvas(20, 10);
             var layer = new MenuLayer(new MenuLayout(canvas.Width, canvas.Height), _palette);
 
-            Assert.DoesNotThrow(() => layer.Draw(canvas, new StubMenuView(screen) { VolumeLevel = 10 }, _board, 99999));
+            Assert.DoesNotThrow(() => layer.Draw(canvas, new StubMenuView(screen) { VolumeLevel = 10 }, _board, new HudInfo(99, 99, "ABCDEFGHIJKLMN", 99, false)));
         }
 
         [Test]
@@ -257,7 +396,7 @@ namespace Vibora.Presentation.Tests
             var canvas = new AsciiCanvas(100, 31);
             var layer = new MenuLayer(new MenuLayout(canvas.Width, canvas.Height), _palette);
 
-            layer.Draw(canvas, new StubMenuView(MenuScreen.Main), _board, 0);
+            layer.Draw(canvas, new StubMenuView(MenuScreen.Main), _board, Progress);
 
             Assert.AreEqual('#', canvas.GlyphAt(26 + 8, 7 + 2));
             Assert.AreEqual('@', canvas.GlyphAt(34 + 8, 12 + 2));
@@ -509,24 +648,41 @@ namespace Vibora.Presentation.Tests
 
         // 📖 Lo último que muestra la intro tiene que ser idéntico al menú armado: si no, al
         //    terminar se vería un salto.
-        [Test]
-        public void Intro_AlTerminar_EsIgualAlMenuArmado()
+        // 📖 46 es el tablero del juego desde el cuadro de 96×27 (tarea 0 de la spec de niveles);
+        //    40 es el de 84×27, con el que se armaron los menús.
+        [TestCase(40)]
+        [TestCase(46)]
+        public void Intro_AlTerminar_EsIgualAlMenuArmado(int boardWidth)
         {
-            var intro = new IntroTimeline(IntroTimings(), 42, 27);
-            intro.Start();
+            AssertIntroEndsLikeBuiltMenu(boardWidth, intro => intro.Start());
+        }
+
+        /// <summary>
+        /// Arma un cuadro del tamaño del tablero, salta la intro hasta el final y la compara con
+        /// el menú armado, carácter por carácter.
+        /// </summary>
+        private void AssertIntroEndsLikeBuiltMenu(int boardWidth, System.Action<IntroTimeline> start)
+        {
+            var board = new BoardLayer(new GridModel(boardWidth, 25), _palette, drawBorder: true);
+            var layout = new MenuLayout(board.Columns, board.Rows);
+            var layer = new MenuLayer(layout, _palette);
+
+            var intro = new IntroTimeline(IntroTimings(), layout);
+            start(intro);
             intro.Skip();
-            Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
+            var actual = new AsciiCanvas(board.Columns, board.Rows);
+            layer.Draw(actual, new StubMenuView(MenuScreen.Main) { Intro = intro }, _board, Progress);
 
-            var expected = new AsciiCanvas(_canvas.Width, _canvas.Height);
-            new BoardLayer(new GridModel(40, 25), _palette, drawBorder: true).DrawEmpty(expected);
-            _layer.Draw(expected, new StubMenuView(MenuScreen.Main), _board, 12);
+            var expected = new AsciiCanvas(board.Columns, board.Rows);
+            board.DrawEmpty(expected);
+            layer.Draw(expected, new StubMenuView(MenuScreen.Main), _board, Progress);
 
-            for (int row = 0; row < _canvas.Height; row++)
+            for (int row = 0; row < expected.Height; row++)
             {
-                for (int column = 0; column < _canvas.Width; column++)
+                for (int column = 0; column < expected.Width; column++)
                 {
-                    Assert.AreEqual(expected.GlyphAt(column, row), _canvas.GlyphAt(column, row), $"glifo en ({column}, {row})");
-                    Assert.AreEqual(expected.KindAt(column, row), _canvas.KindAt(column, row), $"color en ({column}, {row})");
+                    Assert.AreEqual(expected.GlyphAt(column, row), actual.GlyphAt(column, row), $"glifo en ({column}, {row})");
+                    Assert.AreEqual(expected.KindAt(column, row), actual.KindAt(column, row), $"color en ({column}, {row})");
                 }
             }
         }
@@ -542,7 +698,7 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual('#', _canvas.GlyphAt(40, 12), "la línea crece desde el centro, en la fila del medio");
             Assert.AreEqual('.', _canvas.GlyphAt(26, 12), "todavía no llegó al ancho del panel");
             Assert.AreEqual('.', _canvas.GlyphAt(26, 7), "todavía no hay bordes");
-            StringAssert.DoesNotContain("BEST", Text(0, 0, _canvas.Width));
+            StringAssert.DoesNotContain("NIVEL", Text(0, 0, _canvas.Width));
             StringAssert.DoesNotContain("FLECHAS", Text(0, 26, _canvas.Width));
         }
 
@@ -610,7 +766,7 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual("OPCIONES", Text(36, 14, 8));
             Assert.AreEqual(CellKind.Ray, _canvas.KindAt(36, 14), "recién revelado: magenta");
             Assert.AreEqual("", Inner(16), "SALIR todavía no");
-            StringAssert.DoesNotContain("BEST", Text(0, 0, _canvas.Width));
+            StringAssert.DoesNotContain("NIVEL", Text(0, 0, _canvas.Width));
 
             intro.Reveals[(int)IntroPart.Cursor] = IntroReveal.Shown;
             intro.Reveals[(int)IntroPart.Hud] = IntroReveal.Flashing;
@@ -619,7 +775,7 @@ namespace Vibora.Presentation.Tests
 
             Assert.AreEqual("o o @ JUGAR", Text(30, 12, 11));
             Assert.AreEqual(CellKind.Hud, _canvas.KindAt(36, 12));
-            StringAssert.Contains("BEST 12", Text(0, 0, _canvas.Width));
+            StringAssert.Contains("NIVEL 4/8", Text(0, 0, _canvas.Width));
             Assert.AreEqual(CellKind.Ray, _canvas.KindAt(_canvas.Width / 2, 0), "el HUD recién revelado es magenta");
             StringAssert.DoesNotContain("FLECHAS", Text(0, 26, _canvas.Width), "la ayuda es lo último");
         }
@@ -627,12 +783,12 @@ namespace Vibora.Presentation.Tests
         // ---------------- intro corta (tarea 18) ----------------
 
         [Test]
-        public void IntroCorta_LaPartidaSigueDetras_YElHudDiceSoloElRecord()
+        public void IntroCorta_LaPartidaSigueDetras_YElHudDiceElNivelMasLejano()
         {
             // 📖 El canvas de prueba hace de tablero: una víbora en el interior y el HUD de la
             //    partida en el marco de arriba.
             _canvas.Put(20, 5, 'o', CellKind.SnakeBody);
-            _canvas.PutText(30, 0, "SCORE 5", CellKind.Hud);
+            _canvas.PutText(24, 0, "LA DONA  MANZANAS 5/12", CellKind.Hud);
 
             Draw(new StubMenuView(MenuScreen.Main) { Intro = ShortIntroOverGame() });
 
@@ -641,8 +797,8 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual('.', _canvas.GlyphAt(40, 12), "sin panel del menú todavía");
 
             string hud = Text(0, 0, _canvas.Width);
-            StringAssert.DoesNotContain("SCORE", hud, "el marco de arriba se repinta");
-            StringAssert.Contains(" BEST 12 ", hud, "el HUD dice solo el récord desde el primer cuadro");
+            StringAssert.DoesNotContain("MANZANAS", hud, "el marco de arriba se repinta");
+            StringAssert.Contains(" NIVEL 4/8 ", hud, "el HUD del menú desde el primer cuadro");
             StringAssert.DoesNotContain("ENTER", Text(0, 26, _canvas.Width), "la ayuda todavía no");
         }
 
@@ -680,26 +836,11 @@ namespace Vibora.Presentation.Tests
                 StringAssert.DoesNotContain("x", Text(2, row, _canvas.Width - 4), $"fila {row}");
         }
 
-        [Test]
-        public void IntroCorta_AlTerminar_EsIgualAlMenuArmado()
+        [TestCase(40)]
+        [TestCase(46)]
+        public void IntroCorta_AlTerminar_EsIgualAlMenuArmado(int boardWidth)
         {
-            var intro = new IntroTimeline(IntroTimings(), 42, 27);
-            intro.StartShort(MenuScreen.ConfirmQuitToMenu);
-            intro.Skip();
-            Draw(new StubMenuView(MenuScreen.Main) { Intro = intro });
-
-            var expected = new AsciiCanvas(_canvas.Width, _canvas.Height);
-            new BoardLayer(new GridModel(40, 25), _palette, drawBorder: true).DrawEmpty(expected);
-            _layer.Draw(expected, new StubMenuView(MenuScreen.Main), _board, 12);
-
-            for (int row = 0; row < _canvas.Height; row++)
-            {
-                for (int column = 0; column < _canvas.Width; column++)
-                {
-                    Assert.AreEqual(expected.GlyphAt(column, row), _canvas.GlyphAt(column, row), $"glifo en ({column}, {row})");
-                    Assert.AreEqual(expected.KindAt(column, row), _canvas.KindAt(column, row), $"color en ({column}, {row})");
-                }
-            }
+            AssertIntroEndsLikeBuiltMenu(boardWidth, intro => intro.StartShort(MenuScreen.ConfirmQuitToMenu));
         }
     }
 }

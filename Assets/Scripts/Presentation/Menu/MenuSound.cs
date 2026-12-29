@@ -50,5 +50,17 @@ namespace Vibora.Presentation
 
         /// <summary>Intro: la víbora del título se come la manzana (el de comer, 880 Hz).</summary>
         IntroEat,
+
+        // ---- Niveles (docs/specs/sistema-de-niveles.md, "Celebración" y "Barrido") ----
+        // 📖 El tic del barrido es IntroFrameTick: la spec pide el mismo de 1760 Hz.
+
+        /// <summary>La ola de la celebración: arpegio de 660, 880 y 1320 Hz.</summary>
+        LevelCompleteArpeggio,
+
+        /// <summary>Destella la primera manzana del nivel nuevo: un blip de 660 Hz.</summary>
+        LevelFirstFood,
+
+        /// <summary>El final de la campaña: arpegio de 523, 659, 784, 1047 y 1319 Hz.</summary>
+        FinaleArpeggio,
     }
 }

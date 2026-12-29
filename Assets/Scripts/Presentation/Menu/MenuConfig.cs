@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Vibora.Presentation
 {
@@ -144,8 +145,36 @@ namespace Vibora.Presentation
         [Tooltip("Escape ignorado después de volver de un subpanel.")]
         [SerializeField, Range(0, 400)] private int _escapeIgnoreAfterSubpanelMs = 200;
 
-        [Tooltip("Escape ignorado después de morir.")]
-        [SerializeField, Range(0, 800)] private int _escapeIgnoreAfterDeathMs = 300;
+        // 📖 Antes bloqueaba solo Escape (_escapeIgnoreAfterDeathMs). FormerlySerializedAs
+        //    conserva el valor ya ajustado en MenuConfig.asset.
+        [Tooltip("Enter y Escape ignorados después de morir: la muerte se ve y un Enter apretado al chocar no reinicia.")]
+        [FormerlySerializedAs("_escapeIgnoreAfterDeathMs")]
+        [SerializeField, Range(0, 800)] private int _deathInputLockMs = 300;
+
+        [Header("Niveles (ms)")]
+        [Tooltip("Al comer la última manzana, todo queda quieto (salvo el rayo) antes de la ola.")]
+        [SerializeField, Range(0, 400)] private int _levelCompleteFreezeMs = 200;
+
+        [Tooltip("La ola de la celebración: lo que tarda en pasar de un segmento de la víbora al siguiente.")]
+        [SerializeField, Range(20, 60)] private int _waveSegmentMs = 40;
+
+        [Tooltip("La ola dura como mucho esto, aunque la víbora sea larga.")]
+        [SerializeField, Range(300, 1000)] private int _waveMaxMs = 600;
+
+        [Tooltip("El barrido diagonal que construye el nivel siguiente.")]
+        [SerializeField, Range(200, 800)] private int _levelSweepMs = 400;
+
+        [Tooltip("Parpadeos de la cabeza al aparecer en el nivel nuevo, antes del cuerpo. 0 = aparece de una.")]
+        [SerializeField, Range(0, 4)] private int _headAppearBlinks = 2;
+
+        [Tooltip("Cada parpadeo de la cabeza: mitad prendida, mitad apagada.")]
+        [SerializeField, Range(40, 150)] private int _headAppearBlinkMs = 80;
+
+        [Tooltip("La onda del final: lo que tarda en avanzar una celda del piso.")]
+        [SerializeField, Range(8, 30)] private int _finaleRippleCellMs = 15;
+
+        [Tooltip("Al abrirse el cartel de nivel completado, Enter no responde: menos saltos al nivel siguiente por apretar sin querer.")]
+        [SerializeField, Range(0, 500)] private int _levelEndConfirmLockMs = 250;
 
         [Header("Sonido (ms)")]
         [Tooltip("Intervalo mínimo entre dos veces el mismo sonido.")]
@@ -218,7 +247,16 @@ namespace Vibora.Presentation
                 HeadBlinkPeriod = _headBlinkPeriodMs * MsToSeconds,
                 HeadBlinkOnFraction = _headBlinkOnPercent / 100f,
                 EscapeIgnoreAfterSubpanel = _escapeIgnoreAfterSubpanelMs * MsToSeconds,
-                EscapeIgnoreAfterDeath = _escapeIgnoreAfterDeathMs * MsToSeconds,
+                DeathInputLock = _deathInputLockMs * MsToSeconds,
+
+                LevelCompleteFreeze = _levelCompleteFreezeMs * animation,
+                WaveSegment = _waveSegmentMs * animation,
+                WaveMax = _waveMaxMs * animation,
+                LevelSweep = _levelSweepMs * animation,
+                HeadAppearBlinks = _headAppearBlinks,
+                HeadAppearBlink = _headAppearBlinkMs * animation,
+                FinaleRippleCell = _finaleRippleCellMs * animation,
+                LevelEndConfirmLock = _levelEndConfirmLockMs * MsToSeconds,
 
                 SameSoundMinInterval = _sameSoundMinIntervalMs * MsToSeconds,
                 VolumeTestMinInterval = _volumeTestMinIntervalMs * MsToSeconds

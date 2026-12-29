@@ -157,6 +157,75 @@ namespace Vibora.Core.Tests
             Assert.IsTrue(snake.Occupies(new GridPos(7, 5)), "la cola sigue en su lugar");
         }
 
+        // ---------- celdas que no se pisan (niveles, tarea 1) ----------
+
+        // El hueco de WithHole ocupa (2,2) y (3,2).
+        [TestCase(2, 1, Direction.Down)]    // entrando desde arriba
+        [TestCase(3, 3, Direction.Up)]      // desde abajo
+        [TestCase(1, 2, Direction.Right)]   // desde la izquierda
+        [TestCase(4, 2, Direction.Left)]    // desde la derecha
+        public void UnHuecoInterior_DevuelveHitWall(int x, int y, Direction direction)
+        {
+            var start = new GridPos(x, y);
+            var snake = new SnakeModel(TestMaps.WithHole(), start, direction, 1);
+
+            Assert.AreEqual(StepOutcome.HitWall, snake.TryAdvance(direction, grow: false));
+            Assert.AreEqual(start, snake.Head, "la víbora no se movió");
+        }
+
+        [Test]
+        public void ElContornoDeUnaL_DevuelveHitWall()
+        {
+            // Cabeza en la esquina de la L mirando a la derecha: al subir pega contra el '#'.
+            var snake = new SnakeModel(TestMaps.L(), new GridPos(1, 4), Direction.Right, 2);
+
+            Assert.AreEqual(StepOutcome.HitWall, snake.TryAdvance(Direction.Up, grow: false));
+            Assert.AreEqual(StepOutcome.Moved, snake.TryAdvance(Direction.Right, grow: false), "por el piso sigue");
+        }
+
+        [Test]
+        public void Nace_EnUnaCeldaQueNoSePisa_Explota()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => new SnakeModel(TestMaps.WithHole(), new GridPos(2, 2), Direction.Right, 1));
+        }
+
+        [Test]
+        public void Nace_ConElCuerpoSobreUnHueco_Explota()
+        {
+            // Cabeza en (5,2) mirando a la derecha: el cuerpo de 3 pisa (4,2) y (3,2), el hueco.
+            Assert.Throws<ArgumentException>(
+                () => new SnakeModel(TestMaps.WithHole(), new GridPos(5, 2), Direction.Right, 3));
+        }
+
+        [Test]
+        public void Capacity_EsLaCantidadDeCeldasQueSePisan()
+        {
+            var snake = new SnakeModel(TestMaps.L(), new GridPos(0, 0), Direction.Up, 1);
+
+            Assert.AreEqual(8, snake.Capacity);
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => new SnakeModel(TestMaps.L(), new GridPos(0, 0), Direction.Up, 9), "no entra un largo de 9");
+        }
+
+        [Test]
+        public void LlenarUnaL_NoRompeElBufferCircular()
+        {
+            // Recorre la L entera comiendo siempre: baja por el palo y dobla por el pie.
+            var snake = new SnakeModel(TestMaps.L(), new GridPos(0, 0), Direction.Down, 1);
+
+            for (int step = 0; step < 4; step++)
+                Assert.AreEqual(StepOutcome.Moved, snake.TryAdvance(Direction.Down, grow: true), $"bajando, paso {step}");
+
+            for (int step = 0; step < 3; step++)
+                Assert.AreEqual(StepOutcome.Moved, snake.TryAdvance(Direction.Right, grow: true), $"por el pie, paso {step}");
+
+            Assert.AreEqual(8, snake.Length);
+            Assert.AreEqual(snake.Capacity, snake.Length, "la víbora llena la L");
+            Assert.AreEqual(new GridPos(0, 0), snake.GetSegment(7), "la cola quedó en la punta del palo");
+            Assert.AreEqual(StepOutcome.HitWall, snake.TryAdvance(Direction.Right, grow: false));
+        }
+
         // ---------- morderse ----------
 
         [Test]

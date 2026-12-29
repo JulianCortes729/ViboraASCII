@@ -548,5 +548,273 @@ namespace Vibora.Core.Tests
         {
             Assert.IsFalse(_flow.CanSubmit);
         }
+
+        // ---------------- carteles de nivel (spec de niveles, tarea 12) ----------------
+
+        [Test]
+        public void CartelDeNivel_AbreConSeguirElegido()
+        {
+            _flow.OpenLevelComplete();
+
+            Assert.AreEqual(MenuScreen.LevelComplete, _flow.Screen);
+            Assert.AreEqual(MenuItem.NextLevel, _flow.SelectedItem);
+            Assert.AreEqual(2, _flow.ItemCount);
+        }
+
+        [Test]
+        public void CartelDeNivel_SeguirPideElNivelSiguiente()
+        {
+            _flow.OpenLevelComplete();
+
+            Assert.AreEqual(MenuCommand.NextLevel, _flow.Submit());
+            Assert.AreEqual(MenuScreen.LevelComplete, _flow.Screen, "el menú lo cierra quien aplica el comando");
+        }
+
+        // 📖 El progreso ya se guardó al ganar: volver al menú no tiene nada que perder.
+        [Test]
+        public void CartelDeNivel_VolverAlMenuNoPreguntaNada()
+        {
+            _flow.OpenLevelComplete();
+            _flow.Navigate(Direction.Down);
+
+            Assert.AreEqual(MenuItem.QuitToMenu, _flow.SelectedItem);
+            Assert.AreEqual(MenuCommand.QuitToMainMenu, _flow.Submit());
+            Assert.AreEqual(MenuScreen.LevelComplete, _flow.Screen, "no abre el cartel de abandonar");
+        }
+
+        [Test]
+        public void CartelDeNivel_EscapeVaAlMenu()
+        {
+            _flow.OpenLevelComplete();
+
+            Assert.AreEqual(MenuCommand.QuitToMainMenu, _flow.Cancel());
+        }
+
+        [Test]
+        public void CartelDeNivel_LasFlechasDanLaVuelta()
+        {
+            _flow.OpenLevelComplete();
+
+            Assert.AreEqual(MenuCommand.SelectionChanged, _flow.Navigate(Direction.Up));
+            Assert.AreEqual(MenuItem.QuitToMenu, _flow.SelectedItem);
+        }
+
+        [Test]
+        public void CartelDeNivel_IzquierdaYDerechaNoHacenNada()
+        {
+            _flow.OpenLevelComplete();
+
+            Assert.AreEqual(MenuCommand.None, _flow.Navigate(Direction.Right));
+            Assert.AreEqual(MenuItem.NextLevel, _flow.SelectedItem);
+        }
+
+        [Test]
+        public void CartelDelFinal_SoloTieneVolverAlMenu()
+        {
+            _flow.OpenCampaignComplete();
+
+            Assert.AreEqual(MenuScreen.CampaignComplete, _flow.Screen);
+            Assert.AreEqual(1, _flow.ItemCount);
+            Assert.AreEqual(MenuItem.QuitToMenu, _flow.SelectedItem);
+            Assert.AreEqual(MenuCommand.QuitToMainMenu, _flow.Submit());
+        }
+
+        // 📖 Con un solo ítem, una flecha no mueve nada y no tiene que sonar.
+        [Test]
+        public void CartelDelFinal_LasFlechasNoHacenNada()
+        {
+            _flow.OpenCampaignComplete();
+
+            Assert.AreEqual(MenuCommand.None, _flow.Navigate(Direction.Down));
+            Assert.AreEqual(MenuCommand.None, _flow.Navigate(Direction.Up));
+            Assert.AreEqual(0, _flow.Selected);
+        }
+
+        [Test]
+        public void CartelDelFinal_EscapeVaAlMenu()
+        {
+            _flow.OpenCampaignComplete();
+
+            Assert.AreEqual(MenuCommand.QuitToMainMenu, _flow.Cancel());
+        }
+
+        // 📖 VOLVER AL MENÚ de la pausa sigue preguntando: ahí sí se pierde la partida.
+        [Test]
+        public void VolverAlMenuDeLaPausa_SigueAbriendoElCartel()
+        {
+            _flow.OpenPause();
+            _flow.SelectAt(3);
+
+            Assert.AreEqual(MenuCommand.OpenedConfirm, _flow.Submit());
+            Assert.AreEqual(MenuScreen.ConfirmQuitToMenu, _flow.Screen);
+        }
+
+        [TestCase(MenuScreen.LevelComplete, true)]
+        [TestCase(MenuScreen.CampaignComplete, true)]
+        [TestCase(MenuScreen.Pause, false)]
+        [TestCase(MenuScreen.Main, false)]
+        [TestCase(MenuScreen.None, false)]
+        public void IsLevelEnd_SoloLosCartelesDeNivel(MenuScreen screen, bool expected)
+        {
+            Assert.AreEqual(expected, MenuFlow.IsLevelEnd(screen));
+        }
+
+        // ---------------- JUGAR con progreso (spec de niveles, tarea 14) ----------------
+
+        /// <summary>Progreso guardado en memoria: nunca escribe a disco.</summary>
+        private sealed class MemoryProgressRepository : IProgressRepository
+        {
+            private readonly LevelProgress _stored;
+
+            public MemoryProgressRepository(int highest, bool completed = false) => _stored = new LevelProgress(highest, completed);
+
+            public int SaveCount { get; private set; }
+
+            public bool TryLoad(out LevelProgress progress)
+            {
+                progress = _stored;
+                return true;
+            }
+
+            public void Save(LevelProgress progress) => SaveCount++;
+        }
+
+        /// <summary>Una campaña de 8 niveles con el más lejano en <paramref name="highest"/> (desde 0).</summary>
+        private static LevelProgression Campaign(int highest, bool completed = false)
+            => Campaign(new MemoryProgressRepository(highest, completed));
+
+        private static LevelProgression Campaign(MemoryProgressRepository repository)
+        {
+            var levels = new System.Collections.Generic.List<LevelDefinition>(8);
+            for (int i = 0; i < 8; i++)
+            {
+                Assert.IsTrue(LevelMapParser.TryParse("@.......", out LevelMap? map, new System.Collections.Generic.List<string>()));
+                levels.Add(new LevelDefinition($"N{i + 1}", map!, Direction.Right, 1, 1, new SpeedCurve(8f, 0f, 8f)));
+            }
+
+            return new LevelProgression(levels, repository);
+        }
+
+        private MenuFlow FlowWithProgress(int highest, bool completed = false)
+        {
+            var flow = new MenuFlow(new SfxVolume(new MemorySettingsRepository(), 7), Campaign(highest, completed));
+            flow.OpenMain();
+            return flow;
+        }
+
+        [TestCase(MenuScreen.PlayChoice, new[] { MenuItem.ContinueLevel, MenuItem.FromFirstLevel })]
+        [TestCase(MenuScreen.LevelComplete, new[] { MenuItem.NextLevel, MenuItem.QuitToMenu })]
+        public void LasPantallasDeNivel_TienenSusItemsEnOrden(MenuScreen screen, MenuItem[] expected)
+        {
+            CadaPantalla_TieneSusItemsEnOrden(screen, expected);
+        }
+
+        // 📖 Criterio 18, primera mitad: con highest 0 no hay nada que elegir.
+        [Test]
+        public void JugarSinProgreso_ArrancaDirecto()
+        {
+            MenuFlow flow = FlowWithProgress(highest: 0);
+
+            Assert.AreEqual(0, flow.ContinueLevel);
+            Assert.AreEqual(MenuCommand.StartGame, flow.Submit());
+            Assert.AreEqual(MenuScreen.Main, flow.Screen, "no abre ninguna pantalla");
+        }
+
+        [Test]
+        public void JugarSinProgresion_ArrancaDirecto()
+        {
+            _flow.OpenMain();
+
+            Assert.AreEqual(0, _flow.ContinueLevel);
+            Assert.AreEqual(MenuCommand.StartGame, _flow.Submit());
+        }
+
+        // 📖 Criterio 18: con highest 3, JUGAR pregunta, con CONTINUAR · NIVEL 4 elegido.
+        [Test]
+        public void JugarConProgreso_AbreLaPantallaConContinuarElegido()
+        {
+            MenuFlow flow = FlowWithProgress(highest: 3);
+
+            Assert.AreEqual(MenuCommand.OpenedPlayChoice, flow.Submit());
+            Assert.AreEqual(MenuScreen.PlayChoice, flow.Screen);
+            Assert.AreEqual(MenuItem.ContinueLevel, flow.SelectedItem);
+            Assert.AreEqual(4, flow.ContinueLevel, "CONTINUAR · NIVEL 4");
+        }
+
+        [Test]
+        public void Continuar_ArrancaElMasLejano()
+        {
+            MenuFlow flow = FlowWithProgress(highest: 3);
+            flow.Submit();
+
+            Assert.AreEqual(MenuCommand.StartGame, flow.Submit());
+        }
+
+        [Test]
+        public void DesdeElNivel1_PideEmpezarDelPrimero()
+        {
+            MenuFlow flow = FlowWithProgress(highest: 3);
+            flow.Submit();
+            flow.Navigate(Direction.Down);
+
+            Assert.AreEqual(MenuItem.FromFirstLevel, flow.SelectedItem);
+            Assert.AreEqual(MenuCommand.StartFromFirstLevel, flow.Submit());
+        }
+
+        // 📖 Criterio 18, segunda mitad: Escape vuelve con JUGAR elegido.
+        [Test]
+        public void EscapeEnLaPantallaDeJugar_VuelveConJugarElegido()
+        {
+            MenuFlow flow = FlowWithProgress(highest: 3);
+            flow.Submit();
+            flow.Navigate(Direction.Down);
+
+            Assert.AreEqual(MenuCommand.WentBack, flow.Cancel());
+            Assert.AreEqual(MenuScreen.Main, flow.Screen);
+            Assert.AreEqual(MenuItem.Play, flow.SelectedItem);
+        }
+
+        [Test]
+        public void LasFlechasEnLaPantallaDeJugar_DanLaVuelta()
+        {
+            MenuFlow flow = FlowWithProgress(highest: 3);
+            flow.Submit();
+
+            Assert.AreEqual(MenuCommand.SelectionChanged, flow.Navigate(Direction.Up));
+            Assert.AreEqual(MenuItem.FromFirstLevel, flow.SelectedItem);
+            Assert.AreEqual(MenuCommand.None, flow.Navigate(Direction.Right), "izquierda y derecha no hacen nada");
+        }
+
+        // 📖 Con la campaña completa, el más lejano es el último: CONTINUAR · NIVEL 8.
+        [Test]
+        public void ConLaCampanaCompleta_ContinuarEsElUltimo()
+        {
+            MenuFlow flow = FlowWithProgress(highest: 7, completed: true);
+
+            Assert.AreEqual(MenuCommand.OpenedPlayChoice, flow.Submit());
+            Assert.AreEqual(8, flow.ContinueLevel);
+        }
+
+        // 📖 Criterio 19: DESDE EL NIVEL 1 no borra nada. Completar el 1 deja highest en 3 y no escribe.
+        [Test]
+        public void DesdeElNivel1_CompletarElPrimero_NoBajaElProgreso()
+        {
+            var repository = new MemoryProgressRepository(highest: 3);
+            LevelProgression progression = Campaign(repository);
+            var flow = new MenuFlow(new SfxVolume(new MemorySettingsRepository(), 7), progression);
+            flow.OpenMain();
+            flow.Submit();
+            flow.Navigate(Direction.Down);
+            Assert.AreEqual(MenuCommand.StartFromFirstLevel, flow.Submit());
+
+            // Lo que hace el bootstrap con StartFromFirstLevel.
+            progression.Select(0);
+            LevelAdvance advance = progression.CompleteCurrent();
+
+            Assert.AreEqual(3, progression.Highest);
+            Assert.AreEqual(0, repository.SaveCount);
+            Assert.AreEqual(1, advance.NextLevel, "sigue con el 2");
+            Assert.AreEqual(4, flow.ContinueLevel, "CONTINUAR sigue ofreciendo el 4");
+        }
     }
 }
