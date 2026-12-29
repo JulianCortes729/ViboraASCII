@@ -21,7 +21,31 @@ namespace Vibora.Presentation
         Ray = 7,
 
         /// <summary>El texto de los menús que no está elegido. El elegido usa <see cref="Hud"/>.</summary>
-        MenuText = 8
+        MenuText = 8,
+
+        // 📖 Los efectos de comer (docs/specs/recoleccion-de-manzanas.md). Van al final: los
+        //    valores de arriba no cambian.
+
+        /// <summary>El anillo de comer, cerca de donde se comió la manzana.</summary>
+        EatRingNear = 9,
+
+        /// <summary>El anillo de comer, a media distancia.</summary>
+        EatRingMid = 10,
+
+        /// <summary>El anillo de comer, por apagarse.</summary>
+        EatRingFar = 11,
+
+        /// <summary>El bocado ya digerido. Sin digerir se dibuja como <see cref="Food"/>.</summary>
+        EatDigest = 12,
+
+        /// <summary>La cabeza en el instante en que come.</summary>
+        EatHead = 13,
+
+        /// <summary>La manzana nueva, primer paso de su aparición.</summary>
+        FoodSeed = 14,
+
+        /// <summary>La manzana nueva, segundo paso. Después es <see cref="Food"/>.</summary>
+        FoodSprout = 15
     }
 
     /// <summary>Un carácter y su color.</summary>
@@ -66,6 +90,22 @@ namespace Vibora.Presentation
         // 📖 El glifo no se usa: las letras salen de los textos del menú. Solo importa el color.
         [SerializeField] private GlyphStyle _menuText = new GlyphStyle(" ", Color.white);
 
+        [Header("Comer una manzana")]
+        [Tooltip("Los anillos que se abren donde se comió: cerca, a media distancia y lejos.")]
+        [SerializeField] private GlyphStyle _eatRingNear = new GlyphStyle("o", new Color(1.00f, 0.05f, 0.00f));
+        [SerializeField] private GlyphStyle _eatRingMid = new GlyphStyle("°", new Color(1.00f, 0.45f, 0.20f));
+        [SerializeField] private GlyphStyle _eatRingFar = new GlyphStyle("·", new Color(0.45f, 0.08f, 0.05f));
+
+        [Tooltip("El bocado que baja por el cuerpo, ya digerido. Antes se ve como la manzana.")]
+        [SerializeField] private GlyphStyle _eatDigest = new GlyphStyle("O", new Color(0.70f, 1.00f, 0.50f));
+
+        [Tooltip("La cabeza en el instante en que come.")]
+        [SerializeField] private GlyphStyle _eatHead = new GlyphStyle("@", new Color(1.00f, 0.05f, 0.00f));
+
+        [Tooltip("La manzana nueva al aparecer: primero la semilla, después el brote.")]
+        [SerializeField] private GlyphStyle _foodSeed = new GlyphStyle("·", new Color(1.00f, 0.05f, 0.00f));
+        [SerializeField] private GlyphStyle _foodSprout = new GlyphStyle("+", new Color(1.00f, 0.05f, 0.00f));
+
         /// <summary>Cuántos <see cref="CellKind"/> hay. Sirve para dimensionar tablas indexadas por tipo.</summary>
         // 📖 Se calcula del enum y no se escribe a mano: antes era un 8 fijo, y agregar un
         //    tipo sin actualizarlo rompía el cache. Ahora no hay número que olvidarse.
@@ -100,6 +140,13 @@ namespace Vibora.Presentation
             CellKind.Hud => _hud,
             CellKind.Ray => _ray,
             CellKind.MenuText => _menuText,
+            CellKind.EatRingNear => _eatRingNear,
+            CellKind.EatRingMid => _eatRingMid,
+            CellKind.EatRingFar => _eatRingFar,
+            CellKind.EatDigest => _eatDigest,
+            CellKind.EatHead => _eatHead,
+            CellKind.FoodSeed => _foodSeed,
+            CellKind.FoodSprout => _foodSprout,
             _ => _empty
         };
 
