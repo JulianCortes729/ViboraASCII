@@ -1,6 +1,6 @@
 # Recolección de manzanas
 
-- Estado: en construcción (aprobada el 2026-12-29)
+- Estado: terminada el 2026-12-29 (aprobada el mismo día)
 - Fecha: 2026-12-28
 - Motor: Unity 6000.5.7f1
 
@@ -211,6 +211,7 @@ Todo con aritmética sobre structs y sin basura (🔴GC). Con efectos vivos se r
    **Segundo ajuste (2026-12-29):** el destello del contador (amarillo a blanco, 150 ms) y el de la manzana nueva (`·` y `+`, 120 ms) no se percibían. El contador ahora cambia de color junto con su texto y lleva corchetes, 600 ms; sobre la manzana nueva se cierra un anillo y ella destella en amarillo, 500 ms. Textos de hasta 5.056 caracteres. 1191 de 1191, golden idéntico.
    **Tercer ajuste (2026-12-29), a pedido:** el anillo de comer pasa a tres magentas distintos y el de la manzana nueva, que conserva sus rojos con colores propios en la paleta, baja de 4 a 2 celdas. 1195 de 1195, golden idéntico.
 7. **Build y cierre:** Development Build con el Profiler (criterio 17), playtest (14 a 16 y 18), y actualizar `docs/mapa.md`, la deuda del rayo en `BoardLayer` y las decisiones de `CLAUDE.md`: la del rayo de comer en la pausa pasa a ser la de los efectos de comer.
+   **Hecha (2026-12-29):** Development Build sin errores ni avisos (170 MB) y documentos al día. Criterio 17 cumplido con la captura del Profiler: tres comidas y 0 B en todos los cuadros de juego (detalle en `docs/mapa.md`). Playtest de cierre aprobado por el desarrollador (14 a 16 y 18).
 
 ## Riesgos
 
