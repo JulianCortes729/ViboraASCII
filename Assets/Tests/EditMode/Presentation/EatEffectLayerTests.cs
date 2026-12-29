@@ -107,7 +107,8 @@ namespace Vibora.Presentation.Tests
         public void ElAnillo_PintaSoloElPisoLibre(int originX, int originY)
         {
             var origin = new GridPos(originX, originY);
-            Compose(Eaten(OnlyRing(), 0.2f, origin));
+            EatEffect eat = Eaten(OnlyRing(), 0.2f, origin);
+            Compose(eat);
             int painted = 0;
 
             for (int row = 0; row < Rows; row++)
@@ -115,13 +116,13 @@ namespace Vibora.Presentation.Tests
                 for (int column = 0; column < Columns; column++)
                 {
                     var cell = new GridPos((int)Math.Floor((column - 34) / 2f), row - 9);
-                    bool inRing = Math.Abs(cell.X - origin.X) + Math.Abs(cell.Y - origin.Y) == 3;
+                    float heat = eat.RingAt(cell);
                     bool free = _level.IsWalkable(cell) && !_board.SnakeOccupies(cell) && cell != Food;
                     string where = $"columna {column}, fila {row}";
 
-                    if (inRing && free)
+                    if (heat > 0f && free)
                     {
-                        Assert.AreEqual(CellKind.EatRingFar, _frame.Canvas.KindAt(column, row), where);
+                        Assert.AreEqual(AsciiPalette.Shade(ColorRamp.EatRing, heat), _frame.Canvas.KindAt(column, row), where);
                         painted++;
                         continue;
                     }
@@ -144,16 +145,20 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(CellKind.Food, KindAt(Food), "manzana a 3 celdas");
         }
 
-        [TestCase(0.05f, 1, 'o', CellKind.EatRingNear)]
-        [TestCase(0.12f, 2, '°', CellKind.EatRingMid)]
-        [TestCase(0.3f, 4, '·', CellKind.EatRingFar)]
-        public void ElAnillo_CambiaDeGlifoAlAlejarse(float time, int distance, char glyph, CellKind kind)
+        // 📖 Criterio 2. El frente llega a la distancia 1 a los 75 ms y a la 4, más débil, a los 300.
+        [TestCase(0.08f, 1, 'o')]
+        [TestCase(0.105f, 1, '°')]
+        [TestCase(0.135f, 1, '·')]
+        [TestCase(0.305f, 4, '°')]
+        [TestCase(0.34f, 4, '·')]
+        public void ElAnillo_CambiaDeGlifoAlApagarse(float time, int distance, char glyph)
         {
-            Compose(Eaten(OnlyRing(), time));
+            EatEffect eat = Eaten(OnlyRing(), time);
+            Compose(eat);
 
             var cell = new GridPos(Head.X + distance, Head.Y);
             Assert.AreEqual(glyph, GlyphAt(cell));
-            Assert.AreEqual(kind, KindAt(cell));
+            Assert.AreEqual(AsciiPalette.Shade(ColorRamp.EatRing, eat.RingAt(cell)), KindAt(cell));
         }
 
         // ---------------- la cabeza, la manzana nueva y el contador ----------------
@@ -165,26 +170,74 @@ namespace Vibora.Presentation.Tests
             Compose(Eaten(EatEffectTests.Everything()));
 
             Assert.AreEqual('@', GlyphAt(Head));
-            Assert.AreEqual(CellKind.EatHead, KindAt(Head));
+            Assert.AreEqual(AsciiPalette.Shade(ColorRamp.EatHead, 1f), KindAt(Head));
             Assert.AreEqual('·', GlyphAt(Food));
             Assert.AreEqual(CellKind.FoodSeed, KindAt(Food));
 
             int counter = _frame.Board.HudCounterColumn;
             Assert.AreEqual('2', _frame.Canvas.GlyphAt(counter, 0));
-            Assert.AreEqual(CellKind.MenuText, _frame.Canvas.KindAt(counter, 0), "el 2 de 2/9");
+            Assert.AreEqual(AsciiPalette.Shade(ColorRamp.Counter, 1f), _frame.Canvas.KindAt(counter, 0), "el 2 de 2/9");
             Assert.AreEqual('9', _frame.Canvas.GlyphAt(_frame.Board.HudCounterEnd - 1, 0));
-            Assert.AreEqual(CellKind.MenuText, _frame.Canvas.KindAt(_frame.Board.HudCounterEnd - 1, 0), "el 9 de 2/9");
-            Assert.AreEqual(CellKind.Hud, _frame.Canvas.KindAt(counter - 2, 0), "el resto del HUD no destella");
+            Assert.AreEqual(AsciiPalette.Shade(ColorRamp.Counter, 1f), _frame.Canvas.KindAt(_frame.Board.HudCounterEnd - 1, 0), "el 9 de 2/9");
         }
 
-        [TestCase(0.06f, '+', CellKind.FoodSprout)]
-        [TestCase(0.12f, FoodGlyph, CellKind.Food)]
-        public void LaManzanaNueva_Crece(float time, char glyph, CellKind kind)
+        // 📖 El destello no puede correr nada de lugar: las marcas van en los espacios que ya hay.
+        [Test]
+        public void ElContador_DestellaConSuTextoYEntreMarcas()
         {
-            Compose(Eaten(EatEffectTests.Everything(), time));
+            Compose(Eaten(EatEffectTests.Everything()));
+            int start = _frame.Board.HudStateColumn;
+            string row = "";
+            for (int column = start; column <= _frame.Board.HudCounterEnd; column++)
+            {
+                row += _frame.Canvas.GlyphAt(column, 0);
+                Assert.AreEqual(AsciiPalette.Shade(ColorRamp.Counter, 1f), _frame.Canvas.KindAt(column, 0), $"columna {column}");
+            }
 
-            Assert.AreEqual(glyph, GlyphAt(Food));
-            Assert.AreEqual(kind, KindAt(Food));
+            Assert.AreEqual("MANZANAS[2/9]", row);
+            Assert.AreEqual(CellKind.Hud, _frame.Canvas.KindAt(start - 1, 0), "el nombre del nivel no destella");
+            Assert.AreEqual(_plain.Canvas.GlyphAt(_frame.Board.HudCounterEnd + 1, 0), _frame.Canvas.GlyphAt(_frame.Board.HudCounterEnd + 1, 0), "el marco sigue igual");
+        }
+
+        [Test]
+        public void AlPerder_ElContadorNoDestella()
+        {
+            _board.IsOver = true;
+
+            Compose(Eaten(new MenuTimings { EatCounterFlash = 0.6f }, 0.05f));
+
+            AssertSameAsWithoutEffects("el HUD dice que chocaste");
+        }
+
+        [Test]
+        public void LaManzanaNueva_CreceYDestella()
+        {
+            Compose(Eaten(EatEffectTests.Everything(), 0.06f));
+            Assert.AreEqual('+', GlyphAt(Food));
+            Assert.AreEqual(CellKind.FoodSprout, KindAt(Food));
+
+            Compose(Eaten(EatEffectTests.Everything(), 0.13f));
+            Assert.AreEqual(FoodGlyph, GlyphAt(Food));
+            Assert.AreEqual(AsciiPalette.Shade(ColorRamp.NewFood, 1f), KindAt(Food), "destella apenas crece");
+
+            Compose(Eaten(EatEffectTests.Everything(), 0.55f));
+            Assert.AreEqual(CellKind.Food, KindAt(Food), "vuelve a la de siempre");
+        }
+
+        // 📖 A los 375 ms el anillo llega a las celdas pegadas a la manzana, que está en (5, 1).
+        [Test]
+        public void ElAnilloDeLaManzana_LaRodeaSinTaparla()
+        {
+            Compose(Eaten(new MenuTimings { EatFoodRing = 0.5f, EatFoodRingRadius = 4 }, 0.375f));
+
+            foreach (GridPos side in new[] { new GridPos(4, 1), new GridPos(6, 1), new GridPos(5, 0), new GridPos(5, 2) })
+            {
+                Assert.AreEqual('o', GlyphAt(side), side.ToString());
+                Assert.AreEqual(AsciiPalette.Shade(ColorRamp.FoodRing, 1f), KindAt(side), "con sus colores, no los del anillo de comer");
+            }
+
+            Assert.AreEqual(FoodGlyph, GlyphAt(Food));
+            Assert.AreEqual(CellKind.SnakeHead, KindAt(Head), "no pinta la víbora");
         }
 
         // 📖 En la pausa la cabeza parpadea y los efectos siguen (regla 13): apagada es piso.
@@ -201,32 +254,44 @@ namespace Vibora.Presentation.Tests
         {
             _board.HasFood = false;
 
-            Compose(Eaten(new MenuTimings { EatFoodPopStep = 0.06f }));
+            Compose(Eaten(new MenuTimings { EatFoodPopStep = 0.06f, EatFoodRing = 0.5f, EatFoodRingRadius = 4 }));
 
             AssertSameAsWithoutEffects("no hay manzana que aparezca");
         }
 
         // ---------------- el bocado ----------------
 
-        [TestCase(0f, 1, FoodGlyph, CellKind.Food)]
-        [TestCase(0.25f, 3, 'O', CellKind.EatDigest)]
-        [TestCase(0.5f, 4, 'O', CellKind.EatDigest)]
-        public void ElBocado_SigueAlCuerpoDoblado(float time, int segment, char glyph, CellKind kind)
+        // 📖 Con 5 segmentos y 500 ms baja uno cada 100 ms.
+        [TestCase(0f, 1, FoodGlyph, ColorRamp.BiteWhole)]
+        [TestCase(0.2f, 3, FoodGlyph, ColorRamp.BiteWhole)]
+        [TestCase(0.3f, 4, 'O', ColorRamp.BiteDigested)]
+        public void ElBocado_SigueAlCuerpoDoblado(float time, int segment, char glyph, ColorRamp ramp)
         {
             Compose(Eaten(new MenuTimings { EatBite = 0.5f, EatDigestFraction = 0.5f }, time));
 
             for (int i = 1; i < _board.SnakeLength; i++)
-            {
                 Assert.AreEqual(i == segment ? glyph : 'o', GlyphAt(_board.Body[i]), $"segmento {i}");
-                Assert.AreEqual(i == segment ? kind : CellKind.SnakeBody, KindAt(_board.Body[i]), $"segmento {i}");
-            }
+
+            Assert.AreEqual(AsciiPalette.Shade(ramp, 1f), KindAt(_board.Body[segment]));
+        }
+
+        [Test]
+        public void ElBocadoEntreDosSegmentos_TieneUnSoloGlifoYColoreaAlVecino()
+        {
+            // 📖 A los 230 ms va por el 3,3.
+            Compose(Eaten(new MenuTimings { EatBite = 0.5f, EatDigestFraction = 0.5f }, 0.23f));
+
+            Assert.AreEqual(FoodGlyph, GlyphAt(_board.Body[3]));
+            Assert.AreEqual('o', GlyphAt(_board.Body[4]));
+            Assert.AreEqual(AsciiPalette.Shade(ColorRamp.BiteWhole, 0.3f), KindAt(_board.Body[4]), "el vecino toma algo de color");
+            Assert.AreEqual(CellKind.SnakeBody, KindAt(_board.Body[2]), "el que ya pasó, no");
         }
 
         // 📖 Criterio 10.
         [Test]
         public void AlChocar_LaViboraMuertaNoTieneBocadoNiCabezaRoja()
         {
-            EatEffect eat = Eaten(EatEffectTests.Everything(), 0.05f);
+            EatEffect eat = Eaten(EatEffectTests.Everything(), 0.06f);
             eat.StopBites();
             _board.IsOver = true;
 
@@ -235,7 +300,7 @@ namespace Vibora.Presentation.Tests
             foreach (GridPos segment in _board.Body)
                 Assert.AreEqual(CellKind.SnakeDead, KindAt(segment), segment.ToString());
 
-            Assert.AreEqual(CellKind.EatRingNear, KindAt(new GridPos(6, 4)), "el anillo termina solo");
+            Assert.AreEqual('o', GlyphAt(new GridPos(6, 4)), "el anillo termina solo");
         }
 
         // ---------------- cuándo no se dibuja ----------------
@@ -274,9 +339,10 @@ namespace Vibora.Presentation.Tests
         [Test]
         public void EnLaPausa_SeDibujanDebajoDelPanel()
         {
-            Compose(Eaten(EatEffectTests.Everything(), 0.05f), new StubMenuView(MenuScreen.Pause));
+            EatEffect eat = Eaten(EatEffectTests.Everything(), 0.05f);
+            Compose(eat, new StubMenuView(MenuScreen.Pause));
 
-            Assert.AreEqual(CellKind.MenuText, _frame.Canvas.KindAt(_frame.Board.HudCounterColumn, 0), "el contador destella");
+            Assert.AreEqual(AsciiPalette.Shade(ColorRamp.Counter, eat.CounterFlash), _frame.Canvas.KindAt(_frame.Board.HudCounterColumn, 0), "el contador destella");
 
             for (int row = 0; row < Rows; row++)
             {

@@ -41,7 +41,7 @@ namespace Vibora.Presentation
     /// <summary>Las etapas de las transiciones, en el orden en que pasan.</summary>
     public enum LevelTransitionStage : byte
     {
-        /// <summary>Celebración: todo quieto salvo el rayo, y el contador destella.</summary>
+        /// <summary>Celebración: todo quieto, y el contador destella.</summary>
         Freeze,
 
         /// <summary>Celebración: la ola recorre la víbora (y en el final, la onda recorre el piso).</summary>

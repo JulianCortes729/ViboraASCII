@@ -59,7 +59,7 @@ namespace Vibora.Presentation
             Transition = new LevelTransitionLayer(Canvas.Width, Canvas.Height, palette);
             Eat = new EatEffectLayer(palette);
             Text =new StringBuilder(AsciiSerializer.WorstCaseLength(Canvas.Width, Canvas.Height));
-            _hexByKind = new string[AsciiPalette.KindCount];
+            _hexByKind = new string[AsciiPalette.ColorCount];
         }
 
         /// <summary>

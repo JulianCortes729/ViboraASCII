@@ -47,8 +47,6 @@ namespace Vibora.Presentation
         private static readonly ProfilerMarker _setTextMarker = new ProfilerMarker("AsciiRenderer.SetText");
         private static readonly ProfilerMarker _buildMarker = new ProfilerMarker("AsciiRenderer.BuildFrame");
 
-        public bool HasActiveRayEffect => _frame != null && _frame.Board.HasActiveRay;
-
         /// <summary>
         /// Las posiciones del menú en el cuadro que se dibuja. El director las usa para el
         /// mouse: así lo que se clickea es exactamente lo que se ve. null antes de Initialize.
@@ -261,8 +259,6 @@ namespace Vibora.Presentation
                 return;
             }
 
-            _frame.Board.AdvanceRay(Time.deltaTime);
-
             using (_buildMarker.Auto())
             {
                 _frame.Compose(board, hud, menu, headVisible, transition, eat);
@@ -286,17 +282,6 @@ namespace Vibora.Presentation
             }
 
             _frame.CaptureSweepBackground(board, hud, menu, transition);
-        }
-
-        public void TriggerRayEffect(GridPos origin)
-        {
-            if (_frame == null)
-            {
-                Debug.LogError($"[{nameof(AsciiRenderer)}] TriggerRayEffect sin Initialize.", this);
-                return;
-            }
-
-            _frame.Board.TriggerRay(origin);
         }
 
         /// <summary>

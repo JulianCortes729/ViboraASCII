@@ -75,6 +75,8 @@ MonoBehaviour:
   _eatDigestPercent: 50
   _eatHeadFlashMs: 100
   _eatFoodPopStepMs: 60
-  _eatCounterFlashMs: 150
+  _eatFoodRingMs: 500
+  _eatFoodRingRadius: 2
+  _eatCounterFlashMs: 600
   _sameSoundMinIntervalMs: 35
   _volumeTestMinIntervalMs: 60

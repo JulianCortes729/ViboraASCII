@@ -45,7 +45,41 @@ namespace Vibora.Presentation
         FoodSeed = 14,
 
         /// <summary>La manzana nueva, segundo paso. Después es <see cref="Food"/>.</summary>
-        FoodSprout = 15
+        FoodSprout = 15,
+
+        /// <summary>El anillo que se cierra sobre la manzana nueva, al llegar a ella.</summary>
+        FoodRingNear = 16,
+
+        /// <summary>El anillo de la manzana nueva, a media fuerza.</summary>
+        FoodRingMid = 17,
+
+        /// <summary>El anillo de la manzana nueva, por apagarse.</summary>
+        FoodRingFar = 18
+    }
+
+    /// <summary>Los degradés entre colores de la paleta, para los efectos que se apagan de a poco.</summary>
+    public enum ColorRamp : byte
+    {
+        /// <summary>Del piso al anillo de comer: lejos, medio y cerca.</summary>
+        EatRing = 0,
+
+        /// <summary>Del cuerpo a la manzana.</summary>
+        BiteWhole = 1,
+
+        /// <summary>Del cuerpo al bocado digerido.</summary>
+        BiteDigested = 2,
+
+        /// <summary>De la cabeza a la cabeza que come.</summary>
+        EatHead = 3,
+
+        /// <summary>Del HUD a la manzana: el contador que destella.</summary>
+        Counter = 4,
+
+        /// <summary>De la manzana al HUD: la manzana nueva que destella.</summary>
+        NewFood = 5,
+
+        /// <summary>Del piso al anillo de la manzana nueva: lejos, medio y cerca.</summary>
+        FoodRing = 6
     }
 
     /// <summary>Un carácter y su color.</summary>
@@ -92,9 +126,14 @@ namespace Vibora.Presentation
 
         [Header("Comer una manzana")]
         [Tooltip("Los anillos que se abren donde se comió: cerca, a media distancia y lejos.")]
-        [SerializeField] private GlyphStyle _eatRingNear = new GlyphStyle("o", new Color(1.00f, 0.05f, 0.00f));
-        [SerializeField] private GlyphStyle _eatRingMid = new GlyphStyle("°", new Color(1.00f, 0.45f, 0.20f));
-        [SerializeField] private GlyphStyle _eatRingFar = new GlyphStyle("·", new Color(0.45f, 0.08f, 0.05f));
+        [SerializeField] private GlyphStyle _eatRingNear = new GlyphStyle("o", new Color(1.00f, 0.30f, 1.00f));
+        [SerializeField] private GlyphStyle _eatRingMid = new GlyphStyle("°", new Color(1.00f, 0.00f, 0.80f));
+        [SerializeField] private GlyphStyle _eatRingFar = new GlyphStyle("·", new Color(0.72f, 0.20f, 0.85f));
+
+        [Tooltip("El anillo que se cierra sobre la manzana nueva: al llegar, a media fuerza y por apagarse.")]
+        [SerializeField] private GlyphStyle _foodRingNear = new GlyphStyle("o", new Color(1.00f, 0.05f, 0.00f));
+        [SerializeField] private GlyphStyle _foodRingMid = new GlyphStyle("°", new Color(1.00f, 0.45f, 0.20f));
+        [SerializeField] private GlyphStyle _foodRingFar = new GlyphStyle("·", new Color(0.85f, 0.25f, 0.12f));
 
         [Tooltip("El bocado que baja por el cuerpo, ya digerido. Antes se ve como la manzana.")]
         [SerializeField] private GlyphStyle _eatDigest = new GlyphStyle("O", new Color(0.70f, 1.00f, 0.50f));
@@ -111,6 +150,14 @@ namespace Vibora.Presentation
         //    tipo sin actualizarlo rompía el cache. Ahora no hay número que olvidarse.
         public static readonly int KindCount = Enum.GetValues(typeof(CellKind)).Length;
 
+        /// <summary>Cuántos tonos tiene cada <see cref="ColorRamp"/>.</summary>
+        public const int ShadeSteps = 12;
+
+        private static readonly int RampCount = Enum.GetValues(typeof(ColorRamp)).Length;
+
+        /// <summary>Cuántos colores hay: uno por <see cref="CellKind"/> más los tonos de los degradés.</summary>
+        public static readonly int ColorCount = KindCount + RampCount * ShadeSteps;
+
         // 📖 Los strings de color se calculan UNA vez y se guardan. ColorUtility genera
         //    un string nuevo en cada llamada: hacerlo por celda serían 1000 strings por
         //    tick tirados a la basura. 🔴GC
@@ -118,13 +165,29 @@ namespace Vibora.Presentation
 
         public char GlyphOf(CellKind kind) => StyleOf(kind).Glyph;
 
+        /// <summary>
+        /// El tono de un degradé, para pintar una celda del canvas con él. No tiene glifo propio:
+        /// lo elige quien pinta.
+        /// </summary>
+        /// <param name="amount">De 0 (el color de base) a 1 (el del efecto).</param>
+        /// <remarks>
+        /// 📖 Los tonos son valores de <see cref="CellKind"/> después del último con nombre: así el
+        /// canvas y el serializador los tratan como un color más y no cambian.
+        /// </remarks>
+        public static CellKind Shade(ColorRamp ramp, float amount)
+        {
+            int step = Math.Max(0, Math.Min(ShadeSteps - 1, (int)Math.Ceiling(amount * ShadeSteps) - 1));
+            return (CellKind)(KindCount + (int)ramp * ShadeSteps + step);
+        }
+
         /// <summary>El color como "#RRGGBB", listo para meter en un tag de TMP.</summary>
+        /// <param name="kind">Un tipo de celda o un tono de <see cref="Shade"/>.</param>
         public string HexOf(CellKind kind)
         {
             // 📖 Se chequea el LARGO, no solo si es null: si algún día se agrega un
             //    CellKind, un cache viejo del tamaño anterior explotaría al pedir el
             //    último. Pasó exactamente eso al agregar SnakeDead.
-            if (_hexCache == null || _hexCache.Length != KindCount)
+            if (_hexCache == null || _hexCache.Length != ColorCount)
                 RebuildCache();
 
             return _hexCache![(int)kind];
@@ -143,6 +206,9 @@ namespace Vibora.Presentation
             CellKind.EatRingNear => _eatRingNear,
             CellKind.EatRingMid => _eatRingMid,
             CellKind.EatRingFar => _eatRingFar,
+            CellKind.FoodRingNear => _foodRingNear,
+            CellKind.FoodRingMid => _foodRingMid,
+            CellKind.FoodRingFar => _foodRingFar,
             CellKind.EatDigest => _eatDigest,
             CellKind.EatHead => _eatHead,
             CellKind.FoodSeed => _foodSeed,
@@ -159,11 +225,45 @@ namespace Vibora.Presentation
         private void RebuildCache()
         {
             // 📖 Mismo motivo: reasignar si el largo no corresponde, no solo si es null.
-            if (_hexCache == null || _hexCache.Length != KindCount)
-                _hexCache = new string[KindCount];
+            if (_hexCache == null || _hexCache.Length != ColorCount)
+                _hexCache = new string[ColorCount];
 
             for (int i = 0; i < KindCount; i++)
                 _hexCache[i] = "#" + ColorUtility.ToHtmlStringRGB(StyleOf((CellKind)i).Color);
+
+            for (int ramp = 0; ramp < RampCount; ramp++)
+            {
+                // 📖 El último tono es exactamente el color del efecto; el de base no hace falta.
+                for (int step = 0; step < ShadeSteps; step++)
+                    _hexCache[KindCount + ramp * ShadeSteps + step] =
+                        "#" + ColorUtility.ToHtmlStringRGB(ShadeColor((ColorRamp)ramp, (step + 1f) / ShadeSteps));
+            }
+        }
+
+        private Color ShadeColor(ColorRamp ramp, float amount) => ramp switch
+        {
+            ColorRamp.BiteWhole => Color.Lerp(_snakeBody.Color, _food.Color, amount),
+            ColorRamp.BiteDigested => Color.Lerp(_snakeBody.Color, _eatDigest.Color, amount),
+            ColorRamp.EatHead => Color.Lerp(_snakeHead.Color, _eatHead.Color, amount),
+            // 📖 Rojo sobre amarillo y al revés: contrastan. Con blanco no se notaba, porque es casi
+            //    igual de brillante que el amarillo del HUD y es el color del piso.
+            ColorRamp.Counter => Color.Lerp(_hud.Color, _food.Color, amount),
+            ColorRamp.NewFood => Color.Lerp(_food.Color, _hud.Color, amount),
+            ColorRamp.FoodRing => RingColor(_foodRingFar.Color, _foodRingMid.Color, _foodRingNear.Color, amount),
+            _ => RingColor(_eatRingFar.Color, _eatRingMid.Color, _eatRingNear.Color, amount)
+        };
+
+        /// <summary>Un anillo pasa por cuatro colores en partes iguales: piso, lejos, medio y cerca.</summary>
+        private Color RingColor(Color far, Color mid, Color near, float amount)
+        {
+            float position = amount * 3f;
+
+            if (position <= 1f)
+                return Color.Lerp(_empty.Color, far, position);
+
+            return position <= 2f
+                ? Color.Lerp(far, mid, position - 1f)
+                : Color.Lerp(mid, near, position - 2f);
         }
     }
 }

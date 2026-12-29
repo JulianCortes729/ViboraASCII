@@ -3,35 +3,6 @@ using Vibora.Core;
 
 namespace Vibora.Presentation
 {
-    /// <summary>Cómo se ve una celda por los anillos de comer. De más cerca a más lejos del centro.</summary>
-    public enum EatRingCell : byte
-    {
-        /// <summary>Ningún anillo pasa por la celda.</summary>
-        None,
-
-        /// <summary>Primer tercio del radio.</summary>
-        Near,
-
-        /// <summary>Segundo tercio del radio.</summary>
-        Mid,
-
-        /// <summary>Último tercio: por apagarse.</summary>
-        Far,
-    }
-
-    /// <summary>Cómo se ve un segmento de la víbora por el bocado que le pasa por adentro.</summary>
-    public enum EatBiteCell : byte
-    {
-        /// <summary>Ningún bocado en el segmento.</summary>
-        None,
-
-        /// <summary>Todavía es la manzana.</summary>
-        Whole,
-
-        /// <summary>Ya se digirió.</summary>
-        Digested,
-    }
-
     /// <summary>Los pasos con los que aparece la manzana nueva.</summary>
     public enum EatFoodStage : byte
     {
@@ -52,7 +23,9 @@ namespace Vibora.Presentation
     /// </summary>
     /// <remarks>
     /// C# puro, como <see cref="RayEffect"/>: recibe el tiempo por parámetro y no conoce el
-    /// tablero. Dice qué efecto hay en cada celda o segmento; dónde se puede pintar lo decide la capa.
+    /// tablero. Dice con qué fuerza se ve cada efecto, de 0 a 1; cómo y dónde se pinta lo decide la capa.
+    /// 📖 Fuerzas y no sí o no: las celdas son pocas, y si solo se prendieran y apagaran el efecto
+    /// iría a los saltos. Con el degradé cambia algo en cada cuadro.
     /// 🔴GC Arreglos fijos de structs: comer no reserva memoria.
     /// </remarks>
     public sealed class EatEffect
@@ -63,20 +36,29 @@ namespace Vibora.Presentation
         /// <summary>Cuántos bocados pueden bajar a la vez. El siguiente pisa al más viejo.</summary>
         public const int MaxBites = 4;
 
-        /// <summary>El "radio" de un anillo que todavía no salió o que ya se apagó.</summary>
-        private const int NoRing = -1;
+        /// <summary>
+        /// Qué parte de la duración del anillo tarda su frente en llegar al radio; el resto es lo
+        /// que tarda cada celda en apagarse.
+        /// </summary>
+        // 📖 Con una estela más larga (0,6) los dos anillos se funden en una mancha llena.
+        private const float RingTravelFraction = 0.75f;
 
-        /// <summary>El "segmento" de un bocado que ya terminó.</summary>
-        private const int NoSegment = -1;
+        /// <summary>Con cuánta fuerza llega el anillo a su radio. Al lado del centro llega con 1.</summary>
+        private const float RingHeatAtRadius = 0.5f;
 
-        private readonly float _ringDuration;
         private readonly int _ringRadius;
+        private readonly float _ringCellTime;
+        private readonly float _ringFade;
         private readonly float _echoDelay;
         private readonly float _pairDuration;
         private readonly float _biteDuration;
         private readonly float _digestFraction;
         private readonly float _headFlash;
         private readonly float _foodPopStep;
+        private readonly int _foodRingRadius;
+        private readonly float _foodRingDuration;
+        private readonly float _foodRingCellTime;
+        private readonly float _foodRingFade;
         private readonly float _counterFlash;
 
         private readonly RingPair[] _pairs = new RingPair[MaxRingPairs];
@@ -92,20 +74,41 @@ namespace Vibora.Presentation
         private bool _headCanFlash;
 
         private int _snakeLength;
+        private float _stepProgress;
 
         public EatEffect(MenuTimings timings)
         {
             // 📖 Con duración o radio en 0 no hay anillos, como todo lo que queda en 0 en MenuTimings.
             _ringRadius = Math.Max(0, timings.EatRingRadius);
-            _ringDuration = _ringRadius > 0 ? Math.Max(0f, timings.EatRing) : 0f;
+            float ringDuration = _ringRadius > 0 ? Math.Max(0f, timings.EatRing) : 0f;
+            _ringCellTime = _ringRadius > 0 ? ringDuration * RingTravelFraction / _ringRadius : 0f;
+            _ringFade = ringDuration * (1f - RingTravelFraction);
             _echoDelay = Math.Max(0f, timings.EatRingEcho);
-            _pairDuration = _ringDuration + _echoDelay;
+            _pairDuration = ringDuration > 0f ? ringDuration + _echoDelay : 0f;
 
             _biteDuration = Math.Max(0f, timings.EatBite);
             _digestFraction = timings.EatDigestFraction;
             _headFlash = timings.EatHeadFlash;
             _foodPopStep = timings.EatFoodPopStep;
+            _foodRingRadius = Math.Max(0, timings.EatFoodRingRadius);
+            _foodRingDuration = _foodRingRadius > 0 ? Math.Max(0f, timings.EatFoodRing) : 0f;
+            _foodRingCellTime = _foodRingRadius > 0 ? _foodRingDuration * RingTravelFraction / _foodRingRadius : 0f;
+            _foodRingFade = _foodRingDuration * (1f - RingTravelFraction);
             _counterFlash = timings.EatCounterFlash;
+        }
+
+        /// <summary>
+        /// Qué parte del paso actual de la víbora ya pasó, de 0 a 1. Se actualiza antes de dibujar.
+        /// </summary>
+        /// <remarks>
+        /// 📖 La víbora avanza de a una celda entera y arrastra al bocado con ella. Descontando esto,
+        /// el bocado se desliza parejo sobre el tablero en vez de ir para adelante en cada paso y
+        /// para atrás entre paso y paso.
+        /// </remarks>
+        public float StepProgress
+        {
+            get => _stepProgress;
+            set => _stepProgress = Math.Max(0f, Math.Min(1f, value));
         }
 
         /// <summary>¿Queda algún efecto por terminar?</summary>
@@ -113,7 +116,7 @@ namespace Vibora.Presentation
         {
             get
             {
-                if (HeadFlashing || CounterFlashing || FoodStage != EatFoodStage.Normal)
+                if (HeadFlash > 0f || CounterFlash > 0f || FoodStage != EatFoodStage.Normal || _sinceMeal < _foodRingDuration)
                     return true;
 
                 for (int i = 0; i < _pairs.Length; i++)
@@ -132,11 +135,11 @@ namespace Vibora.Presentation
             }
         }
 
-        /// <summary>¿La cabeza se ve roja?</summary>
-        public bool HeadFlashing => _headCanFlash && _sinceMeal < _headFlash;
+        /// <summary>Cuánto de rojo tiene la cabeza: 1 al comer, 0 cuando ya es la de siempre.</summary>
+        public float HeadFlash => _headCanFlash ? FlashAt(_headFlash) : 0f;
 
-        /// <summary>¿Destella el contador de manzanas?</summary>
-        public bool CounterFlashing => _sinceMeal < _counterFlash;
+        /// <summary>Cuánto destella el contador de manzanas, de 1 a 0.</summary>
+        public float CounterFlash => FlashAt(_counterFlash);
 
         /// <summary>En qué paso de su aparición está la manzana nueva.</summary>
         public EatFoodStage FoodStage
@@ -150,12 +153,27 @@ namespace Vibora.Presentation
             }
         }
 
+        /// <summary>
+        /// Cuánto destella la manzana nueva: 1 cuando termina de crecer, 0 cuando se apaga el anillo
+        /// que se cierra sobre ella.
+        /// </summary>
+        public float FoodFlash
+        {
+            get
+            {
+                float grown = _foodPopStep * 2f;
+
+                if (_sinceMeal < grown || _sinceMeal >= _foodRingDuration)
+                    return 0f;
+
+                float progress = (_sinceMeal - grown) / (_foodRingDuration - grown);
+                return 1f - progress * progress;
+            }
+        }
+
         /// <summary>Se comió una manzana: arrancan todos sus efectos.</summary>
         /// <param name="origin">La celda donde se comió: el centro de los anillos.</param>
-        /// <param name="snakeLength">
-        /// El largo de la víbora después de comer. 📖 Solo cambia al comer, así que con este
-        /// dato <see cref="Advance"/> sabe cuándo un bocado pasa de segmento.
-        /// </param>
+        /// <param name="snakeLength">El largo de la víbora después de comer. 📖 Solo cambia al comer.</param>
         public void Trigger(GridPos origin, int snakeLength)
         {
             _snakeLength = snakeLength;
@@ -165,7 +183,7 @@ namespace Vibora.Presentation
             // 📖 Todos los pares duran lo mismo, así que en ronda el siguiente lugar es
             //    siempre uno libre o el del par más viejo: no hace falta buscarlo. Lo mismo
             //    pasa con los bocados.
-            if (_ringDuration > 0f)
+            if (_pairDuration > 0f)
             {
                 _pairs[_nextPair] = new RingPair(origin);
                 _nextPair = (_nextPair + 1) % _pairs.Length;
@@ -193,21 +211,42 @@ namespace Vibora.Presentation
             _sinceMeal = float.PositiveInfinity;
         }
 
-        /// <summary>Le pasa el tiempo a los efectos. Devuelve true si cambió algo que se ve.</summary>
-        /// <remarks>🟡PERF Avisar solo los cambios evita rearmar el texto en cada cuadro.</remarks>
+        /// <summary>
+        /// Le pasa el tiempo a los efectos. Devuelve true mientras haya que redibujar: con algo vivo
+        /// cambia en cada cuadro, y el último es el que lo borra.
+        /// </summary>
         public bool Advance(float deltaTime)
         {
-            bool changed = AdvanceFlashes(deltaTime);
+            if (!IsActive)
+                return false;
 
-            // 📖 "|" y no "||": tienen que avanzar todos, aunque ya haya un cambio.
-            return changed | AdvanceRings(deltaTime) | AdvanceBites(deltaTime);
+            _sinceMeal += deltaTime;
+
+            for (int i = 0; i < _pairs.Length; i++)
+            {
+                ref RingPair pair = ref _pairs[i];
+                pair.Age += deltaTime;
+                pair.IsActive &= pair.Age < _pairDuration;
+            }
+
+            for (int i = 0; i < _bites.Length; i++)
+            {
+                ref Bite bite = ref _bites[i];
+                bite.Age += deltaTime;
+                bite.IsActive &= bite.Age < _biteDuration;
+            }
+
+            return true;
         }
 
-        /// <summary>Qué anillo pasa por la celda. Si pasan varios, el más cercano a su centro.</summary>
+        /// <summary>
+        /// Con cuánta fuerza se ve el anillo en la celda: 1 es recién salido, 0 que no hay. Si pasan
+        /// varios, el más fuerte.
+        /// </summary>
         /// <remarks>🟡PERF Se llama por celda: solo aritmética sobre structs.</remarks>
-        public EatRingCell RingAt(GridPos pos)
+        public float RingAt(GridPos pos)
         {
-            int closest = int.MaxValue;
+            float strongest = 0f;
 
             for (int i = 0; i < _pairs.Length; i++)
             {
@@ -219,142 +258,114 @@ namespace Vibora.Presentation
                 // 📖 Manhattan: los puntos a la misma distancia forman un rombo, como la onda del final.
                 int distance = Math.Abs(pos.X - pair.Origin.X) + Math.Abs(pos.Y - pair.Origin.Y);
 
-                if (distance < closest && (distance == FirstRadius(pair) || distance == EchoRadius(pair)))
-                    closest = distance;
+                if (distance > _ringRadius)
+                    continue;
+
+                strongest = Math.Max(strongest, RingHeat(distance, pair.Age));
+
+                if (_echoDelay > 0f)
+                    strongest = Math.Max(strongest, RingHeat(distance, pair.Age - _echoDelay));
             }
 
-            return closest == int.MaxValue ? EatRingCell.None : CellAtDistance(closest);
+            return strongest;
         }
 
-        /// <summary>Qué bocado hay en el segmento (0 es la cabeza, que nunca tiene).</summary>
-        /// <remarks>📖 Si coinciden dos, gana el que todavía es manzana: es el más nuevo.</remarks>
-        public EatBiteCell BiteAt(int segment)
+        /// <summary>
+        /// Con cuánta fuerza se ve el anillo que se cierra sobre la manzana nueva, a esa distancia de
+        /// ella: al revés que los de comer, viene de afuera y llega con toda.
+        /// </summary>
+        public float FoodRingAt(int distance)
         {
-            EatBiteCell cell = EatBiteCell.None;
+            if (distance < 1 || distance > _foodRingRadius || _sinceMeal >= _foodRingDuration)
+                return 0f;
 
-            // 📖 Sin esta guarda, preguntar por -1 encontraría a los que ya terminaron.
-            if (segment < 1)
-                return cell;
+            // 📖 La celda más lejana es la primera a la que llega el frente.
+            int order = _foodRingRadius - distance + 1;
+            return WaveAt(order, _sinceMeal, _foodRingCellTime, _foodRingFade) * ArrivalAt(distance, _foodRingRadius);
+        }
+
+        /// <summary>Con cuánta fuerza se ve el bocado en el segmento (0 es la cabeza, que nunca tiene).</summary>
+        /// <param name="digested">false = todavía se ve como la manzana.</param>
+        /// <remarks>
+        /// 📖 El bocado casi siempre está entre dos segmentos: se reparte entre los dos según lo cerca
+        /// que esté de cada uno, y por eso se ve deslizarse y no saltar.
+        /// </remarks>
+        public float BiteAt(int segment, out bool digested)
+        {
+            float strongest = 0f;
+            digested = false;
+
+            // 📖 Una víbora de solo cabeza no tiene por dónde bajar el bocado.
+            if (segment < 1 || segment >= _snakeLength)
+                return 0f;
 
             for (int i = 0; i < _bites.Length; i++)
             {
-                if (SegmentOf(_bites[i]) != segment)
-                    continue;
-
-                if (!IsDigested(_bites[i]))
-                    return EatBiteCell.Whole;
-
-                cell = EatBiteCell.Digested;
-            }
-
-            return cell;
-        }
-
-        private bool AdvanceFlashes(float deltaTime)
-        {
-            bool head = HeadFlashing;
-            bool counter = CounterFlashing;
-            EatFoodStage food = FoodStage;
-
-            _sinceMeal += deltaTime;
-
-            return head != HeadFlashing || counter != CounterFlashing || food != FoodStage;
-        }
-
-        private bool AdvanceRings(float deltaTime)
-        {
-            bool changed = false;
-
-            for (int i = 0; i < _pairs.Length; i++)
-            {
-                ref RingPair pair = ref _pairs[i];
-
-                if (!pair.IsActive)
-                    continue;
-
-                int first = FirstRadius(pair);
-                int echo = EchoRadius(pair);
-
-                pair.Age += deltaTime;
-
-                if (pair.Age > _pairDuration)
-                    pair.IsActive = false;
-
-                changed |= first != FirstRadius(pair) || echo != EchoRadius(pair);
-            }
-
-            return changed;
-        }
-
-        private bool AdvanceBites(float deltaTime)
-        {
-            bool changed = false;
-
-            for (int i = 0; i < _bites.Length; i++)
-            {
-                ref Bite bite = ref _bites[i];
+                ref readonly Bite bite = ref _bites[i];
 
                 if (!bite.IsActive)
                     continue;
 
-                int segment = SegmentOf(bite);
-                bool digested = IsDigested(bite);
+                float strength = 1f - Math.Abs(segment - PositionOf(bite));
 
-                bite.Age += deltaTime;
+                if (strength <= strongest)
+                    continue;
 
-                if (bite.Age > _biteDuration)
-                    bite.IsActive = false;
-
-                changed |= segment != SegmentOf(bite) || digested != IsDigested(bite);
+                strongest = strength;
+                digested = bite.Age >= _biteDuration * _digestFraction;
             }
 
-            return changed;
+            return strongest;
         }
 
-        private int FirstRadius(in RingPair pair) => pair.IsActive ? RadiusAt(pair.Age) : NoRing;
-
-        private int EchoRadius(in RingPair pair)
-            => pair.IsActive && _echoDelay > 0f ? RadiusAt(pair.Age - _echoDelay) : NoRing;
-
-        /// <summary>El radio de un anillo que lleva <paramref name="age"/> segundos abriéndose.</summary>
-        private int RadiusAt(float age)
+        /// <summary>Un destello que empieza en 1 y se apaga cada vez más rápido: se nota y no se corta de golpe.</summary>
+        private float FlashAt(float duration)
         {
-            if (age < 0f || age > _ringDuration)
-                return NoRing;
+            if (_sinceMeal >= duration)
+                return 0f;
 
-            // 📖 easeOut cuadrático: sale rápido y frena al final, como una gota en el agua.
-            float left = 1f - age / _ringDuration;
-            float eased = 1f - left * left;
-
-            return (int)(_ringRadius * eased + 0.5f);
+            float progress = _sinceMeal / duration;
+            return 1f - progress * progress;
         }
 
-        /// <summary>El tercio del radio en el que cae la distancia, con enteros para no redondear.</summary>
-        private EatRingCell CellAtDistance(int distance)
+        /// <summary>La fuerza del anillo de una comida que salió hace <paramref name="age"/> segundos.</summary>
+        private float RingHeat(int distance, float age)
+            => WaveAt(distance, age, _ringCellTime, _ringFade) * ArrivalAt(distance, _ringRadius);
+
+        /// <summary>Una onda que pasa por celdas en orden: 0 lejos del frente, 1 cuando llega.</summary>
+        /// <param name="order">En qué lugar del recorrido del frente está la celda.</param>
+        private static float WaveAt(int order, float age, float cellTime, float fade)
         {
-            if (distance * 3 <= _ringRadius)
-                return EatRingCell.Near;
+            // 📖 El frente avanza a velocidad pareja. Cada celda se enciende mientras él se le acerca
+            //    desde la anterior y se apaga por su cuenta cuando pasa: siempre hay varias
+            //    encendidas a la vez, cada una en otro punto de su degradé.
+            float sinceFront = age - order * cellTime;
 
-            return distance * 3 <= _ringRadius * 2 ? EatRingCell.Mid : EatRingCell.Far;
+            if (age < 0f || sinceFront <= -cellTime || sinceFront >= fade)
+                return 0f;
+
+            if (sinceFront < 0f)
+                return 1f + sinceFront / cellTime;
+
+            float left = 1f - sinceFront / fade;
+            return left * left;
         }
 
-        /// <summary>En qué segmento está el bocado: del 1, detrás de la cabeza, a la cola.</summary>
-        /// <remarks>📖 Por índice y no por celda: así sigue al cuerpo aunque se mueva.</remarks>
-        private int SegmentOf(in Bite bite)
+        /// <summary>El tope de la fuerza a esa distancia: 1 al lado del centro, menos en el radio.</summary>
+        private static float ArrivalAt(int distance, int radius)
+            => radius > 1 ? 1f - (1f - RingHeatAtRadius) * Math.Max(0, distance - 1) / (radius - 1) : 1f;
+
+        /// <summary>
+        /// Por dónde va el bocado, en segmentos y con decimales: sale del 1, detrás de la cabeza, y
+        /// se va por la punta de la cola.
+        /// </summary>
+        private float PositionOf(in Bite bite)
         {
-            // 📖 Una víbora de solo cabeza no tiene por dónde bajar el bocado.
-            if (!bite.IsActive || _snakeLength < 2)
-                return NoSegment;
-
-            // 📖 easeInOut cuadrático: arranca suave detrás de la cabeza y frena al llegar.
-            float progress = bite.Age / _biteDuration;
-            float left = 1f - progress;
-            float eased = progress < 0.5f ? 2f * progress * progress : 1f - 2f * left * left;
-
-            return (int)(1f + (_snakeLength - 2) * eased + 0.5f);
+            // 📖 Llega hasta el largo + 1 porque se le descuenta hasta un paso entero, y al terminar
+            //    ya tiene que haber salido del todo por la cola (que es el segmento largo − 1).
+            float position = 1f + _snakeLength * (bite.Age / _biteDuration) - _stepProgress;
+            return Math.Max(1f, position);
         }
-
-        private bool IsDigested(in Bite bite) => bite.IsActive && bite.Age / _biteDuration >= _digestFraction;
 
         /// <summary>Los dos anillos de una comida: el primero y su eco, con el mismo centro.</summary>
         private struct RingPair

@@ -136,7 +136,7 @@ namespace Vibora.Presentation
 
         // ---- Niveles ----
 
-        /// <summary>Al comer la última manzana, todo quieto (salvo el rayo) antes de la ola.</summary>
+        /// <summary>Al comer la última manzana, todo quieto antes de la ola.</summary>
         public float LevelCompleteFreeze { get; set; }
 
         /// <summary>Lo que tarda la ola de la celebración en pasar de un segmento al siguiente.</summary>
@@ -182,6 +182,12 @@ namespace Vibora.Presentation
 
         /// <summary>Cada uno de los dos pasos con los que aparece la manzana nueva. 0 = aparece de una.</summary>
         public float EatFoodPopStep { get; set; }
+
+        /// <summary>Lo que tarda el anillo que se cierra sobre la manzana nueva, con su destello. 0 = apagado.</summary>
+        public float EatFoodRing { get; set; }
+
+        /// <summary>Desde qué distancia se cierra ese anillo, en celdas.</summary>
+        public int EatFoodRingRadius { get; set; }
 
         /// <summary>Cuánto destella el contador al subir. 0 = apagado.</summary>
         public float EatCounterFlash { get; set; }

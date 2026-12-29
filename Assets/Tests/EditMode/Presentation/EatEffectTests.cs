@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using UnityEngine.TestTools.Constraints;
 using Vibora.Core;
@@ -8,14 +9,14 @@ namespace Vibora.Presentation.Tests
     /// <summary>Los efectos de comer (docs/specs/recoleccion-de-manzanas.md), sin tablero.</summary>
     /// <remarks>
     /// Con los valores de la spec a ritmo 100: anillo de 400 ms y radio 4, eco a los 100 ms.
-    /// 📖 El radio es round(4 × easeOut(p)): 0 al salir, 1 desde los 26 ms, 2 desde los 84,
-    /// 3 desde los 155 y 4 desde los 259.
+    /// 📖 El frente tarda 75 ms por celda y cada celda se apaga en 100 ms desde que él pasa.
     /// </remarks>
     [TestFixture]
     public sealed class EatEffectTests
     {
         private const int Radius = 4;
         private const int SnakeLength = 10;
+        private const float Frame = 1f / 60f;
         private static readonly GridPos Origin = new GridPos(20, 10);
 
         private static MenuTimings SpecTimings() => new MenuTimings
@@ -25,7 +26,7 @@ namespace Vibora.Presentation.Tests
             EatRingEcho = 0.1f,
         };
 
-        /// <summary>Un solo anillo por comida, para mirar un radio a la vez.</summary>
+        /// <summary>Un solo anillo por comida, para mirar un frente a la vez.</summary>
         private static MenuTimings WithoutEcho()
         {
             MenuTimings timings = SpecTimings();
@@ -50,7 +51,7 @@ namespace Vibora.Presentation.Tests
 
             for (int distance = 0; distance <= Radius + 2; distance++)
             {
-                if (effect.RingAt(Right(distance)) != EatRingCell.None)
+                if (effect.RingAt(Right(distance)) > 0f)
                     radii += radii.Length == 0 ? distance.ToString() : "," + distance;
             }
 
@@ -66,28 +67,65 @@ namespace Vibora.Presentation.Tests
 
             Assert.IsFalse(effect.IsActive);
             Assert.IsFalse(effect.Advance(1f));
-            Assert.AreEqual(EatRingCell.None, effect.RingAt(Origin));
+            Assert.AreEqual(0f, effect.RingAt(Origin));
         }
 
-        // 📖 Criterio 1. Con easeOut, a la mitad del tiempo ya va por el 75 % del radio.
+        // 📖 Criterio 1.
         [TestCase(0f, "0")]
-        [TestCase(0.2f, "3")]
-        [TestCase(0.4f, "4")]
+        [TestCase(0.09f, "0,1,2")]
+        [TestCase(0.2f, "2,3")]
+        [TestCase(0.3f, "3,4")]
+        [TestCase(0.39f, "4")]
         [TestCase(0.41f, "")]
-        public void ElAnillo_SeAbreFrenandoYSeApaga(float time, string radii)
+        public void ElAnillo_SeAbreYSeApagaDesdeAdentro(float time, string radii)
         {
             Assert.AreEqual(radii, RadiiOf(Triggered(WithoutEcho(), time)));
         }
 
+        // 📖 La fluidez: a 60 cuadros por segundo ninguna celda se prende ni se apaga de golpe.
         [Test]
-        public void AlTerminarElAnillo_ElEfectoSeApaga()
+        public void ElAnillo_NuncaPegaUnSaltoDeUnCuadroAlOtro()
         {
-            EatEffect effect = Triggered(WithoutEcho(), 0.4f);
-            Assert.IsTrue(effect.IsActive, "en el último instante todavía se ve");
+            EatEffect effect = Triggered(SpecTimings());
+            var before = new float[Radius + 1];
 
-            effect.Advance(0.01f);
+            for (int frame = 1; effect.IsActive; frame++)
+            {
+                effect.Advance(Frame);
 
-            Assert.IsFalse(effect.IsActive);
+                // 📖 Desde el 1: el centro es la celda de la cabeza, que tapa el anillo.
+                for (int distance = 1; distance <= Radius; distance++)
+                {
+                    float heat = effect.RingAt(Right(distance));
+                    Assert.AreEqual(before[distance], heat, 0.34f, $"cuadro {frame}, distancia {distance}");
+                    before[distance] = heat;
+                }
+            }
+        }
+
+        [Test]
+        public void ElAnillo_CambiaEnTodosLosCuadros()
+        {
+            EatEffect effect = Triggered(WithoutEcho());
+            float before = -1f;
+
+            for (float time = 0f; time < 0.39f; time += Frame)
+            {
+                float sum = 0f;
+                for (int distance = 0; distance <= Radius; distance++)
+                    sum += effect.RingAt(Right(distance)) * (distance + 1);
+
+                Assert.AreNotEqual(before, sum, $"a los {time * 1000f} ms");
+                before = sum;
+                effect.Advance(Frame);
+            }
+        }
+
+        [Test]
+        public void ElAnillo_LlegaMasDebilAlRadio()
+        {
+            Assert.AreEqual(1f, Triggered(WithoutEcho(), 0.075f).RingAt(Right(1)), 0.01f);
+            Assert.AreEqual(0.5f, Triggered(WithoutEcho(), 0.3f).RingAt(Right(4)), 0.01f);
         }
 
         [Test]
@@ -99,71 +137,67 @@ namespace Vibora.Presentation.Tests
             {
                 for (int x = -5; x <= 5; x++)
                 {
-                    bool expected = System.Math.Abs(x) + System.Math.Abs(y) == 3;
-                    bool painted = effect.RingAt(Origin + new GridPos(x, y)) != EatRingCell.None;
-
-                    Assert.AreEqual(expected, painted, $"celda ({x},{y}) desde el centro");
+                    int distance = Math.Abs(x) + Math.Abs(y);
+                    Assert.AreEqual(effect.RingAt(Right(distance)), effect.RingAt(Origin + new GridPos(x, y)), $"celda ({x},{y}) desde el centro");
                 }
             }
         }
 
-        // 📖 Criterio 2: la distancia elige el glifo, por tercios del radio.
-        [TestCase(0.05f, 1, EatRingCell.Near)]
-        [TestCase(0.12f, 2, EatRingCell.Mid)]
-        [TestCase(0.2f, 3, EatRingCell.Far)]
-        [TestCase(0.3f, 4, EatRingCell.Far)]
-        public void ElGlifo_DependeDeLaDistancia(float time, int distance, EatRingCell cell)
-        {
-            Assert.AreEqual(cell, Triggered(WithoutEcho(), time).RingAt(Right(distance)));
-        }
-
         // ---------------- el segundo anillo ----------------
 
-        [TestCase(0.05f, "1")]
-        [TestCase(0.2f, "2,3")]
-        [TestCase(0.3f, "3,4")]
         [TestCase(0.45f, "4")]
         [TestCase(0.51f, "")]
-        public void ElSegundoAnillo_SigueAlPrimero(float time, string radii)
+        public void ElSegundoAnillo_TerminaDespuesQueElPrimero(float time, string radii)
         {
             Assert.AreEqual(radii, RadiiOf(Triggered(SpecTimings(), time)));
         }
 
-        // 📖 Criterio 4.
+        // 📖 Criterio 4. A los 175 ms el segundo pasa por la distancia 1, donde el primero ya se apagó.
         [Test]
         public void SinRetraso_HayUnSoloAnillo()
         {
-            EatEffect effect = Triggered(WithoutEcho());
+            Assert.AreEqual(1f, Triggered(SpecTimings(), 0.175f).RingAt(Right(1)), 0.01f, "con el segundo");
+            Assert.AreEqual(0f, Triggered(WithoutEcho(), 0.175f).RingAt(Right(1)), 0.01f, "sin el segundo");
+        }
 
-            for (int frame = 0; frame < 40; frame++)
+        // 📖 Que se lean dos anillos y no una mancha: en una misma celda, entre uno y otro, se apaga
+        //    más de la mitad.
+        [Test]
+        public void EntreLosDosAnillos_LaCeldaSeApaga()
+        {
+            EatEffect effect = Triggered(SpecTimings(), 0.075f);
+            float lowest = 1f;
+
+            for (float time = 0.075f; time < 0.175f; time += 0.005f)
             {
-                Assert.AreEqual(1, RadiiOf(effect).Length, $"a los {frame * 10} ms");
-                effect.Advance(0.01f);
+                lowest = Math.Min(lowest, effect.RingAt(Right(1)));
+                effect.Advance(0.005f);
             }
+
+            Assert.Less(lowest, 0.5f);
         }
 
         // ---------------- varias comidas ----------------
 
-        // 📖 Criterio 3. A los 200 ms el primero está a 3 de su centro; el nuevo, a los 50 ms,
-        //    a 1 del suyo. La celda que comparten es lejana para uno y cercana para el otro.
+        // 📖 Criterio 3.
         [Test]
-        public void DosAnillosEnLaMismaCelda_GanaElMasCercanoAlCentro()
+        public void DosAnillosEnLaMismaCelda_GanaElMasFuerte()
         {
             EatEffect effect = Triggered(WithoutEcho(), 0.15f);
             effect.Trigger(Right(4), SnakeLength);
-            effect.Advance(0.05f);
+            effect.Advance(0.075f);
 
-            Assert.AreEqual(EatRingCell.Near, effect.RingAt(Right(3)), "la comparten los dos");
-            Assert.AreEqual(EatRingCell.Far, effect.RingAt(Right(-3)), "acá pasa solo el primero");
+            Assert.AreEqual(1f, effect.RingAt(Right(3)), 0.01f, "la comparten los dos: recién llega el nuevo");
+            Assert.Less(effect.RingAt(Right(-3)), 0.7f, "acá pasa solo el primero");
         }
 
         [Test]
         public void ComerDeNuevo_NoCortaLosAnillosAnteriores()
         {
-            EatEffect effect = Triggered(WithoutEcho(), 0.2f);
+            EatEffect effect = Triggered(WithoutEcho(), 0.3f);
             effect.Trigger(Origin + new GridPos(0, 12), SnakeLength);
 
-            Assert.AreEqual("3", RadiiOf(effect));
+            Assert.AreEqual("3,4", RadiiOf(effect));
         }
 
         // 📖 Criterio 6, la parte de los anillos.
@@ -177,52 +211,28 @@ namespace Vibora.Presentation.Tests
 
             for (int meal = 0; meal < 5; meal++)
             {
-                bool alive = effect.RingAt(new GridPos(meal * 10, 0)) != EatRingCell.None;
+                bool alive = effect.RingAt(new GridPos(meal * 10, 0)) > 0f;
                 Assert.AreEqual(meal >= 5 - EatEffect.MaxRingPairs, alive, $"comida {meal + 1}");
             }
         }
 
-        // ---------------- avisar los cambios ----------------
+        // ---------------- pedir redibujos ----------------
 
-        // 📖 Criterio 7. Radio 0 hasta los 26 ms y 1 hasta los 84.
+        // 📖 Criterio 7: en cada cuadro mientras hay algo vivo, una vez más para borrarlo, y nada después.
         [Test]
-        public void Advance_AvisaSoloCuandoCambiaUnRadio()
+        public void Advance_PideRedibujarSoloMientrasHayAlgoVivo()
         {
-            EatEffect effect = Triggered(WithoutEcho());
-
-            Assert.IsFalse(effect.Advance(0.01f), "10 ms: sigue en 0");
-            Assert.IsTrue(effect.Advance(0.03f), "40 ms: pasó a 1");
-            Assert.IsFalse(effect.Advance(0.03f), "70 ms: sigue en 1");
-            Assert.IsFalse(effect.Advance(0f), "sin tiempo no hay cambio");
-        }
-
-        [Test]
-        public void Advance_AvisaAlSalirElSegundoAnilloYAlApagarse()
-        {
-            EatEffect effect = Triggered(SpecTimings(), 0.09f);
-
-            Assert.IsTrue(effect.Advance(0.02f), "110 ms: salió el segundo");
-            Assert.IsTrue(effect.Advance(0.3f), "410 ms: se apagó el primero");
-            Assert.IsTrue(effect.Advance(0.1f), "510 ms: se apagó el segundo");
-            Assert.IsFalse(effect.Advance(0.1f), "ya no queda nada");
-        }
-
-        // 📖 Los dos anillos cambian de radio 4 veces, salen y se apagan: sin el aviso serían
-        //    30 redibujos a 60 cuadros por segundo.
-        [Test]
-        public void UnaComida_PideMuchosMenosRedibujosQueCuadros()
-        {
-            EatEffect effect = Triggered(SpecTimings());
+            EatEffect effect = Triggered(Everything());
             int redraws = 0;
 
-            for (int frame = 0; frame < 40; frame++)
+            for (int frame = 0; frame < 120; frame++)
             {
-                if (effect.Advance(1f / 60f))
+                if (effect.Advance(Frame))
                     redraws++;
             }
 
             Assert.IsFalse(effect.IsActive);
-            Assert.That(redraws, Is.InRange(5, 11));
+            Assert.That(redraws, Is.InRange(36, 37), "0,6 segundos a 60 cuadros por segundo");
         }
 
         // ---------------- casos límite ----------------
@@ -230,11 +240,12 @@ namespace Vibora.Presentation.Tests
         [Test]
         public void UnCuadroLargo_TerminaTodoDeUnaVez()
         {
-            EatEffect effect = Triggered(SpecTimings());
+            EatEffect effect = Triggered(Everything());
 
             Assert.IsTrue(effect.Advance(5f));
             Assert.IsFalse(effect.IsActive);
             Assert.AreEqual("", RadiiOf(effect));
+            Assert.AreEqual("", BitesOf(effect, SnakeLength));
         }
 
         [TestCase(0f, Radius)]
@@ -245,6 +256,15 @@ namespace Vibora.Presentation.Tests
 
             Assert.IsFalse(effect.IsActive);
             Assert.AreEqual("", RadiiOf(effect));
+        }
+
+        [Test]
+        public void ConRadioUno_ElAnilloLlegaConToda()
+        {
+            // 📖 Con radio 1 el frente tarda 300 ms en llegar a la única celda.
+            EatEffect effect = Triggered(new MenuTimings { EatRing = 0.4f, EatRingRadius = 1 }, 0.3f);
+
+            Assert.AreEqual(1f, effect.RingAt(Right(1)), 0.01f);
         }
 
         // ---------------- el bocado ----------------
@@ -260,65 +280,137 @@ namespace Vibora.Presentation.Tests
             timings.EatDigestFraction = 0.5f;
             timings.EatHeadFlash = 0.1f;
             timings.EatFoodPopStep = 0.06f;
-            timings.EatCounterFlash = 0.15f;
+            timings.EatFoodRing = 0.5f;
+            timings.EatFoodRingRadius = 2;
+            timings.EatCounterFlash = 0.6f;
             return timings;
         }
 
-        /// <summary>Los segmentos con bocado. Por ejemplo, "1,3".</summary>
+        /// <summary>Los segmentos donde está más de la mitad de un bocado. Por ejemplo, "1,3".</summary>
         private static string BitesOf(EatEffect effect, int length)
         {
             string segments = "";
 
             for (int segment = 0; segment < length; segment++)
             {
-                if (effect.BiteAt(segment) != EatBiteCell.None)
+                if (effect.BiteAt(segment, out _) > 0.5f)
                     segments += segments.Length == 0 ? segment.ToString() : "," + segment;
             }
 
             return segments;
         }
 
-        // 📖 Criterio 5: del segmento 1 a la cola, con easeInOut (a la mitad del tiempo, a la
-        //    mitad del cuerpo).
+        // 📖 Criterio 5: del segmento 1 a la cola.
         [TestCase(0f, "1")]
-        [TestCase(0.125f, "2")]
-        [TestCase(0.25f, "5")]
-        [TestCase(0.375f, "8")]
-        [TestCase(0.5f, "9")]
-        [TestCase(0.51f, "")]
+        [TestCase(0.1f, "3")]
+        [TestCase(0.2f, "5")]
+        [TestCase(0.4f, "9")]
+        [TestCase(0.5f, "")]
         public void ElBocado_BajaDeLaCabezaALaCola(float time, string segments)
         {
             Assert.AreEqual(segments, BitesOf(Triggered(OnlyBite(), time), SnakeLength));
         }
 
-        [TestCase(0.24f, EatBiteCell.Whole)]
-        [TestCase(0.25f, EatBiteCell.Digested)]
-        public void ElBocado_SeDigiereALaMitadDelViaje(float time, EatBiteCell cell)
+        [Test]
+        public void ElBocado_SeReparteEntreDosSegmentos()
         {
-            Assert.AreEqual(cell, Triggered(OnlyBite(), time).BiteAt(5));
+            // 📖 A los 115 ms va por el 3,3.
+            EatEffect effect = Triggered(OnlyBite(), 0.115f);
+
+            Assert.AreEqual(0.7f, effect.BiteAt(3, out _), 0.01f);
+            Assert.AreEqual(0.3f, effect.BiteAt(4, out _), 0.01f);
+            Assert.AreEqual(0f, effect.BiteAt(5, out _));
+            Assert.AreEqual(0f, effect.BiteAt(2, out _));
         }
 
-        [TestCase(1, "")]
-        [TestCase(2, "1")]
-        public void ConUnaViboraMinima_ElBocadoNoSeSaleDelCuerpo(int length, string segments)
+        // 📖 La fluidez: cuando la víbora avanza una celda, cada segmento pasa a ser el siguiente. El
+        //    bocado tiene que quedar en la misma celda, o sea, un segmento más atrás.
+        [Test]
+        public void CuandoLaViboraAvanza_ElBocadoNoSeMueveDeSuCelda()
+        {
+            EatEffect effect = Triggered(OnlyBite(), 0.2f);
+            effect.StepProgress = 1f;
+            var before = new float[SnakeLength];
+            for (int segment = 0; segment < SnakeLength; segment++)
+                before[segment] = effect.BiteAt(segment, out _);
+
+            effect.StepProgress = 0f;
+
+            for (int segment = 1; segment < SnakeLength - 1; segment++)
+                Assert.AreEqual(before[segment], effect.BiteAt(segment + 1, out _), 0.001f, $"segmento {segment}");
+        }
+
+        [TestCase(6f)]
+        [TestCase(8f)]
+        [TestCase(12f)]
+        public void SobreElTablero_ElBocadoNuncaVuelveParaAtras(float stepsPerSecond)
+        {
+            EatEffect effect = Triggered(OnlyBite());
+            float previous = float.PositiveInfinity;
+
+            for (float time = 0f; time < 0.35f; time += Frame)
+            {
+                float steps = time * stepsPerSecond;
+                float headCell = (float)Math.Floor(steps);
+                effect.StepProgress = steps - headCell;
+
+                float position = 0f;
+                float total = 0f;
+                for (int segment = 1; segment < SnakeLength; segment++)
+                {
+                    float strength = effect.BiteAt(segment, out _);
+                    position += segment * strength;
+                    total += strength;
+                }
+
+                // 📖 La celda, contada a lo largo del camino de la víbora: baja hacia la cola.
+                float cell = headCell - position / total;
+                Assert.LessOrEqual(cell, previous + 0.001f, $"a los {time * 1000f} ms");
+                previous = cell;
+                effect.Advance(Frame);
+            }
+        }
+
+        [TestCase(-1f, 0f)]
+        [TestCase(0.4f, 0.4f)]
+        [TestCase(3f, 1f)]
+        public void StepProgress_QuedaEntreCeroYUno(float value, float expected)
+        {
+            Assert.AreEqual(expected, new EatEffect(OnlyBite()) { StepProgress = value }.StepProgress);
+        }
+
+        [TestCase(0.24f, false)]
+        [TestCase(0.26f, true)]
+        public void ElBocado_SeDigiereALaMitadDelViaje(float time, bool expected)
+        {
+            Assert.Greater(Triggered(OnlyBite(), time).BiteAt(6, out bool digested), 0.5f);
+            Assert.AreEqual(expected, digested);
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        public void ConUnaViboraMinima_ElBocadoNoSeSaleDelCuerpo(int length)
         {
             var effect = new EatEffect(OnlyBite());
             effect.Trigger(Origin, length);
 
+            Assert.AreEqual(length > 1 ? "1" : "", BitesOf(effect, SnakeLength), "al comer");
+
             for (int frame = 0; frame < 50; frame++)
             {
-                Assert.AreEqual(segments, BitesOf(effect, SnakeLength), $"a los {frame * 10} ms");
+                Assert.AreEqual(0f, effect.BiteAt(0, out _), $"cabeza, a los {frame * 10} ms");
+                Assert.AreEqual(0f, effect.BiteAt(length, out _), $"después de la cola, a los {frame * 10} ms");
                 effect.Advance(0.01f);
             }
         }
 
         [Test]
-        public void PreguntarPorUnSegmentoQueNoExiste_NoEncuentraBocadosTerminados()
+        public void PreguntarPorUnSegmentoQueNoExiste_NoEncuentraBocados()
         {
-            Assert.AreEqual(EatBiteCell.None, new EatEffect(OnlyBite()).BiteAt(-1));
+            Assert.AreEqual(0f, Triggered(OnlyBite()).BiteAt(-1, out _));
         }
 
-        // 📖 Criterio 6, la parte de los bocados. A los 400 ms el primero estaría en el 27.
+        // 📖 Criterio 6, la parte de los bocados.
         [Test]
         public void ConCincoComidasSeguidas_QuedanLosCuatroBocadosMasNuevos()
         {
@@ -333,34 +425,7 @@ namespace Vibora.Presentation.Tests
                 effect.Trigger(Origin, longSnake);
             }
 
-            Assert.AreEqual("1,3,10,20", BitesOf(effect, longSnake));
-        }
-
-        [Test]
-        public void DosBocadosEnElMismoSegmento_SeVeElQueTodaviaEsManzana()
-        {
-            var effect = new EatEffect(OnlyBite());
-            effect.Trigger(Origin, 2);
-            effect.Advance(0.3f);
-            Assert.AreEqual(EatBiteCell.Digested, effect.BiteAt(1), "solo el primero");
-
-            effect.Trigger(Origin, 2);
-
-            Assert.AreEqual(EatBiteCell.Whole, effect.BiteAt(1));
-        }
-
-        // 📖 Criterio 7. Con 10 segmentos pasa al 2 a los 89 ms y está en el 5 de los 234 a los 266.
-        [Test]
-        public void Advance_AvisaSoloCuandoElBocadoCambiaDeSegmentoOSeDigiere()
-        {
-            EatEffect effect = Triggered(OnlyBite());
-
-            Assert.IsFalse(effect.Advance(0.08f), "80 ms: sigue en el 1");
-            Assert.IsTrue(effect.Advance(0.02f), "100 ms: pasó al 2");
-            Assert.IsTrue(effect.Advance(0.14f), "240 ms: llegó al 5");
-            Assert.IsTrue(effect.Advance(0.015f), "255 ms: sigue en el 5, pero se digirió");
-            Assert.IsFalse(effect.Advance(0.005f), "260 ms: nada nuevo");
-            Assert.IsTrue(effect.Advance(0.3f), "terminó");
+            Assert.AreEqual("1,7,13,19", BitesOf(effect, longSnake));
         }
 
         // ---------------- la cabeza, el contador y la manzana nueva ----------------
@@ -370,26 +435,95 @@ namespace Vibora.Presentation.Tests
         {
             var effect = new EatEffect(Everything());
 
-            Assert.IsFalse(effect.HeadFlashing);
-            Assert.IsFalse(effect.CounterFlashing);
+            Assert.AreEqual(0f, effect.HeadFlash);
+            Assert.AreEqual(0f, effect.CounterFlash);
             Assert.AreEqual(EatFoodStage.Normal, effect.FoodStage);
             Assert.IsFalse(effect.IsActive);
         }
 
         // 📖 Criterio 9, sin el dibujo.
-        [TestCase(0f, true, true, EatFoodStage.Seed)]
-        [TestCase(0.05f, true, true, EatFoodStage.Seed)]
-        [TestCase(0.06f, true, true, EatFoodStage.Sprout)]
-        [TestCase(0.11f, false, true, EatFoodStage.Sprout)]
-        [TestCase(0.12f, false, true, EatFoodStage.Normal)]
-        [TestCase(0.16f, false, false, EatFoodStage.Normal)]
-        public void LosDestellos_DuranLoSuyo(float time, bool head, bool counter, EatFoodStage food)
+        [TestCase(0f, 1f, 1f, EatFoodStage.Seed, 0f)]
+        [TestCase(0.05f, 0.75f, 0.993f, EatFoodStage.Seed, 0f)]
+        [TestCase(0.06f, 0.64f, 0.99f, EatFoodStage.Sprout, 0f)]
+        [TestCase(0.13f, 0f, 0.953f, EatFoodStage.Normal, 0.999f)]
+        [TestCase(0.31f, 0f, 0.733f, EatFoodStage.Normal, 0.75f)]
+        [TestCase(0.51f, 0f, 0.278f, EatFoodStage.Normal, 0f)]
+        [TestCase(0.61f, 0f, 0f, EatFoodStage.Normal, 0f)]
+        public void LosDestellos_SeApaganDeAPoco(float time, float head, float counter, EatFoodStage food, float foodFlash)
         {
             EatEffect effect = Triggered(Everything(), time);
 
-            Assert.AreEqual(head, effect.HeadFlashing, "cabeza");
-            Assert.AreEqual(counter, effect.CounterFlashing, "contador");
+            Assert.AreEqual(head, effect.HeadFlash, 0.001f, "cabeza");
+            Assert.AreEqual(counter, effect.CounterFlash, 0.001f, "contador");
             Assert.AreEqual(food, effect.FoodStage, "manzana nueva");
+            Assert.AreEqual(foodFlash, effect.FoodFlash, 0.001f, "destello de la manzana nueva");
+        }
+
+        // ---------------- el anillo que se cierra sobre la manzana nueva ----------------
+
+        /// <summary>Solo ese anillo, sin que la manzana crezca. El frente tarda 93,75 ms por celda.</summary>
+        private static MenuTimings OnlyFoodRing() => new MenuTimings { EatFoodRing = 0.5f, EatFoodRingRadius = Radius };
+
+        [TestCase(0.09f, 4)]
+        [TestCase(0.185f, 3)]
+        [TestCase(0.28f, 2)]
+        [TestCase(0.375f, 1)]
+        public void ElAnilloDeLaManzana_SeCierraDeAfueraHaciaAdentro(float time, int expected)
+        {
+            EatEffect effect = Triggered(OnlyFoodRing(), time);
+            int strongest = 0;
+
+            for (int distance = 1; distance <= Radius + 1; distance++)
+            {
+                if (effect.FoodRingAt(distance) > effect.FoodRingAt(strongest))
+                    strongest = distance;
+            }
+
+            Assert.AreEqual(expected, strongest);
+        }
+
+        [Test]
+        public void ElAnilloDeLaManzana_LlegaConTodaYNoSeSaleDelRadio()
+        {
+            EatEffect effect = Triggered(OnlyFoodRing(), 0.375f);
+
+            Assert.AreEqual(1f, effect.FoodRingAt(1), 0.01f);
+            Assert.AreEqual(0f, effect.FoodRingAt(0), "la celda de la manzana");
+            Assert.AreEqual(0f, effect.FoodRingAt(Radius + 1));
+
+            effect.Advance(0.13f);
+            Assert.AreEqual(0f, effect.FoodRingAt(1), "terminó");
+            Assert.IsFalse(effect.IsActive);
+        }
+
+        [Test]
+        public void ElAnilloDeLaManzana_NuncaPegaUnSalto()
+        {
+            EatEffect effect = Triggered(OnlyFoodRing());
+            var before = new float[Radius + 1];
+
+            for (int frame = 1; effect.IsActive; frame++)
+            {
+                effect.Advance(Frame);
+
+                for (int distance = 1; distance <= Radius; distance++)
+                {
+                    float heat = effect.FoodRingAt(distance);
+                    Assert.AreEqual(before[distance], heat, 0.34f, $"cuadro {frame}, distancia {distance}");
+                    before[distance] = heat;
+                }
+            }
+        }
+
+        [TestCase(0f, Radius)]
+        [TestCase(0.5f, 0)]
+        public void SinDuracionORadio_NoHayAnilloDeLaManzana(float duration, int radius)
+        {
+            EatEffect effect = Triggered(new MenuTimings { EatFoodRing = duration, EatFoodRingRadius = radius });
+
+            Assert.IsFalse(effect.IsActive);
+            Assert.AreEqual(0f, effect.FoodRingAt(1));
+            Assert.AreEqual(0f, effect.FoodFlash);
         }
 
         [Test]
@@ -399,24 +533,9 @@ namespace Vibora.Presentation.Tests
 
             effect.Trigger(Origin, SnakeLength);
 
-            Assert.IsTrue(effect.HeadFlashing);
-            Assert.IsTrue(effect.CounterFlashing);
+            Assert.AreEqual(1f, effect.HeadFlash);
+            Assert.AreEqual(1f, effect.CounterFlash);
             Assert.AreEqual(EatFoodStage.Seed, effect.FoodStage);
-        }
-
-        [Test]
-        public void Advance_AvisaCadaCambioDeLosDestellos()
-        {
-            EatEffect effect = Triggered(new MenuTimings { EatHeadFlash = 0.1f, EatFoodPopStep = 0.06f, EatCounterFlash = 0.15f });
-
-            Assert.IsFalse(effect.Advance(0.05f), "50 ms");
-            Assert.IsTrue(effect.Advance(0.02f), "70 ms: la semilla pasó a brote");
-            Assert.IsTrue(effect.Advance(0.04f), "110 ms: se apagó la cabeza");
-            Assert.IsTrue(effect.Advance(0.02f), "130 ms: la manzana ya es la de siempre");
-            Assert.IsTrue(effect.IsActive, "queda el contador");
-            Assert.IsTrue(effect.Advance(0.03f), "160 ms: se apagó el contador");
-            Assert.IsFalse(effect.IsActive);
-            Assert.IsFalse(effect.Advance(0.1f), "ya no queda nada");
         }
 
         [Test]
@@ -438,10 +557,10 @@ namespace Vibora.Presentation.Tests
 
             effect.StopBites();
 
-            Assert.IsFalse(effect.HeadFlashing);
+            Assert.AreEqual(0f, effect.HeadFlash);
             Assert.AreEqual("", BitesOf(effect, SnakeLength));
-            Assert.AreEqual("1", RadiiOf(effect), "el anillo sigue");
-            Assert.IsTrue(effect.CounterFlashing, "el contador sigue");
+            Assert.AreEqual("0,1", RadiiOf(effect), "el anillo sigue");
+            Assert.Greater(effect.CounterFlash, 0f, "el contador sigue");
             Assert.AreEqual(EatFoodStage.Seed, effect.FoodStage, "la manzana nueva sigue");
         }
 
@@ -453,8 +572,8 @@ namespace Vibora.Presentation.Tests
             effect.Clear();
 
             Assert.IsFalse(effect.IsActive);
-            Assert.IsFalse(effect.HeadFlashing);
-            Assert.IsFalse(effect.CounterFlashing);
+            Assert.AreEqual(0f, effect.HeadFlash);
+            Assert.AreEqual(0f, effect.CounterFlash);
             Assert.AreEqual(EatFoodStage.Normal, effect.FoodStage);
             Assert.AreEqual("", RadiiOf(effect));
             Assert.AreEqual("", BitesOf(effect, SnakeLength));
@@ -470,19 +589,9 @@ namespace Vibora.Presentation.Tests
 
             effect.Trigger(Origin, SnakeLength);
 
-            Assert.IsTrue(effect.HeadFlashing);
+            Assert.AreEqual(1f, effect.HeadFlash);
             Assert.AreEqual("0", RadiiOf(effect));
             Assert.AreEqual("1", BitesOf(effect, SnakeLength));
-        }
-
-        [Test]
-        public void UnCuadroLargo_TerminaTambienElBocadoYLosDestellos()
-        {
-            EatEffect effect = Triggered(Everything());
-
-            Assert.IsTrue(effect.Advance(5f));
-            Assert.IsFalse(effect.IsActive);
-            Assert.AreEqual("", BitesOf(effect, SnakeLength));
         }
 
         [Test]
@@ -494,8 +603,10 @@ namespace Vibora.Presentation.Tests
             {
                 effect.Trigger(Origin, SnakeLength);
                 effect.Advance(0.05f);
+                effect.StepProgress = 0.5f;
                 effect.RingAt(Right(1));
-                effect.BiteAt(1);
+                effect.FoodRingAt(1);
+                effect.BiteAt(1, out _);
                 effect.StopBites();
                 effect.Clear();
             };
