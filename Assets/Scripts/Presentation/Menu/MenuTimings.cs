@@ -160,6 +160,32 @@ namespace Vibora.Presentation
         /// <summary>Al abrirse el cartel de nivel o del final, Enter y el click no responden (sin escalar).</summary>
         public float LevelEndConfirmLock { get; set; }
 
+        // ---- Comer ----
+
+        /// <summary>Lo que tarda un anillo en abrirse del todo.</summary>
+        public float EatRing { get; set; }
+
+        /// <summary>Hasta dónde se abre el anillo, en celdas.</summary>
+        public int EatRingRadius { get; set; }
+
+        /// <summary>Cuánto después sale el segundo anillo. 0 = no hay segundo.</summary>
+        public float EatRingEcho { get; set; }
+
+        /// <summary>Lo que tarda el bocado en ir de la cabeza a la cola.</summary>
+        public float EatBite { get; set; }
+
+        /// <summary>En qué parte del viaje se digiere el bocado, de 0 a 1.</summary>
+        public float EatDigestFraction { get; set; }
+
+        /// <summary>Cuánto se ve roja la cabeza al comer. 0 = apagado.</summary>
+        public float EatHeadFlash { get; set; }
+
+        /// <summary>Cada uno de los dos pasos con los que aparece la manzana nueva. 0 = aparece de una.</summary>
+        public float EatFoodPopStep { get; set; }
+
+        /// <summary>Cuánto destella el contador al subir. 0 = apagado.</summary>
+        public float EatCounterFlash { get; set; }
+
         // ---- Sonido ----
 
         public float SameSoundMinInterval { get; set; }

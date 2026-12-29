@@ -195,6 +195,7 @@ Todo con aritmética sobre structs y sin basura (🔴GC). El cuadro se redibuja 
 1. **Paleta:** los 7 `CellKind` y sus estilos en `AsciiPalette`, con los valores de la tabla. El asset se guarda con el editor. Test de glifos en la fuente. El golden sigue verde.
    **Hecha (2026-12-29):** los 7 tipos van al final de `CellKind` (9 a 15) y sus estilos, en la sección "Comer una manzana" del Inspector de la paleta. Todavía no los dibuja nadie: el juego se ve igual. 8 tests nuevos en `AsciiPaletteTests`: el glifo de cada tipo, y que todos los glifos del asset del juego existan en la fuente. 1095 de 1095, golden idéntico.
 2. **Tiempos:** la sección "Comer" en `MenuConfig` y `MenuTimings`, más el test de escala. El asset se guarda con el editor.
+   **Hecha (2026-12-29):** los 8 valores están en la sección "Comer (ms)" del Inspector de `MenuConfig`, con los rangos de la tabla, y llegan a `MenuTimings` con el prefijo `Eat`. Todavía no los usa nadie. 1096 de 1096, golden idéntico.
 3. **`EatEffect`, anillos:** `Trigger`, `Advance` con aviso de cambios, `RingAt`, eco y límite de 3. Criterios 1 a 4, 6 y 7.
 4. **`EatEffect`, el resto:** bocados con su límite de 4, cabeza, contador, manzana nueva, `StopBites` y `Clear`. Criterios 5 a 7.
 5. **`EatEffectLayer` y `AsciiFrame`:** la capa, `Compose(..., eat)` y `Render(..., eat)`. Criterios 8 a 13.

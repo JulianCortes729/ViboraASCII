@@ -122,6 +122,22 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(2, timings.HeadAppearBlinks, "una cantidad no se escala");
         }
 
+        // 📖 Spec de comer: se escalan los tiempos; el radio y el porcentaje, no.
+        [Test]
+        public void LosTiemposDeComer_SeEscalanPorElRitmo()
+        {
+            MenuTimings timings = _config.ToTimings();
+
+            Assert.AreEqual(0.48f, timings.EatRing, 1e-5f, "400 ms × 1,2");
+            Assert.AreEqual(0.12f, timings.EatRingEcho, 1e-5f, "100 ms × 1,2");
+            Assert.AreEqual(0.6f, timings.EatBite, 1e-5f, "500 ms × 1,2");
+            Assert.AreEqual(0.12f, timings.EatHeadFlash, 1e-5f, "100 ms × 1,2");
+            Assert.AreEqual(0.072f, timings.EatFoodPopStep, 1e-5f, "60 ms × 1,2");
+            Assert.AreEqual(0.18f, timings.EatCounterFlash, 1e-5f, "150 ms × 1,2");
+            Assert.AreEqual(4, timings.EatRingRadius, "el radio son celdas");
+            Assert.AreEqual(0.5f, timings.EatDigestFraction, 1e-6f, "el porcentaje pasa a fracción");
+        }
+
         [Test]
         public void ToTimings_DejaIgualLoQueNoEsTiempo()
         {

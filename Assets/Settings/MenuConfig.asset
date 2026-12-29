@@ -68,5 +68,13 @@ MonoBehaviour:
   _headAppearBlinkMs: 80
   _finaleRippleCellMs: 15
   _levelEndConfirmLockMs: 250
+  _eatRingMs: 400
+  _eatRingRadius: 4
+  _eatRingEchoMs: 100
+  _eatBiteMs: 500
+  _eatDigestPercent: 50
+  _eatHeadFlashMs: 100
+  _eatFoodPopStepMs: 60
+  _eatCounterFlashMs: 150
   _sameSoundMinIntervalMs: 35
   _volumeTestMinIntervalMs: 60

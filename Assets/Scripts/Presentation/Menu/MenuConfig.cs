@@ -176,6 +176,31 @@ namespace Vibora.Presentation
         [Tooltip("Al abrirse el cartel de nivel completado, Enter no responde: menos saltos al nivel siguiente por apretar sin querer.")]
         [SerializeField, Range(0, 500)] private int _levelEndConfirmLockMs = 250;
 
+        [Header("Comer (ms)")]
+        [Tooltip("Lo que tarda en abrirse cada anillo desde la celda donde se comió.")]
+        [SerializeField, Range(200, 800)] private int _eatRingMs = 400;
+
+        [Tooltip("Hasta dónde se abre el anillo, en celdas.")]
+        [SerializeField, Range(2, 8)] private int _eatRingRadius = 4;
+
+        [Tooltip("Cuánto después sale el segundo anillo. 0 = no hay segundo.")]
+        [SerializeField, Range(0, 300)] private int _eatRingEchoMs = 100;
+
+        [Tooltip("Lo que tarda el bocado en ir de la cabeza a la cola, sea cual sea el largo de la víbora.")]
+        [SerializeField, Range(250, 900)] private int _eatBiteMs = 500;
+
+        [Tooltip("En qué parte del viaje el bocado deja de verse como la manzana y se digiere.")]
+        [SerializeField, Range(0, 100)] private int _eatDigestPercent = 50;
+
+        [Tooltip("La cabeza se pone roja al comer. 0 = apagado.")]
+        [SerializeField, Range(0, 200)] private int _eatHeadFlashMs = 100;
+
+        [Tooltip("La manzana nueva aparece en dos pasos de esta duración. 0 = aparece de una.")]
+        [SerializeField, Range(0, 120)] private int _eatFoodPopStepMs = 60;
+
+        [Tooltip("El contador de manzanas destella al subir. 0 = apagado.")]
+        [SerializeField, Range(0, 300)] private int _eatCounterFlashMs = 150;
+
         [Header("Sonido (ms)")]
         [Tooltip("Intervalo mínimo entre dos veces el mismo sonido.")]
         [SerializeField, Range(20, 80)] private int _sameSoundMinIntervalMs = 35;
@@ -257,6 +282,15 @@ namespace Vibora.Presentation
                 HeadAppearBlink = _headAppearBlinkMs * animation,
                 FinaleRippleCell = _finaleRippleCellMs * animation,
                 LevelEndConfirmLock = _levelEndConfirmLockMs * MsToSeconds,
+
+                EatRing = _eatRingMs * animation,
+                EatRingRadius = _eatRingRadius,
+                EatRingEcho = _eatRingEchoMs * animation,
+                EatBite = _eatBiteMs * animation,
+                EatDigestFraction = _eatDigestPercent / 100f,
+                EatHeadFlash = _eatHeadFlashMs * animation,
+                EatFoodPopStep = _eatFoodPopStepMs * animation,
+                EatCounterFlash = _eatCounterFlashMs * animation,
 
                 SameSoundMinInterval = _sameSoundMinIntervalMs * MsToSeconds,
                 VolumeTestMinInterval = _volumeTestMinIntervalMs * MsToSeconds
