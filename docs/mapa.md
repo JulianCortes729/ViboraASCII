@@ -268,7 +268,7 @@ No hay GDD; las features viven en `docs/specs/`. Lo verificable contra el códig
   CONTINUAR o DESDE EL NIVEL 1, celebración, barrido entre niveles y final.
 - Falta lo que la spec de niveles dejó fuera de alcance: obstáculos, enemigos, tipos de manzana,
   selección de niveles y música.
-- Versión del juego: `1.2` en Player Settings, la primera con niveles (la `1.1` fue la de los menús).
+- Versión del juego: `1.3` en Player Settings, con los efectos de comer (la `1.1` fue la de los menús y la `1.2`, la de los niveles).
 
 ## Preguntas abiertas
 
