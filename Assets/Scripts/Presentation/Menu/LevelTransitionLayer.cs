@@ -202,16 +202,7 @@ namespace Vibora.Presentation
 
         private static int Distance(GridPos a, GridPos b) => Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y);
 
-        /// <summary>Una celda del nivel: su glifo y el relleno que la hace cuadrada, del mismo color.</summary>
         private static void PutCell(AsciiCanvas canvas, BoardLayer layer, GridPos cell, char glyph, CellKind kind)
-        {
-            int column = layer.LevelColumn + cell.X * BoardLayer.CharsPerCell;
-            int row = layer.LevelRow + cell.Y;
-
-            canvas.Put(column, row, glyph, kind);
-
-            for (int pad = 1; pad < BoardLayer.CharsPerCell; pad++)
-                canvas.Put(column + pad, row, ' ', kind);
-        }
+            => layer.PutLevelCell(canvas, cell, glyph, kind);
     }
 }

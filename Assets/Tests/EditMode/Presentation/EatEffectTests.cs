@@ -253,7 +253,7 @@ namespace Vibora.Presentation.Tests
         private static MenuTimings OnlyBite() => new MenuTimings { EatBite = 0.5f, EatDigestFraction = 0.5f };
 
         /// <summary>Todo prendido, con los valores de la spec a ritmo 100.</summary>
-        private static MenuTimings Everything()
+        internal static MenuTimings Everything()
         {
             MenuTimings timings = SpecTimings();
             timings.EatBite = 0.5f;

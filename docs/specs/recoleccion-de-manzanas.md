@@ -145,7 +145,7 @@ Los dos se guardan con la API del editor.
 **Datos.** No se guarda nada; no cambia ningún archivo de guardado.
 
 **Rendimiento.** Por cuadro, con efectos vivos:
-- anillos: hasta 3 pares de rombos de radio 4, o sea menos de 250 celdas mirando la distancia;
+- anillos: se recorre el piso (como mucho 46×25 celdas), igual que la onda del final, mirando la distancia a hasta 3 centros;
 - bocados: hasta 4 segmentos;
 - el resto, unas pocas celdas.
 
@@ -201,6 +201,7 @@ Todo con aritmética sobre structs y sin basura (🔴GC). El cuadro se redibuja 
 4. **`EatEffect`, el resto:** bocados con su límite de 4, cabeza, contador, manzana nueva, `StopBites` y `Clear`. Criterios 5 a 7.
    **Hecha (2026-12-29):** `Trigger` recibe también el largo de la víbora, que solo cambia al comer: así `Advance` sabe cuándo un bocado pasa de segmento, y `BiteAt` no lo necesita. La cabeza, el contador y la manzana nueva comparten un solo reloj, porque empiezan juntos y cada comida los reinicia. Si dos bocados caen en el mismo segmento, se ve el que todavía es manzana. 28 tests nuevos (55 en `EatEffectTests`). Todavía no lo usa nadie. 1151 de 1151, golden idéntico.
 5. **`EatEffectLayer` y `AsciiFrame`:** la capa, `Compose(..., eat)` y `Render(..., eat)`. Criterios 8 a 13.
+   **Hecha (2026-12-29):** la capa va entre el tablero y las transiciones. Pintar una celda del nivel pasó a `BoardLayer.PutLevelCell`, que ahora comparten esta capa y `LevelTransitionLayer`. Con la cabeza apagada en su parpadeo (la pausa) tampoco se ve roja. La foto del barrido se saca sin efectos. 23 tests nuevos: 21 en `EatEffectLayerTests` y 2 de memoria en `AsciiFrameTests`. `GameBootstrap` todavía no pasa el efecto: el juego se ve igual. 1174 de 1174, golden idéntico.
 6. **`GameBootstrap`:** disparar al comer en lugar del rayo, apagar en los casos de la regla 15, cortar el bocado al chocar, `Advance` en `Update` y redibujo por cambios. Se borra `AsciiRenderer.TriggerRayEffect`. Secuencia de cuadros por MCP con los assets reales.
 7. **Build y cierre:** Development Build con el Profiler (criterio 17), playtest (14 a 16 y 18), y actualizar `docs/mapa.md`, la deuda del rayo en `BoardLayer` y las decisiones de `CLAUDE.md`: la del rayo de comer en la pausa pasa a ser la de los efectos de comer.
 

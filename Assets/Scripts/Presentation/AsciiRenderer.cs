@@ -242,7 +242,9 @@ namespace Vibora.Presentation
         /// <param name="headVisible">false = la cabeza de la víbora está apagada en su parpadeo.</param>
         /// <param name="hud">Nivel, total y nombre para el HUD y el menú.</param>
         /// <param name="transition">La transición entre niveles en curso (o la última, que sigue a la vista), o null.</param>
-        public void Render(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible, LevelTransition? transition = null)
+        /// <param name="eat">Los efectos de comer, o null.</param>
+        public void Render(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible,
+                           LevelTransition? transition = null, EatEffect? eat = null)
         {
             if (_palette == null)
                 return;
@@ -263,7 +265,7 @@ namespace Vibora.Presentation
 
             using (_buildMarker.Auto())
             {
-                _frame.Compose(board, hud, menu, headVisible, transition);
+                _frame.Compose(board, hud, menu, headVisible, transition, eat);
             }
 
             using (_setTextMarker.Auto())

@@ -199,6 +199,21 @@ namespace Vibora.Presentation
             }
         }
 
+        /// <summary>
+        /// Repinta una celda del nivel, con el relleno que la hace cuadrada. Es para las capas que
+        /// van encima del tablero (la transición y los efectos de comer).
+        /// </summary>
+        public void PutLevelCell(AsciiCanvas canvas, GridPos cell, char glyph, CellKind kind)
+        {
+            int column = LevelColumn + cell.X * CharsPerCell;
+            int row = LevelRow + cell.Y;
+
+            canvas.Put(column, row, glyph, kind);
+
+            for (int pad = 1; pad < CharsPerCell; pad++)
+                canvas.Put(column + pad, row, ' ', kind);
+        }
+
         private void DrawLevel(AsciiCanvas canvas, GridModel grid, LevelBackdrop backdrop, IBoardView board, bool headVisible)
         {
             GridPos food = default;
