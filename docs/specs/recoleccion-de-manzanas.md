@@ -126,7 +126,7 @@ Los dos se guardan con la API del editor.
 
 | Script | Asamblea | Qué hace |
 |---|---|---|
-| `Presentation/EatEffect.cs` (nuevo) | Presentation, C# puro | El tiempo de los efectos de una comida. `Trigger(GridPos origin)`, `Advance(float deltaTime)` (devuelve true si cambió algo visible: un radio, un segmento, un destello), `Clear()`, `IsActive`. Consultas para la capa: `RingAt(GridPos)` (el glifo más cercano o ninguno), `BiteAt(int segment, int length)` (ninguno, sin digerir o digerido), `HeadFlashing`, `CounterFlashing`, `FoodStage` (semilla, brote o normal). Lleva 3 anillos y 4 bocados en arreglos fijos de structs. Recibe `MenuTimings` en el constructor. No lee `Time` |
+| `Presentation/EatEffect.cs` (nuevo) | Presentation, C# puro | El tiempo de los efectos de una comida. `Trigger(GridPos origin, int snakeLength)`, `Advance(float deltaTime)` (devuelve true si cambió algo visible: un radio, un segmento, un destello), `Clear()`, `IsActive`. Consultas para la capa: `RingAt(GridPos)` (el glifo más cercano o ninguno), `BiteAt(int segment)` (ninguno, sin digerir o digerido), `HeadFlashing`, `CounterFlashing`, `FoodStage` (semilla, brote o normal). Lleva 3 anillos y 4 bocados en arreglos fijos de structs. Recibe `MenuTimings` en el constructor. No lee `Time` |
 | `Presentation/EatEffectLayer.cs` (nuevo) | Presentation, C# puro | Pinta sobre el `AsciiCanvas`, después del tablero y antes del menú. Los anillos solo en piso libre (`Grid.IsWalkable`, sin víbora ni manzana). El bocado en `SnakeSegment(i)`, la cabeza en `SnakeHead`, la manzana en `TryGetFood`, el contador en `HudCounterColumn`..`HudCounterEnd` de `BoardLayer`. Usa la posición del nivel en el cuadro (`LevelColumn`, `LevelRow`) |
 | `AsciiPalette` | Presentation | 7 `CellKind` nuevos al final del enum (no cambia ningún valor existente): `EatRingNear`, `EatRingMid`, `EatRingFar`, `EatDigest`, `EatHead`, `FoodSeed`, `FoodSprout` |
 | `MenuConfig` / `MenuTimings` | Presentation | La sección "Comer" de la tabla de parámetros |
@@ -135,7 +135,7 @@ Los dos se guardan con la API del editor.
 | `GameBootstrap` | Infrastructure | Ver abajo |
 
 **Conexión** (sin eventos C#, como manda el proyecto):
-- `OnTick`: si comió y el nivel no se ganó, `_eat.Trigger(_loop.SnakeHead)` en lugar de `_renderer.TriggerRayEffect(...)`. Si chocó, `_eat.StopBites()` (regla 14).
+- `OnTick`: si comió y el nivel no se ganó, `_eat.Trigger(_loop.SnakeHead, _loop.SnakeLength)` en lugar de `_renderer.TriggerRayEffect(...)`. Si chocó, `_eat.StopBites()` (regla 14).
 - `Update`: `if (_eat.Advance(Time.unscaledDeltaTime)) _needsRedraw = true;`. Corre también en la pausa (regla 13).
 - `BuildNewGame`, `ShowCurrentLevel`, `StartCelebration` y la vuelta al menú principal llaman a `_eat.Clear()`.
 - `LateUpdate`: deja de mirar `HasActiveRayEffect`; redibuja solo con `_needsRedraw`.
@@ -199,6 +199,7 @@ Todo con aritmética sobre structs y sin basura (🔴GC). El cuadro se redibuja 
 3. **`EatEffect`, anillos:** `Trigger`, `Advance` con aviso de cambios, `RingAt`, eco y límite de 3. Criterios 1 a 4, 6 y 7.
    **Hecha (2026-12-29):** `RingAt` devuelve `EatRingCell` (ninguno, cerca, medio o lejos) y la capa lo traduce a `CellKind`. Cada par de anillos es un struct, con el eco calculado a partir de la misma edad. Los pares se pisan en ronda: como duran todos lo mismo, el siguiente lugar es siempre uno libre o el más viejo. 27 tests nuevos en `EatEffectTests`. Todavía no lo usa nadie. 1123 de 1123, golden idéntico.
 4. **`EatEffect`, el resto:** bocados con su límite de 4, cabeza, contador, manzana nueva, `StopBites` y `Clear`. Criterios 5 a 7.
+   **Hecha (2026-12-29):** `Trigger` recibe también el largo de la víbora, que solo cambia al comer: así `Advance` sabe cuándo un bocado pasa de segmento, y `BiteAt` no lo necesita. La cabeza, el contador y la manzana nueva comparten un solo reloj, porque empiezan juntos y cada comida los reinicia. Si dos bocados caen en el mismo segmento, se ve el que todavía es manzana. 28 tests nuevos (55 en `EatEffectTests`). Todavía no lo usa nadie. 1151 de 1151, golden idéntico.
 5. **`EatEffectLayer` y `AsciiFrame`:** la capa, `Compose(..., eat)` y `Render(..., eat)`. Criterios 8 a 13.
 6. **`GameBootstrap`:** disparar al comer en lugar del rayo, apagar en los casos de la regla 15, cortar el bocado al chocar, `Advance` en `Update` y redibujo por cambios. Se borra `AsciiRenderer.TriggerRayEffect`. Secuencia de cuadros por MCP con los assets reales.
 7. **Build y cierre:** Development Build con el Profiler (criterio 17), playtest (14 a 16 y 18), y actualizar `docs/mapa.md`, la deuda del rayo en `BoardLayer` y las decisiones de `CLAUDE.md`: la del rayo de comer en la pausa pasa a ser la de los efectos de comer.
