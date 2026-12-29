@@ -46,6 +46,9 @@ namespace Vibora.Infrastructure
             }
         }
 
+        /// <summary>Qué parte del paso actual ya pasó, de 0 a 1. Lo usan los efectos que se deslizan entre paso y paso.</summary>
+        public float StepProgress => _accumulator.Pending / _accumulator.Interval;
+
         public bool IsRunning { get; private set; } = true;
 
         // 📖 Awake: referencias y construcción. Ver el estándar de ciclo de vida.

@@ -57,8 +57,9 @@ namespace Vibora.Presentation
             Canvas = new AsciiCanvas(Board.Columns, Board.Rows);
             Menu = new MenuLayer(new MenuLayout(Canvas.Width, Canvas.Height), palette);
             Transition = new LevelTransitionLayer(Canvas.Width, Canvas.Height, palette);
+            Eat = new EatEffectLayer(palette);
             Text =new StringBuilder(AsciiSerializer.WorstCaseLength(Canvas.Width, Canvas.Height));
-            _hexByKind = new string[AsciiPalette.KindCount];
+            _hexByKind = new string[AsciiPalette.ColorCount];
         }
 
         /// <summary>
@@ -78,6 +79,9 @@ namespace Vibora.Presentation
 
         /// <summary>Las transiciones entre niveles: entre el tablero y el menú.</summary>
         public LevelTransitionLayer Transition { get; }
+
+        /// <summary>Los efectos de comer: entre el tablero y las transiciones.</summary>
+        public EatEffectLayer Eat { get; }
 
         public AsciiCanvas Canvas { get; }
 
@@ -106,9 +110,11 @@ namespace Vibora.Presentation
         /// <param name="headVisible">false = la cabeza de la víbora está apagada en su parpadeo.</param>
         /// <param name="hud">Nivel, total y nombre para el HUD y el menú (<see cref="HudInfo.Classic"/> en el golden).</param>
         /// <param name="transition">La transición entre niveles, o null si no hay (el golden y los tests de antes).</param>
-        public void Compose(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible, LevelTransition? transition = null)
+        /// <param name="eat">Los efectos de comer, o null si no hay (el golden y los tests de antes).</param>
+        public void Compose(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible,
+                            LevelTransition? transition = null, EatEffect? eat = null)
         {
-            DrawBackground(board, hud, menu, headVisible, transition);
+            DrawBackground(board, hud, menu, headVisible, transition, eat);
 
             if (menu != null)
                 Menu.Draw(Canvas, menu, board, hud);
@@ -132,12 +138,14 @@ namespace Vibora.Presentation
         /// <param name="menu">El menú abierto (el cartel, el principal o JUGAR), o null.</param>
         public void CaptureSweepBackground(IBoardView board, in HudInfo hud, IMenuView? menu, LevelTransition? transition)
         {
-            DrawBackground(board, hud, menu, headVisible: true, transition);
+            // 📖 Sin efectos de comer: al cambiar de nivel se apagan, y en la foto quedarían congelados.
+            DrawBackground(board, hud, menu, headVisible: true, transition, eat: null);
             Transition.CaptureOld(Canvas, menu?.Screen ?? MenuScreen.None);
         }
 
         /// <summary>Todo lo que va debajo del menú: el tablero con su transición, o el fondo vacío.</summary>
-        private void DrawBackground(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible, LevelTransition? transition)
+        private void DrawBackground(IBoardView board, in HudInfo hud, IMenuView? menu, bool headVisible,
+                                    LevelTransition? transition, EatEffect? eat)
         {
             Canvas.Fill(' ', CellKind.Empty);
 
@@ -150,6 +158,9 @@ namespace Vibora.Presentation
             }
 
             Board.Draw(Canvas, board, hud, headVisible);
+
+            if (eat != null && eat.IsActive)
+                Eat.Draw(Canvas, eat, board, Board, headVisible);
 
             // 📖 La transición solo va sobre el tablero: con el fondo del menú no hay víbora que
             //    festejar (el cartel ya se cerró).

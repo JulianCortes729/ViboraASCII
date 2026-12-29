@@ -39,3 +39,33 @@ MonoBehaviour:
   _menuText:
     _glyph: ' '
     _color: {r: 1, g: 1, b: 1, a: 1}
+  _eatRingNear:
+    _glyph: o
+    _color: {r: 1, g: 0.3, b: 1, a: 1}
+  _eatRingMid:
+    _glyph: "\xB0"
+    _color: {r: 1, g: 0, b: 0.8, a: 1}
+  _eatRingFar:
+    _glyph: "\xB7"
+    _color: {r: 0.72, g: 0.2, b: 0.85, a: 1}
+  _foodRingNear:
+    _glyph: o
+    _color: {r: 1, g: 0.05, b: 0, a: 1}
+  _foodRingMid:
+    _glyph: "\xB0"
+    _color: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _foodRingFar:
+    _glyph: "\xB7"
+    _color: {r: 0.85, g: 0.25, b: 0.12, a: 1}
+  _eatDigest:
+    _glyph: O
+    _color: {r: 0.7, g: 1, b: 0.5, a: 1}
+  _eatHead:
+    _glyph: '@'
+    _color: {r: 1, g: 0.05, b: 0, a: 1}
+  _foodSeed:
+    _glyph: "\xB7"
+    _color: {r: 1, g: 0.05, b: 0, a: 1}
+  _foodSprout:
+    _glyph: +
+    _color: {r: 1, g: 0.05, b: 0, a: 1}

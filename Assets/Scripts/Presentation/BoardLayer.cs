@@ -97,6 +97,9 @@ namespace Vibora.Presentation
         /// <summary>Columna siguiente al último carácter del contador.</summary>
         public int HudCounterEnd { get; private set; } = -1;
 
+        /// <summary>Dónde empieza el texto que va antes del contador ("MANZANAS"), o -1 si no hay.</summary>
+        public int HudStateColumn { get; private set; } = -1;
+
         /// <summary>Columnas que ocupa un tablero con su contorno (o sin él).</summary>
         public static int ColumnsFor(GridModel grid, bool drawBorder)
         {
@@ -134,6 +137,10 @@ namespace Vibora.Presentation
         }
 
         /// <summary>Dispara el destello desde una celda (la cabeza, al comer).</summary>
+        /// <remarks>
+        /// 📖 El juego ya no lo usa: al comer ahora corre <see cref="EatEffect"/>. El rayo queda en
+        /// esta capa porque el golden lo dispara y fija su dibujo.
+        /// </remarks>
         public void TriggerRay(GridPos origin)
         {
             if (_grid == null)
@@ -162,6 +169,7 @@ namespace Vibora.Presentation
 
             DrawLevel(canvas, _grid, _backdrop, board, headVisible);
 
+            HudStateColumn = -1;
             HudCounterColumn = -1;
             HudCounterEnd = -1;
 
@@ -197,6 +205,21 @@ namespace Vibora.Presentation
                     PutCell(canvas, x * CharsPerCell, y, edge ? CellKind.Wall : CellKind.Empty, outside: false);
                 }
             }
+        }
+
+        /// <summary>
+        /// Repinta una celda del nivel, con el relleno que la hace cuadrada. Es para las capas que
+        /// van encima del tablero (la transición y los efectos de comer).
+        /// </summary>
+        public void PutLevelCell(AsciiCanvas canvas, GridPos cell, char glyph, CellKind kind)
+        {
+            int column = LevelColumn + cell.X * CharsPerCell;
+            int row = LevelRow + cell.Y;
+
+            canvas.Put(column, row, glyph, kind);
+
+            for (int pad = 1; pad < CharsPerCell; pad++)
+                canvas.Put(column + pad, row, ' ', kind);
         }
 
         private void DrawLevel(AsciiCanvas canvas, GridModel grid, LevelBackdrop backdrop, IBoardView board, bool headVisible)
@@ -260,6 +283,7 @@ namespace Vibora.Presentation
             column = canvas.PutText(column, 0, MenuLayout.HudGap, CellKind.Hud);
             column = canvas.PutText(column, 0, hud.LevelName, CellKind.Hud);
             column = canvas.PutText(column, 0, MenuLayout.HudGap, CellKind.Hud);
+            HudStateColumn = column;
             column = canvas.PutText(column, 0, state, CellKind.Hud);
             HudCounterColumn = column;
             column = canvas.PutInt(column, 0, board.Score, CellKind.Hud);

@@ -136,7 +136,7 @@ namespace Vibora.Presentation
 
         // ---- Niveles ----
 
-        /// <summary>Al comer la última manzana, todo quieto (salvo el rayo) antes de la ola.</summary>
+        /// <summary>Al comer la última manzana, todo quieto antes de la ola.</summary>
         public float LevelCompleteFreeze { get; set; }
 
         /// <summary>Lo que tarda la ola de la celebración en pasar de un segmento al siguiente.</summary>
@@ -159,6 +159,38 @@ namespace Vibora.Presentation
 
         /// <summary>Al abrirse el cartel de nivel o del final, Enter y el click no responden (sin escalar).</summary>
         public float LevelEndConfirmLock { get; set; }
+
+        // ---- Comer ----
+
+        /// <summary>Lo que tarda un anillo en abrirse del todo.</summary>
+        public float EatRing { get; set; }
+
+        /// <summary>Hasta dónde se abre el anillo, en celdas.</summary>
+        public int EatRingRadius { get; set; }
+
+        /// <summary>Cuánto después sale el segundo anillo. 0 = no hay segundo.</summary>
+        public float EatRingEcho { get; set; }
+
+        /// <summary>Lo que tarda el bocado en ir de la cabeza a la cola.</summary>
+        public float EatBite { get; set; }
+
+        /// <summary>En qué parte del viaje se digiere el bocado, de 0 a 1.</summary>
+        public float EatDigestFraction { get; set; }
+
+        /// <summary>Cuánto se ve roja la cabeza al comer. 0 = apagado.</summary>
+        public float EatHeadFlash { get; set; }
+
+        /// <summary>Cada uno de los dos pasos con los que aparece la manzana nueva. 0 = aparece de una.</summary>
+        public float EatFoodPopStep { get; set; }
+
+        /// <summary>Lo que tarda el anillo que se cierra sobre la manzana nueva, con su destello. 0 = apagado.</summary>
+        public float EatFoodRing { get; set; }
+
+        /// <summary>Desde qué distancia se cierra ese anillo, en celdas.</summary>
+        public int EatFoodRingRadius { get; set; }
+
+        /// <summary>Cuánto destella el contador al subir. 0 = apagado.</summary>
+        public float EatCounterFlash { get; set; }
 
         // ---- Sonido ----
 

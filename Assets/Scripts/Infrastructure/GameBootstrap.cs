@@ -68,6 +68,9 @@ namespace Vibora.Infrastructure
         // 📖 La celebración al completar un nivel y el barrido al entrar en uno. Mientras corre,
         //    no hay juego ni menú: solo se puede saltear. Se arma en Start, con los tiempos.
         private LevelTransition? _transition;
+
+        // 📖 Los anillos, el bocado y los destellos de comer. Se arma en Start, con los tiempos.
+        private EatEffect? _eat;
         private bool _needsRedraw;
         private bool _reportedMenuMismatch;
 
@@ -150,6 +153,7 @@ namespace Vibora.Infrastructure
 
             // 📖 El barrido recorre el cuadro entero, en celdas: 48×27.
             _transition = new LevelTransition(_menuTimings, AsciiFrame.GameColumns / BoardLayer.CharsPerCell, AsciiFrame.GameRows);
+            _eat = new EatEffect(_menuTimings);
 
             // 📖 El mouse usa las mismas posiciones con las que se dibuja el menú. Sin renderer
             //    inicializado (falta la paleta) se usan las del cuadro de referencia.
@@ -178,6 +182,11 @@ namespace Vibora.Infrastructure
                 _quitAt = -1f;
                 QuitGame();
             }
+
+            // 📖 En cualquier estado, también en la pausa: es decisión del desarrollador (regla 13
+            //    de la spec de comer). Los casos en que se apagan llaman a Clear.
+            if (_eat != null && _eat.Advance(Time.unscaledDeltaTime))
+                _needsRedraw = true;
 
             // 📖 El puntero se lee una sola vez por cuadro: "se movió" se calcula comparando con
             //    la lectura anterior, y una segunda lectura en el mismo cuadro daría siempre false.
@@ -345,6 +354,9 @@ namespace Vibora.Infrastructure
         {
             _tickDriver?.Pause();
 
+            // 📖 Los efectos de la manzana anterior no se mezclan con la ola.
+            _eat?.Clear();
+
             if (_transition == null || _loop == null)
             {
                 OpenLevelEndPanel();
@@ -438,6 +450,9 @@ namespace Vibora.Infrastructure
 
             _tickDriver.TicksPerSecond = level.Speed.For(0);
 
+            // 📖 Los efectos eran de la víbora anterior: reintentar, reiniciar y cambiar de nivel pasan por acá.
+            _eat?.Clear();
+
             _needsRedraw = true;
         }
 
@@ -495,7 +510,10 @@ namespace Vibora.Infrastructure
             if (comio)
             {
                 _sfx?.PlayEat();
-                _renderer.TriggerRayEffect(_loop.SnakeHead);
+
+                // 📖 La última manzana no dispara nada: manda la celebración.
+                if (!_loop.IsWon)
+                    _eat?.Trigger(_loop.SnakeHead, _loop.SnakeLength);
             }
 
             _needsRedraw = true;
@@ -618,11 +636,14 @@ namespace Vibora.Infrastructure
                     break;
                 case StateChange.Ended:
                     _tickDriver?.Pause();
+                    // 📖 La víbora muerta no digiere. Los anillos y los destellos terminan solos.
+                    _eat?.StopBites();
                     _deathLock.Begin(_menuTimings.DeathInputLock);
                     break;
                 case StateChange.ReturnedToMenu:
                     // 📖 Regla 2: desde la pausa o el fin de partida, con la intro corta.
                     _tickDriver?.Pause();
+                    _eat?.Clear();
                     OpenMenu(MenuScreen.Main, IntroKind.Short);
                     break;
                 case StateChange.None:
@@ -675,9 +696,14 @@ namespace Vibora.Infrastructure
         {
             CheckMenuMatchesSession();
 
-            if (_renderer == null) return;
-            if (!_needsRedraw && !_renderer.HasActiveRayEffect) return;
-            
+            if (_renderer == null || !_needsRedraw)
+                return;
+
+            // 📖 Acá y no en Update: el metrónomo corre después que este Update. Frenado vuelve a 0,
+            //    así que en la pausa queda el último valor y el bocado no pega un salto.
+            if (_eat != null && _tickDriver != null && _tickDriver.IsRunning)
+                _eat.StepProgress = _tickDriver.StepProgress;
+
             _needsRedraw = false;
             Draw();
         }
@@ -692,7 +718,7 @@ namespace Vibora.Infrastructure
             // 📖 La cabeza parpadea en la pausa (lo cuenta el director) y en la gracia.
             bool headVisible = menu != null ? _menu!.HeadVisible : _grace.HeadVisible;
 
-            _renderer.Render(_loop, CurrentHud(_progression), menu, headVisible, _transition);
+            _renderer.Render(_loop, CurrentHud(_progression), menu, headVisible, _transition, _eat);
         }
 
         /// <summary>

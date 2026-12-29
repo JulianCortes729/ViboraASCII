@@ -61,7 +61,7 @@ Cada nivel es un ScriptableObject con el mapa dibujado en ASCII en el Inspector.
 3. **Jugando.** Arriba: `NIVEL 3/8  LA DONA  MANZANAS 4/12`. Abajo: `FLECHAS MOVER  ESC PAUSA`. Cada manzana suma al contador y acelera un poco, con los números del nivel.
 4. **Última manzana.**
    - En ese mismo paso el juego se frena: no se puede morir después de ganar.
-   - Sale el rayo, el contador destella y el progreso queda guardado.
+   - El contador destella y el progreso queda guardado. (Hasta el 2026-12-29 también salía el rayo; ver `recoleccion-de-manzanas.md`.)
    - 200 ms quieto.
    - Una ola recorre la víbora de la cabeza a la cola con un arpegio.
    - Se abre el cartel `NIVEL 3 / COMPLETO / SIGUE: LA ESCUADRA` con `SEGUIR` y `VOLVER AL MENÚ`.
@@ -486,8 +486,8 @@ El cartel de reiniciar usa `SE PIERDE 1 MANZANA` en singular.
 
 | ms | Qué pasa | Sonido |
 |---|---|---|
-| 0 | Frena, sale el rayo y el contador destella | El de comer |
-| 0-200 | Quieto, salvo el rayo | — |
+| 0 | Frena y el contador destella | El de comer |
+| 0-200 | Quieto | — |
 | 200-800 | Ola: cada segmento destella magenta y queda en verde claro | Arpegio de 660, 880 y 1320 Hz |
 | 800 | Se abre el cartel | El de abrir la pausa |
 

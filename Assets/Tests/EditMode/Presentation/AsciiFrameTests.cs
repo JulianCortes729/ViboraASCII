@@ -141,6 +141,37 @@ namespace Vibora.Presentation.Tests
             Assert.That(() => frame.Compose(loop, Hud, null, headVisible: true, transition), Is.Not.AllocatingGCMemory());
         }
 
+        // 📖 Criterio 12 de docs/specs/recoleccion-de-manzanas.md: con todos los efectos a la vez.
+        [TestCase(MenuScreen.None)]
+        [TestCase(MenuScreen.Pause)]
+        public void Compose_ConLosEfectosDeComerEnUnNivelEnL_NoAlocaMemoria(MenuScreen screen)
+        {
+            var walkable = new bool[20 * 12];
+            for (int y = 0; y < 12; y++)
+                for (int x = 0; x < 20; x++)
+                    walkable[(y * 20) + x] = x < 4 || y >= 8;
+
+            var level = new GridModel(20, 12, walkable);
+            var snake = new SnakeModel(level, new GridPos(10, 10), Direction.Right, 8);
+            var loop = new GameLoop(snake, new NoInput(), new FoodSpawner(level, new SystemRandom(1)), 5);
+
+            var frame = new AsciiFrame(96, 27, _palette, drawBorder: true);
+            frame.Board.SetLevel(level);
+            IMenuView? menu = screen == MenuScreen.None ? null : new StubMenuView(screen);
+
+            var eat = new EatEffect(EatEffectTests.Everything());
+            for (int meal = 0; meal < 5; meal++)
+            {
+                eat.Advance(0.04f);
+                eat.Trigger(new GridPos(8 + meal, 9), loop.SnakeLength);
+            }
+
+            eat.Advance(0.04f);
+            frame.Compose(loop, Hud, menu, headVisible: true, eat: eat);
+
+            Assert.That(() => frame.Compose(loop, Hud, menu, headVisible: true, eat: eat), Is.Not.AllocatingGCMemory());
+        }
+
         // 📖 Tarea 6 de la spec de niveles: el cuadro del juego es fijo y el nivel más grande lo llena.
         [Test]
         public void ElCuadroDelJuego_Mide96x27YElNivelMasGrandeLoLlena()
