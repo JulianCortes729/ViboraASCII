@@ -1,0 +1,231 @@
+# Pantalla CRT
+
+- Estado: en construcción (aprobada el 2026-12-30)
+- Fecha: 2026-12-30
+- Motor: Unity 6000.5.7f1 · URP 17.6.0 (Renderer 2D)
+
+## Resumen
+
+Todo el juego se ve como en el monitor de tubo de una máquina Arcade: vidrio apenas curvo, líneas de barrido, un halo de fósforo alrededor de las letras, bordes más oscuros y una vibración mínima. Lo hace un solo shader que procesa la imagen terminada, así que alcanza por igual al tablero, los menús, la intro y las transiciones. El ASCII no cambia: el efecto se aplica después de dibujarlo.
+
+## Por qué
+
+El juego ya habla en caracteres, pero sobre un negro plano de monitor moderno. El tubo le da un lugar a esa imagen: una máquina. No agrega mecánicas ni toca el bucle principal; refuerza la identidad visual.
+
+## Experiencia del jugador
+
+| Momento | Qué se ve |
+|---|---|
+| Al abrir el juego | El vidrio del tubo no es negro puro: es un gris azulado casi negro, con las cuatro esquinas recortadas por la curva. La intro se dibuja adentro |
+| Jugando | Las letras brillan un poco hacia afuera. Las filas se arquean cerca de los bordes; en el centro están derechas. La víbora, la manzana y el piso se leen como siempre |
+| Quieto en un menú | La imagen sigue viva: un grano fino y una variación de luz que se siente más de lo que se ve |
+| Con el mouse | Se ilumina la opción que está debajo del puntero, también cerca de los bordes |
+
+El perfil elegido es el **medio**. Se probó en un prototipo con la fuente y un nivel reales, con las mismas cuentas que va a hacer el shader:
+
+| Perfil | Letras reconocidas | Brillo entre dos letras vecinas | HUD de arriba, contra hoy |
+|---|---|---|---|
+| Sutil | 892 de 892 | 5 % del pico | 97-100 % |
+| **Medio** | **892 de 892** | **12 %** | **92-97 %** |
+| Marcado | 885 de 892 en 720p (confunde `S` con `$`); todas en el resto | 26-28 % | 95-100 % |
+
+Medido en 1280×720, 1366×768, 1920×1080 y 2560×1440. "Reconocida" quiere decir que, comparada con los 94 caracteres imprimibles de la fuente, la más parecida es la correcta.
+
+## Qué efectos entran
+
+| Efecto | ¿Entra? | Motivo |
+|---|---|---|
+| A. Líneas de barrido | Sí | Es lo que más dice "tubo". Van 270: 10 por fila de texto, así todas las filas se ven iguales. En lo brillante se afinan, como en un tubo real, y eso cuida las letras |
+| B. Curvatura | Sí | La forma del vidrio. No pierde contenido: las esquinas del cuadro se corren hacia adentro |
+| C. Viñeta | Sí | Profundidad. Oscurece casi solo las esquinas: el HUD está en la fila de arriba y no puede apagarse |
+| D. Glow | Sí, propio | El de URP necesita un Volume y varios pases. Un halo de 4 píxeles se hace con 12 lecturas en el mismo pase. Solo suma luz en lo oscuro, así el borde de la letra queda definido |
+| E. Aberración cromática | Sí, 1 píxel en la esquina | Cuesta 2 lecturas más. En el centro es 0 |
+| F. Flicker | Sí, 1,5 % | Muy por debajo del 10 % de cambio de luminancia que las pautas de accesibilidad (WCAG 2.3.1) cuentan como destello. El rango del Inspector termina en 5 % para que no se pueda llegar |
+| G. Ruido | Sí, 4 % | Casi todo multiplica la luz, así que sobre el negro apenas se nota. Además disimula los escalones de color en los grises muy oscuros |
+| H. Persistencia del fósforo | **No** | Ver abajo |
+| Vidrio apagado (sumado) | Sí | Con fondo negro puro, la curvatura no se ve: el tubo y las esquinas son del mismo negro. Es una suma, sin costo |
+
+**Por qué no la persistencia.** La víbora avanza de a una celda entera cada 83-166 ms. Un rastro no se ve como un movimiento suave: se ve como una `o` tenue en la celda que la cola acaba de dejar, o sea un segmento que no existe, justo donde el jugador decide si pasa. Además, el fósforo de los tubos color se apaga en milésimas de segundo, así que tampoco sería más auténtico. Y es el único efecto que necesita guardar el cuadro anterior: otra textura del tamaño de la pantalla y un pase escrito en C#.
+
+## Reglas
+
+1. El efecto se aplica una sola vez, sobre la imagen completa y terminada. Ningún elemento del juego sabe que existe.
+2. El tubo es la ventana entera. Si la ventana no es 16:9, las franjas negras de los costados también son vidrio.
+3. **Curvatura.** Con `p` la posición en pantalla de -1 a 1 en cada eje y `c` la curvatura, se muestra el punto de la imagen `q = (p.x × (1 + c × p.y²), p.y × (1 + c × p.x²))`. El centro y la mitad de cada borde no se mueven.
+4. Donde `q` se sale de la imagen, es negro puro, con un borde suavizado de 1 píxel.
+5. **Halo.** Promedio de 12 lecturas en dos anillos (a la mitad del radio y al radio). Se suma como `halo × intensidad × (1 - color)`: donde ya hay letra casi no agrega nada.
+6. **Aberración.** El rojo se lee corrido hacia el centro y el azul hacia afuera. El corrimiento crece con la distancia al centro y llega al valor del parámetro en la esquina.
+7. **Líneas.** Una onda coseno con tantos ciclos como líneas a lo alto de la imagen, que sigue la curva del vidrio. En el blanco oscurece la mitad que en lo oscuro.
+8. Si cada línea mide menos de 2,5 píxeles, se desvanecen, y a 2 píxeles ya no se dibujan: más chicas forman bandas falsas. Con 270 líneas pasa solo en ventanas de menos de 675 píxeles de alto.
+9. **Viñeta.** `1 - intensidad × (distancia² / 2)²`: 0 en el centro, un cuarto de la intensidad en la mitad de los bordes, toda en la esquina.
+10. **Ruido.** Granos de 2 píxeles que cambian 24 veces por segundo.
+11. **Flicker.** Una variación suave e irregular de toda la imagen, nunca un parpadeo de prendido y apagado.
+12. Los tamaños en píxeles (radio del halo, aberración) están pensados para 1080 de alto y se escalan con la ventana: se ve igual en cualquier resolución.
+13. El orden es fijo: curvatura → lectura con aberración → halo → líneas → brillo y tono → ruido y vidrio → viñeta y flicker → borde del tubo.
+14. **Intensidad general** multiplica la fuerza de cada efecto, incluida la curvatura. No mezcla la imagen con y sin efecto, porque con la curvatura se verían las letras dobles.
+15. Cada efecto tiene su casilla. Apagado, no se calcula: el shader se compila sin él.
+16. Con la casilla **Efecto CRT** apagada, la imagen es la de hoy.
+17. El ruido y el flicker siguen en la pausa y en los menús: son de la pantalla, no de la partida.
+18. El mouse elige lo que se ve debajo del puntero: su posición pasa por la misma cuenta de la regla 3 antes de buscar la fila y la columna.
+
+## Parámetros ajustables
+
+Todos en un solo lugar: el material `Assets/Settings/CrtScreen.mat`. Los cambios se ven al instante, también en Play, y quedan guardados al salir. Cada grupo tiene un título y su casilla.
+
+| Parámetro | Valor inicial | Rango | Unidad | Propiedad |
+|---|---|---|---|---|
+| Efecto CRT | prendido | — | casilla | `_CrtOn` |
+| Intensidad general | 1 | 0-1 | — | `_Intensity` |
+| Curvatura | 0,035 | 0-0,1 | parte de media pantalla que se corre la esquina | `_Curvature` |
+| Líneas, intensidad | 0,4 | 0-0,7 | — | `_ScanlineIntensity` |
+| Líneas, cantidad | 270 | 135-540 | líneas a lo alto | `_ScanlineCount` |
+| Viñeta | 0,4 | 0-0,8 | luz perdida en la esquina | `_VignetteIntensity` |
+| Glow, intensidad | 0,4 | 0-1 | — | `_GlowIntensity` |
+| Glow, radio | 4 | 1-8 | píxeles a 1080p | `_GlowRadius` |
+| Aberración cromática | 1 | 0-3 | píxeles a 1080p, en la esquina | `_Aberration` |
+| Flicker, intensidad | 0,015 | 0-0,05 | — | `_FlickerIntensity` |
+| Flicker, velocidad | 8 | 1-15 | cambios por segundo | `_FlickerSpeed` |
+| Ruido | 0,04 | 0-0,15 | — | `_NoiseIntensity` |
+| Tono de la pantalla | blanco | — | color | `_Tint` |
+| Vidrio apagado | gris azulado (11, 14, 16) | — | color | `_GlassColor` |
+| Brillo | 1,1 | 0,8-1,5 | multiplicador | `_Brightness` |
+
+- La cantidad de líneas conviene que sea múltiplo de 27: así cada fila de texto lleva las mismas.
+- El tono arranca en blanco porque los colores del juego significan algo (rojo es manzana, verde es víbora). Con un verde o un ámbar de monitor monocromo, la manzana se pierde.
+- El brillo compensa lo que oscurecen las líneas.
+
+Fijos en el shader, con su motivo: los 12 puntos del halo, el grano de 2 píxeles a 24 por segundo y los umbrales de la regla 8. Son la forma del efecto, no su fuerza.
+
+## Controles
+
+No hay controles nuevos.
+
+## Feedback
+
+Solo visual. El sonido no cambia.
+
+## Casos límite
+
+- **Cambiar el tamaño de la ventana o pasar a pantalla completa:** todo se calcula con el tamaño del momento.
+- **Ventana chica:** regla 8. Las letras se reconocen hasta 1280×720 con los valores iniciales.
+- **Mouse fuera del tubo** (en las esquinas negras): no hay ninguna celda debajo, como hoy fuera del cuadro.
+- **Puntero de Windows:** lo dibuja el sistema encima de todo, sin efecto. Señala bien igual (regla 18).
+- **Logo de Unity al arrancar:** no recibe el efecto.
+- **Falta la cámara en el Canvas:** Unity lo trata como Overlay y el juego se ve como hoy, sin CRT.
+- **Falta el material:** URP no agrega el pase y el mouse no se corrige. Se ve como hoy.
+- **Apagar el pase desde `Renderer2D` en lugar de usar la casilla del material:** el efecto se va, pero el mouse seguiría corregido, hasta 30 píxeles corrido en las esquinas (menos de 1 en las opciones de los menús). Se apaga desde el material.
+- **Partidas de horas:** el tiempo del ruido y del flicker se recorta, para que no pierda precisión y se congele.
+
+## Fuera de alcance
+
+- La opción PANTALLA CRT en el menú OPCIONES (decisión del desarrollador: más adelante). Ver "Para después".
+- Persistencia del fósforo.
+- Máscara de fósforos RGB (los puntitos de color): con letras de trazos de 3 píxeles las rompe y oscurece mucho.
+- Marco dibujado del gabinete, reflejos en el vidrio, animación de encendido y apagado, interferencias o cortes de imagen.
+- Reaccionar al juego (temblar al chocar, brillar al comer).
+- Cambiar glifos, colores, niveles, menús o tiempos.
+
+## Diseño técnico
+
+### Cómo se dibuja hoy
+
+| Qué | Estado |
+|---|---|
+| Unity y pipeline | 6000.5.7f1, URP 17.6.0 con `Renderer2D.asset`, sin renderer features. El mismo `UniversalRP.asset` en todos los niveles de calidad. Color lineal |
+| Cámara | Una, ortográfica, fondo negro, sin posprocesado. No dibuja nada |
+| ASCII y menús | Un solo TextMeshProUGUI (`Board`) con el shader `TMP_SDF`. Los menús son parte del mismo texto |
+| Canvas | **Screen Space - Overlay**, CanvasScaler a 1920×1080 |
+| Pantalla | 1920×1080 a pantalla completa, ventana redimensionable. Solo PC |
+
+El dato que decide todo es el Canvas. En URP, el Overlay se dibuja **después** del último pase de la cámara (`Renderer2DRendergraph.cs`, `m_DrawOverlayUIPass`, tras el blit final). Un efecto de pantalla completa procesaría una imagen negra y el texto saldría encima, intacto.
+
+### Alternativas
+
+| Alternativa | Veredicto |
+|---|---|
+| **Canvas en Screen Space - Camera + Full Screen Pass de URP + un shader** | **Elegida.** El pase ya viene con URP: sin código de render propio, sin paquetes y sin tocar asmdefs |
+| Render Texture mostrada en una imagen | Otra textura para redimensionar con la ventana, otra cámara y otro Canvas, para llegar a lo mismo |
+| Shader en el material del texto | No puede curvar la pantalla ni pasar luz de una letra a la vecina, y se corta en el borde de cada carácter |
+| Volume de URP (Bloom, Vignette, Lens Distortion...) | No tiene líneas de barrido, su Bloom cuesta varios pases, y habría que copiar en C# la cuenta interna de su distorsión para el mouse |
+| Renderer Feature propio en C# | Solo hace falta para la persistencia. Más código y una referencia nueva en el asmdef |
+
+### Piezas
+
+| Pieza | Qué es |
+|---|---|
+| `Assets/Shaders/CrtScreen.shader` (nuevo) | HLSL de un pase. Usa el `Blit.hlsl` de URP. Una `shader_feature_local_fragment` por efecto. `_CrtOn` es un valor y no una keyword, así se puede cambiar en el build |
+| `Assets/Settings/CrtScreen.mat` (nuevo) | Los parámetros. Es la única fuente: la leen el pase y el mouse |
+| `Renderer2D.asset` | Se le agrega un Full Screen Pass Renderer Feature: After Rendering Post Processing, Fetch Color Buffer prendido, sin requisitos extra |
+| `Game.unity` | El Canvas pasa a Screen Space - Camera con la Main Camera. `AsciiRenderer` recibe el material |
+| `Presentation/CrtCurvature.cs` (nuevo) | C# puro y estático: la cuenta de la regla 3, para el mouse. Va de la pantalla a la imagen, igual que el shader, así que no hay que invertir nada |
+| `AsciiRenderer` | Campo nuevo `Material? _crtMaterial`. `TryGetLocalPoint` corrige el punto antes de pasarlo al rect, y con eso alcanza para el mouse de los menús y el marcador de depuración. La cámara del Canvas ya la contempla hoy |
+
+**Por qué los parámetros están en el material y no en un ScriptableObject como `MenuConfig`.** El material ya es un asset con rangos en el Inspector y es lo que lee el shader. Con un ScriptableObject habría que copiar los valores al material, y serían dos lugares para lo mismo.
+
+**Comunicación.** Ninguna nueva: ni eventos, ni enums, ni cambios en `GameBootstrap`.
+
+**Datos.** No se guarda nada.
+
+**Rendimiento.**
+- CPU: nada propio por cuadro, salvo leer 3 valores del material para el mouse. El ruido y el flicker salen de `_Time`, en la GPU: el texto **no** se rearma y el menú quieto sigue con 0 redibujos.
+- GPU: tres pases de pantalla completa (copia, efecto y blit final) y hasta 15 lecturas por píxel, unos 31 millones por cuadro a 1080p. Presupuesto: 1 ms a 1080p en la máquina de desarrollo.
+- Memoria: dos texturas del tamaño de la pantalla, unos 16 MB a 1080p.
+
+### Para después: la opción en el menú
+
+Sumar PANTALLA CRT: SÍ/NO va a necesitar un ítem en `MenuFlow`, un campo opcional en `settings.json` y un `Shader.SetGlobalFloat` que se multiplique por `_CrtOn` (y que lea el mouse), para no modificar el material en Play. Nada de esta spec se rehace.
+
+## Criterios de aceptación
+
+1. Dado el Canvas en modo cámara y sin CRT, cuando se compara una captura con la de antes del cambio, entonces ningún canal difiere en más de 3 de 255 (el redondeo de la textura intermedia con HDR). *(captura por MCP)*
+2. Dada la casilla Efecto CRT apagada, cuando se procesa una imagen, entonces sale igual a la que entró. *(EditMode con GPU)*
+3. Dada una curvatura cualquiera del rango, cuando se calcula la regla 3, entonces el centro y la mitad de cada borde no se mueven, el resultado es simétrico y las esquinas caen fuera de la imagen. Con 0, nada se mueve. *(unitario)*
+4. Dada una imagen con un degradé de coordenadas, cuando la procesa el shader solo con curvatura, entonces cada punto coincide con `CrtCurvature` a menos de 1 píxel. *(EditMode con GPU)*
+5. Dado el efecto prendido, cuando se mueve el mouse por cada opción de cada menú, entonces se ilumina al tocar la palabra y no antes, como quedó en B04. *(playtest)*
+6. Dado `_showPointerCell` prendido, cuando se lleva el mouse a las cuatro esquinas, entonces el `+` queda debajo del puntero. *(playtest)*
+7. Dado el perfil inicial, cuando se mira el juego en 1280×720, 1366×768, 1920×1080 y 2560×1440, entonces se leen todos los textos y no hay letras fusionadas ni bandas. *(capturas por MCP y playtest)*
+8. Dados la intro, el menú principal, la pausa, las opciones, un barrido entre niveles, la celebración y una comida, cuando se los mira, entonces todos tienen el mismo tratamiento. *(playtest)*
+9. Dada cada casilla, cuando se apaga, entonces desaparece solo ese efecto y no hay errores en la consola. *(playtest en el Inspector)*
+10. Dada la intensidad general en 0, cuando se mira, entonces no hay curvatura, líneas, viñeta, halo, aberración, flicker ni ruido, y el mouse coincide. *(playtest)*
+11. Dado un minuto de mirar el menú quieto, entonces el flicker y el ruido no molestan. *(playtest)*
+12. Dado un Development Build con el Profiler, cuando se juega, entonces hay 0 B de GC por cuadro, el menú quieto sigue con 0 redibujos y el efecto no pasa de 1 ms de GPU a 1080p. *(build)*
+13. Dados los tests actuales y el golden, cuando corren, entonces pasan sin regenerar nada. *(unitario)*
+
+## Plan de tests
+
+- **Unitarios** (`Vibora.Presentation.Tests`): `CrtCurvatureTests`, criterio 3.
+- **EditMode con GPU:** `CrtShaderTests`, criterios 2 y 4, más que el shader compile sin errores. Dibujan en una textura chica y leen los píxeles. Sin placa de video (línea de comandos con `-nographics`) se marcan como ignorados, no como aprobados.
+- **Capturas por MCP:** antes y después del cambio del Canvas; las cuatro resoluciones.
+- **Playtest:**
+  - ¿Se siente un tubo o un filtro?
+  - ¿Cansa después de una partida larga?
+  - ¿Se encuentra la manzana tan rápido como antes?
+  - ¿El puntero se siente raro en algún borde?
+
+## Tareas
+
+1. **El Canvas a la cámara.** Captura previa, cambio del Canvas en la escena y captura posterior. El juego se tiene que ver y jugar igual. Criterio 1.
+   **Hecha (2026-12-30):** solo cambian el modo y la cámara del Canvas en `Game.unity`. El tamaño de fuente y la geometría de la grilla son los mismos, y el mouse acierta el centro de las 2.565 celdas. En las capturas del menú principal a 1920×1080, 70 píxeles de 2 millones difieren en 3 de 255 y el resto en 2 o menos: el criterio 1 pedía 2 como máximo y se subió a 3. Es redondeo de color, no un corrimiento: con HDR, la textura intermedia (`B10G11R11`) guarda el azul con menos precisión (error teórico de hasta 2,5). 1195 de 1195, golden idéntico. Playtest aprobado por el desarrollador.
+2. **La base del efecto.** Shader con la casilla general, la curvatura, el borde y el vidrio apagado; material; el pase en `Renderer2D`; `CrtCurvature` y los tests. Un build corto para ver que el pase también corre ahí. Criterios 2 a 4.
+3. **El mouse.** `AsciiRenderer` corrige el puntero con el material. Criterios 5 y 6.
+4. **La luz del tubo.** Líneas, viñeta, brillo y tono.
+5. **El fósforo.** Halo y aberración cromática. Mirar los puntos del piso ampliados: con 12 lecturas el halo puede parecer una flor de seis pétalos; si se nota, se suben a 16.
+6. **La imagen viva.** Ruido, flicker e intensidad general. Criterios 9 y 10.
+7. **Ajuste.** Capturas en las cuatro resoluciones y playtest de los valores. Criterios 7, 8 y 11.
+8. **Build y cierre.** Development Build con el Profiler (criterio 12), `docs/mapa.md`, la documentación técnica y la decisión en `CLAUDE.md`.
+
+## Riesgos
+
+- **Que el texto cambie al pasar el Canvas a la cámara** (suavizado, un píxel de corrimiento). Por eso es la primera tarea, sola y con capturas: si aparece, se ve antes de escribir el shader.
+- **Bandas (moiré) entre las líneas y los píxeles.** En el prototipo fueron de 0,4 a 1,1 %, que no se ve. Si aparecen en otra resolución, se bajan la intensidad o la cantidad de líneas.
+- **Letras más blandas.** La curvatura obliga a leer entre píxeles. En el prototipo no alcanza a confundir ninguna letra; si molesta, se baja la curvatura.
+- **El mouse.** Ya hubo un bug fino ahí (B04). La cuenta es la misma en C# y en el shader, y el criterio 4 compara las dos.
+- **El prototipo no es el juego.** Los números salen de una simulación en Python con la misma fuente, no del texto de TMP. Los valores finales se cierran en la tarea 7.
+- **El HDR no se puede apagar.** El pase lee la imagen de una textura intermedia. El Renderer 2D ignora el pedido del pase (`requiresIntermediateTexture`) y la crea por otros motivos: hoy, porque el HDR está prendido en la cámara y en `UniversalRP.asset`. Si alguien lo apaga para ahorrar, el efecto se rompe. Va anotado en el mapa, y la tarea 2 lo comprueba en un build, no solo en el editor.
+- **La vista Scene del editor** también va a mostrar el efecto. Solo molesta al editar; se apaga desde el material.
+
+## Preguntas abiertas
+
+Ninguna. Ya se decidieron:
+- el perfil inicial es el medio;
+- la opción para el jugador queda para más adelante.
