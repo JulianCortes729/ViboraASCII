@@ -692,6 +692,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Vibora.Presentation::Vibora.Presentation.AsciiRenderer
   _palette: {fileID: 11400000, guid: 4d36eeab71f45024ebb1d37e95dc1669, type: 2}
   _drawBorder: 1
+  _crtMaterial: {fileID: 2100000, guid: 8b4343a77e5330b4c91ade3635d6d688, type: 2}
   _showPointerCell: 0
 --- !u!114 &1261318480
 MonoBehaviour:
