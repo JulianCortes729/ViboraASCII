@@ -1,7 +1,8 @@
 # Mapa de ViboraASCII
 
-> Actualizado el 2026-12-29, con los efectos de comer (tarea 7 de `docs/specs/recoleccion-de-manzanas.md`).
-> Unity 6000.5.7f1 · URP · 2D · Input System (nuevo). Rama `feat/recoleccion-de-manzanas`.
+> Actualizado el 2026-12-30, al sumar la documentación técnica (`docs/tecnica/`). El relevamiento es del 2026-12-29, con
+> los efectos de comer (tarea 7 de `docs/specs/recoleccion-de-manzanas.md`).
+> Unity 6000.5.7f1 · URP · 2D · Input System (nuevo). Versión 1.3.
 > Plataforma objetivo: **solo PC** (`.gamedev/config.json`). Web y móvil quedaron descartadas.
 > Los relevamientos anteriores son del 2026-12-27, al cerrar los niveles, y del 2026-12-21, al cerrar los menús; el primero, del 2026-12-14 (commit `1e38e66`).
 
@@ -70,6 +71,7 @@ docs/bugs.md                     registro de bugs
 docs/specs/sistema-de-menus.md   la spec de los menús, con el registro de cada tarea
 docs/specs/sistema-de-niveles.md la spec de los niveles, con el registro de cada tarea
 docs/specs/recoleccion-de-manzanas.md la spec de los efectos de comer, con el registro de cada tarea
+docs/tecnica/                    documentación técnica: abrir `index.html`. Se regenera a mano (ver su `README.md`)
 ```
 
 Seis asambleas propias: las tres del juego, las dos de tests y `Vibora.Editor`, que solo existe en el
@@ -173,7 +175,7 @@ menú principal solo hay marco y piso. La spec tiene las tablas de cada pantalla
 ## Input
 
 Input System nuevo, con `InputActionReference` asignadas en el Inspector del
-`InputSystemReader`: mover, pausar y confirmar (Player), y navegar, cancelar, saltear, puntero
+`InputSystemReader`: mover y pausar (Player), y confirmar, navegar, cancelar, saltear, puntero
 y click (UI). Zona muerta de 0.5 y buffer de 2 giros. El lector tiene modo juego y modo menú;
 cambiar de modo descarta lo pendiente, así las flechas de la pausa no giran la víbora al
 continuar. Saltear filtra Alt, Win y cualquier tecla con Alt apretado (`IsSkipKey`).
@@ -189,10 +191,10 @@ Development Build de Windows a 120 cuadros por segundo, con el Profiler del edit
 - **TextMesh Pro:** las reservas grandes no son de `SetText` sino de TMP armando la malla después
   (`TMP.SetArraySizes`). TMP dimensiona `characterInfo` (376 bytes por elemento) por el largo del
   texto **con etiquetas**, y lo rehace entero cada vez que ese largo pasa su récord.
-  `AsciiRenderer.ReserveCharacters` lo reserva una vez al cargar: 9.072 elementos, 3,3 MB. En 4,7 s
-  de intro, la basura bajó de **19,4 MB a 1,1 MB** y las reservas de más de 100 KB, de 16 a 1.
+  `AsciiRenderer.ReserveCharacters` lo reserva una vez al cargar: 9.072 elementos, 3,3 MB,
+  con el cuadro de 84×27 de entonces (hoy son 10.368, ver "Niveles"). En 4,7 s de intro, la basura bajó de **19,4 MB a 1,1 MB** y las reservas de más de 100 KB, de 16 a 1.
 - **Largo del texto:** menú quieto 3.099, intro 4.387, víbora de 100 enredada 5.744, de 200 7.768,
-  de 300 8.757. Si algún cuadro pasa los 9.072, TMP agranda el arreglo como antes.
+  de 300 8.757. Si algún cuadro pasa la reserva, TMP agranda el arreglo como antes.
 - El dato anterior ("`SetText` aloca ~10 KB por llamada") era del Editor y no vale para el build.
 
 ### Niveles (2026-12-27)
