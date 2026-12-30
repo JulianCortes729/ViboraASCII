@@ -352,7 +352,7 @@ resumen: Pasos concretos para los cambios más probables, y qué revisar antes y
 
 ## Cambiar un color o un glifo
 
-Editá `Assets/Settings/AsciiPalette.asset`. Los valores por defecto escritos en C# no son los que se ven: el asset manda. Para un tipo de celda nuevo hay que sumar un valor en {{CellKind}}, su campo en {{AsciiPalette}} y su caso en {{AsciiPalette.StyleOf}}, y actualizar {{AsciiPalette.KindCount}}.
+Editá `Assets/Settings/AsciiPalette.asset`. Los valores por defecto escritos en C# no son los que se ven: el asset manda. Para un tipo de celda nuevo hay que sumar un valor en {{CellKind}}, su campo en {{AsciiPalette}} y su caso en {{AsciiPalette.StyleOf}}. {{AsciiPalette.KindCount}} se calcula solo desde el enum; lo que hay que actualizar es la cantidad que espera el test `KindCount_SaleDelEnum`, en `AsciiPaletteTests`.
 
 ## Agregar una opción de menú
 

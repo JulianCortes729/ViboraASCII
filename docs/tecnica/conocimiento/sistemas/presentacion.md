@@ -40,7 +40,7 @@ Main -> PlayChoice | con progreso | MenuFlow.Submit
 Main -> Options | OPCIONES | MenuFlow.Submit
 Pause -> Options | OPCIONES | MenuFlow.Submit
 Pause -> CR | REINICIAR | MenuFlow.Submit
-Pause -> CQ | IR AL MENÚ | MenuFlow.Submit
+Pause -> CQ | VOLVER AL MENÚ | MenuFlow.Submit
 ::fin
 
 Volver atrás deja el cursor en el ítem que abrió la pantalla. `Main`, `Pause`, `LevelComplete` y `CampaignComplete` las abre `GameBootstrap`, no otro menú. En el menú principal, Escape no sale: {{MenuFlow.Cancel|lleva el cursor a SALIR}}.
