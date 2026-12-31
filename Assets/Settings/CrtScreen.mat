@@ -12,7 +12,9 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
+  - _ABERRATION_ON
   - _CURVATURE_ON
+  - _GLOW_ON
   - _SCANLINES_ON
   - _VIGNETTE_ON
   m_InvalidKeywords: []
@@ -28,10 +30,15 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
+    - _Aberration: 1
+    - _AberrationOn: 1
     - _Brightness: 1.1
     - _CrtOn: 1
     - _Curvature: 0.035
     - _CurvatureOn: 1
+    - _GlowIntensity: 0.4
+    - _GlowOn: 1
+    - _GlowRadius: 4
     - _Intensity: 1
     - _ScanlineCount: 270
     - _ScanlineIntensity: 0.4

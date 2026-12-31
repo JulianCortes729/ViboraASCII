@@ -21,6 +21,9 @@ namespace Vibora.Presentation.Tests
         private const int Width = 320;
         private const int Height = 180;
 
+        /// <summary>El índice del píxel del medio.</summary>
+        private const int Center = Height / 2 * Width + Width / 2;
+
         // 📖 4 píxeles por línea, como en el juego a 1080 de alto. Es menos que el mínimo del
         //    Inspector porque la imagen de prueba es más chica.
         private const float TestLines = Height / 4f;
@@ -28,6 +31,11 @@ namespace Vibora.Presentation.Tests
         private const string CurvatureKeyword = "_CURVATURE_ON";
         private const string ScanlinesKeyword = "_SCANLINES_ON";
         private const string VignetteKeyword = "_VIGNETTE_ON";
+        private const string GlowKeyword = "_GLOW_ON";
+        private const string AberrationKeyword = "_ABERRATION_ON";
+
+        // 📖 Los tamaños del shader son píxeles a 1080 de alto: esto los pasa a píxeles de la imagen de prueba.
+        private const float ReferencePixels = 1080f / Height;
 
         private static readonly int CrtOn = Shader.PropertyToID("_CrtOn");
         private static readonly int Intensity = Shader.PropertyToID("_Intensity");
@@ -35,7 +43,10 @@ namespace Vibora.Presentation.Tests
         private static readonly int ScanlineIntensity = Shader.PropertyToID("_ScanlineIntensity");
         private static readonly int ScanlineCount = Shader.PropertyToID("_ScanlineCount");
         private static readonly int VignetteIntensity = Shader.PropertyToID("_VignetteIntensity");
-        private static readonly int Brightness = Shader.PropertyToID("_Brightness");
+        private static readonly int GlowIntensity = Shader.PropertyToID("_GlowIntensity");
+        private static readonly int GlowRadius = Shader.PropertyToID("_GlowRadius");
+        private static readonly int Aberration = Shader.PropertyToID("_Aberration");
+        private static readonly int Brightness =Shader.PropertyToID("_Brightness");
         private static readonly int Tint = Shader.PropertyToID("_Tint");
         private static readonly int GlassColor = Shader.PropertyToID("_GlassColor");
         private static readonly int BlitTexture = Shader.PropertyToID("_BlitTexture");
@@ -64,6 +75,8 @@ namespace Vibora.Presentation.Tests
             _material.EnableKeyword(CurvatureKeyword);
             _material.DisableKeyword(ScanlinesKeyword);
             _material.DisableKeyword(VignetteKeyword);
+            _material.DisableKeyword(GlowKeyword);
+            _material.DisableKeyword(AberrationKeyword);
             _source = Coordinates();
         }
 
@@ -159,6 +172,67 @@ namespace Vibora.Presentation.Tests
         }
 
         [Test]
+        public void Halo_AlrededorDeUnPuntoBrillante_BajaConLaDistancia_YTerminaEnElRadio()
+        {
+            const int radius = 4;
+            UseImageWithDot(Color.white);
+            TurnGlowOn(1f, radius);
+
+            Color[] pixels = Draw();
+            float near = pixels[Center + radius / 2].g;
+            float far = pixels[Center + radius * Width].g;
+
+            // 📖 A medio radio y al radio, un solo punto de cada anillo cae sobre el píxel brillante.
+            Assert.AreEqual(0.65f / 6f, near, 1e-3f, "A medio radio");
+            Assert.AreEqual(0.35f / 6f, far, 1e-3f, "Al radio");
+            Assert.AreEqual(0f, pixels[Center + radius + 2].g, 1e-6f, "Más allá del radio no hay luz");
+        }
+
+        [Test]
+        public void Halo_NoAgregaLuzDondeYaHayLetra()
+        {
+            UseFlatImage(Color.white);
+            TurnGlowOn(1f, 4f);
+            AssertSameAsSource();
+        }
+
+        [Test]
+        public void Halo_ConservaElColorDeLaLetra()
+        {
+            UseImageWithDot(Color.red);
+            TurnGlowOn(1f, 4f);
+
+            Color pixel = Draw()[Center + 2];
+
+            Assert.Greater(pixel.r, 0.05f, "El halo de una letra roja tiene que ser rojo");
+            Assert.AreEqual(0f, pixel.g + pixel.b, 1e-6f, "El halo de una letra roja no puede tener otro color");
+        }
+
+        [Test]
+        public void Aberracion_SeparaElRojoYElAzul_MasLejosDelCentro()
+        {
+            UseHorizontalRamp();
+            _material.SetFloat(Curvature, 0f);
+            _material.EnableKeyword(AberrationKeyword);
+            _material.SetFloat(Aberration, 2f * ReferencePixels);
+
+            Color[] pixels = Draw();
+
+            foreach (int column in new[] { Width / 2, Width * 3 / 4, Width * 7 / 8 })
+            {
+                const int row = Height * 7 / 8;
+                float x = (column + 0.5f) / Width * 2f - 1f;
+                float y = (row + 0.5f) / Height * 2f - 1f;
+                float expected = 2f * x * (x * x + y * y) * 0.5f;
+                Color pixel = pixels[row * Width + column];
+
+                // 📖 En la rampa, un píxel hacia la derecha suma 1 / Width.
+                Assert.AreEqual(expected, (pixel.g - pixel.r) * Width, 0.02f, $"Columna {column}: el rojo se lee hacia el centro");
+                Assert.AreEqual(expected, (pixel.b - pixel.g) * Width, 0.02f, $"Columna {column}: el azul se lee hacia afuera");
+            }
+        }
+
+        [Test]
         public void BrilloYTono_MultiplicanElColor()
         {
             UseFlatImage(new Color(0.5f, 0.5f, 0.5f, 1f));
@@ -214,6 +288,8 @@ namespace Vibora.Presentation.Tests
         [TestCase("_CurvatureOn", CurvatureKeyword)]
         [TestCase("_ScanlinesOn", ScanlinesKeyword)]
         [TestCase("_VignetteOn", VignetteKeyword)]
+        [TestCase("_GlowOn", GlowKeyword)]
+        [TestCase("_AberrationOn", AberrationKeyword)]
         public void MaterialDelJuego_CadaCasillaPrendeSuKeyword(string toggle, string keyword)
         {
             // 📖 En el Inspector la casilla cambia las dos cosas juntas. Por código se puede olvidar
@@ -227,6 +303,9 @@ namespace Vibora.Presentation.Tests
         private void TurnEverythingOn()
         {
             TurnScanlinesOn(0.7f, TestLines);
+            TurnGlowOn(1f, 4f);
+            _material.EnableKeyword(AberrationKeyword);
+            _material.SetFloat(Aberration, 3f * ReferencePixels);
             _material.EnableKeyword(VignetteKeyword);
             _material.SetFloat(VignetteIntensity, 0.8f);
             _material.SetFloat(Curvature, 0.1f);
@@ -243,10 +322,42 @@ namespace Vibora.Presentation.Tests
             _material.SetFloat(Curvature, 0f);
         }
 
+        /// <param name="radius">En píxeles de la imagen de prueba.</param>
+        private void TurnGlowOn(float intensity, float radius)
+        {
+            _material.EnableKeyword(GlowKeyword);
+            _material.SetFloat(GlowIntensity, intensity);
+            _material.SetFloat(GlowRadius, radius * ReferencePixels);
+            _material.SetFloat(Curvature, 0f);
+        }
+
         private void UseFlatImage(Color color)
         {
             UnityEngine.Object.DestroyImmediate(_source);
             _source = Filled(color);
+        }
+
+        /// <summary>Todo negro, con un solo píxel de color en <see cref="Center"/>.</summary>
+        private void UseImageWithDot(Color color)
+        {
+            UseFlatImage(Color.black);
+            _source.SetPixel(Center % Width, Center / Width, color);
+            _source.Apply();
+        }
+
+        /// <summary>Un gris que va de 0 a 1 de izquierda a derecha.</summary>
+        private void UseHorizontalRamp()
+        {
+            var pixels = new Color[Width * Height];
+
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                float gray = (i % Width + 0.5f) / Width;
+                pixels[i] = new Color(gray, gray, gray, 1f);
+            }
+
+            UnityEngine.Object.DestroyImmediate(_source);
+            _source = FromPixels(pixels);
         }
 
         private void AssertSameAsSource()

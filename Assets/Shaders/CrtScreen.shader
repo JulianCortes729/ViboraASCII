@@ -23,6 +23,15 @@ Shader "Vibora/CrtScreen"
         [Toggle(_VIGNETTE_ON)] _VignetteOn ("Prendida", Float) = 1
         _VignetteIntensity ("Luz perdida en la esquina", Range(0, 0.8)) = 0.4
 
+        [Header(Halo)]
+        [Toggle(_GLOW_ON)] _GlowOn ("Prendido", Float) = 1
+        _GlowIntensity ("Intensidad", Range(0, 1)) = 0.4
+        _GlowRadius ("Radio (pixeles a 1080p)", Range(1, 8)) = 4
+
+        [Header(Aberracion cromatica)]
+        [Toggle(_ABERRATION_ON)] _AberrationOn ("Prendida", Float) = 1
+        _Aberration ("Corrimiento en la esquina (pixeles a 1080p)", Range(0, 3)) = 1
+
         [Header(Imagen)]
         _Brightness ("Brillo", Range(0.8, 1.5)) = 1.1
         _Tint ("Tono de la pantalla", Color) = (1, 1, 1, 1)
@@ -48,6 +57,8 @@ Shader "Vibora/CrtScreen"
             #pragma shader_feature_local_fragment _CURVATURE_ON
             #pragma shader_feature_local_fragment _SCANLINES_ON
             #pragma shader_feature_local_fragment _VIGNETTE_ON
+            #pragma shader_feature_local_fragment _GLOW_ON
+            #pragma shader_feature_local_fragment _ABERRATION_ON
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
@@ -62,6 +73,11 @@ Shader "Vibora/CrtScreen"
                 float _ScanlineCount;
                 float _VignetteOn;
                 float _VignetteIntensity;
+                float _GlowOn;
+                float _GlowIntensity;
+                float _GlowRadius;
+                float _AberrationOn;
+                float _Aberration;
                 float _Brightness;
                 float4 _Tint;
                 float4 _GlassColor;
@@ -105,6 +121,56 @@ Shader "Vibora/CrtScreen"
             {
                 float2 inside = saturate((1.0 - abs(q)) / max(fwidth(q), 1e-6) + 0.5);
                 return inside.x * inside.y;
+            }
+
+            // Regla 12: cuanto de la imagen (de 0 a 1 en cada eje) ocupa un pixel de una pantalla de
+            // 1080 de alto. Asi los tamanos se ven iguales en cualquier resolucion.
+            float2 ReferencePixel()
+            {
+                return _BlitTexture_TexelSize.xy * (_BlitTexture_TexelSize.w / 1080.0);
+            }
+
+            // Regla 6: el rojo se lee corrido hacia el centro y el azul hacia afuera. En el centro
+            // no hay corrimiento, y en la esquina es el del parametro, en cada eje.
+            float3 ReadWithAberration(float2 uv, float2 q)
+            {
+                #if defined(_ABERRATION_ON)
+                    float2 shift = q * (dot(q, q) * 0.5 * _Aberration * _Intensity) * ReferencePixel();
+                    return float3(ReadImage(uv - shift).r, ReadImage(uv).g, ReadImage(uv + shift).b);
+                #else
+                    return ReadImage(uv);
+                #endif
+            }
+
+            // Regla 5: la luz de alrededor, en dos anillos de 6 lecturas. El de afuera esta girado
+            // 30 grados, para que sus puntos caigan entre los del de adentro. Solo suma en lo
+            // oscuro: el borde de la letra queda definido.
+            float3 AddGlow(float2 uv, float3 color)
+            {
+                #if defined(_GLOW_ON)
+                    static const float2 Hexagon[6] =
+                    {
+                        float2(1.0, 0.0), float2(0.5, 0.8660254), float2(-0.5, 0.8660254),
+                        float2(-1.0, 0.0), float2(-0.5, -0.8660254), float2(0.5, -0.8660254)
+                    };
+
+                    float2 radius = _GlowRadius * ReferencePixel();
+                    float3 inner = 0.0;
+                    float3 outer = 0.0;
+
+                    for (int i = 0; i < 6; i++)
+                    {
+                        // Dar vuelta los ejes equivale a girar el hexagono 30 grados.
+                        inner += ReadImage(uv + Hexagon[i] * radius * 0.5);
+                        outer += ReadImage(uv + Hexagon[i].yx * radius);
+                    }
+
+                    // La luz cae con la distancia: el anillo de adentro pesa casi el doble.
+                    float3 halo = (inner * 0.65 + outer * 0.35) / 6.0;
+                    return color + halo * _GlowIntensity * _Intensity * (1.0 - saturate(color));
+                #else
+                    return color;
+                #endif
             }
 
             // Reglas 7 y 8: cuanta luz dejan pasar las lineas. Siguen la curva del vidrio porque
@@ -153,7 +219,8 @@ Shader "Vibora/CrtScreen"
 
                 // El orden es el de la regla 13.
                 float2 uv = q * 0.5 + 0.5;
-                float3 color = ReadImage(uv);
+                float3 color = ReadWithAberration(uv, q);
+                color = AddGlow(uv, color);
                 color *= Scanlines(uv.y, color);
                 color *= lerp(1.0, _Brightness * _Tint.rgb, _Intensity);
                 color += _GlassColor.rgb * _Intensity;
