@@ -21,9 +21,22 @@ namespace Vibora.Presentation.Tests
         private const int Width = 320;
         private const int Height = 180;
 
+        // 📖 4 píxeles por línea, como en el juego a 1080 de alto. Es menos que el mínimo del
+        //    Inspector porque la imagen de prueba es más chica.
+        private const float TestLines = Height / 4f;
+
+        private const string CurvatureKeyword = "_CURVATURE_ON";
+        private const string ScanlinesKeyword = "_SCANLINES_ON";
+        private const string VignetteKeyword = "_VIGNETTE_ON";
+
         private static readonly int CrtOn = Shader.PropertyToID("_CrtOn");
         private static readonly int Intensity = Shader.PropertyToID("_Intensity");
         private static readonly int Curvature = Shader.PropertyToID("_Curvature");
+        private static readonly int ScanlineIntensity = Shader.PropertyToID("_ScanlineIntensity");
+        private static readonly int ScanlineCount = Shader.PropertyToID("_ScanlineCount");
+        private static readonly int VignetteIntensity = Shader.PropertyToID("_VignetteIntensity");
+        private static readonly int Brightness = Shader.PropertyToID("_Brightness");
+        private static readonly int Tint = Shader.PropertyToID("_Tint");
         private static readonly int GlassColor = Shader.PropertyToID("_GlassColor");
         private static readonly int BlitTexture = Shader.PropertyToID("_BlitTexture");
         private static readonly int BlitScaleBias = Shader.PropertyToID("_BlitScaleBias");
@@ -43,7 +56,14 @@ namespace Vibora.Presentation.Tests
             _material = new Material(asset);
             _material.SetFloat(CrtOn, 1f);
             _material.SetFloat(Intensity, 1f);
+            _material.SetFloat(Brightness, 1f);
+            _material.SetColor(Tint, Color.white);
             _material.SetColor(GlassColor, Color.black);
+
+            // 📖 Cada test prende solo lo que mira. La curvatura queda prendida, en el valor del juego.
+            _material.EnableKeyword(CurvatureKeyword);
+            _material.DisableKeyword(ScanlinesKeyword);
+            _material.DisableKeyword(VignetteKeyword);
             _source = Coordinates();
         }
 
@@ -66,18 +86,90 @@ namespace Vibora.Presentation.Tests
         [Test]
         public void EfectoApagado_LaImagenSaleComoEntro()
         {
+            TurnEverythingOn();
             _material.SetFloat(CrtOn, 0f);
-            _material.SetColor(GlassColor, Color.white);
+            AssertSameAsSource();
+        }
 
-            Color[] expected = _source.GetPixels();
-            Color[] actual = Draw();
+        [Test]
+        public void IntensidadGeneralEnCero_LaImagenSaleComoEntro()
+        {
+            TurnEverythingOn();
+            _material.SetFloat(Intensity, 0f);
+            AssertSameAsSource();
+        }
 
-            for (int i = 0; i < expected.Length; i++)
+        [Test]
+        public void Lineas_SeRepitenCadaCuatroPixeles_YOscurecenLoPedido()
+        {
+            const float gray = 0.2f;
+            UseFlatImage(new Color(gray, gray, gray, 1f));
+            TurnScanlinesOn(0.4f, TestLines);
+
+            Color[] pixels = Draw();
+
+            // 📖 Con 4 píxeles por línea la onda se mide en 1/8, 3/8, 5/8 y 7/8 de su ciclo.
+            float dark = gray * (1f - 0.4f * (1f - 0.5f * gray) * 0.8536f);
+            float light = gray * (1f - 0.4f * (1f - 0.5f * gray) * 0.1464f);
+
+            for (int row = 0; row < Height; row++)
             {
-                // 📖 El mensaje se arma solo si falla: con 57.600 píxeles, armarlo siempre tardaba segundos.
-                if (expected[i] != actual[i])
-                    Assert.Fail($"El píxel ({i % Width}, {i / Width}) cambió: era {expected[i]} y salió {actual[i]}");
+                float expected = row % 4 == 0 || row % 4 == 3 ? dark : light;
+                Assert.AreEqual(expected, pixels[row * Width + Width / 2].g, 1e-3f, $"Fila {row}");
             }
+        }
+
+        [Test]
+        public void Lineas_EnElBlancoOscurecenLaMitad()
+        {
+            TurnScanlinesOn(0.4f, TestLines);
+
+            UseFlatImage(Color.white);
+            float lostInWhite = 1f - Draw()[Width / 2].g;
+
+            const float almostBlack = 0.001f;
+            UseFlatImage(new Color(almostBlack, almostBlack, almostBlack, 1f));
+            float lostInDark = 1f - Draw()[Width / 2].g / almostBlack;
+
+            Assert.AreEqual(0.5f, lostInWhite / lostInDark, 0.01f, "Luz perdida en el blanco contra la perdida en lo oscuro");
+        }
+
+        [Test]
+        public void Lineas_DeDosPixeles_NoSeDibujan()
+        {
+            UseFlatImage(Color.gray);
+            TurnScanlinesOn(0.7f, Height / 2f);
+            AssertSameAsSource();
+        }
+
+        [Test]
+        public void Vineta_OscureceCasiSoloLasEsquinas()
+        {
+            UseFlatImage(Color.white);
+            _material.SetFloat(Curvature, 0f);
+            _material.EnableKeyword(VignetteKeyword);
+            _material.SetFloat(VignetteIntensity, 0.4f);
+
+            Color[] pixels = Draw();
+
+            // 📖 La tolerancia es porque se lee el píxel de al lado: el borde exacto cae entre dos.
+            Assert.AreEqual(1f, pixels[Height / 2 * Width + Width / 2].g, 0.01f, "Centro");
+            Assert.AreEqual(0.9f, pixels[(Height - 1) * Width + Width / 2].g, 0.01f, "Mitad del borde de arriba, donde va el HUD");
+            Assert.AreEqual(0.6f, pixels[0].g, 0.01f, "Esquina");
+        }
+
+        [Test]
+        public void BrilloYTono_MultiplicanElColor()
+        {
+            UseFlatImage(new Color(0.5f, 0.5f, 0.5f, 1f));
+            _material.SetFloat(Brightness, 1.2f);
+            _material.SetColor(Tint, new Color(1f, 0f, 1f, 1f));
+
+            Color pixel = Draw()[Height / 2 * Width + Width / 2];
+
+            Assert.AreEqual(0.6f, pixel.r, 1e-3f, "Rojo");
+            Assert.AreEqual(0f, pixel.g, 1e-3f, "Verde: el tono lo apaga");
+            Assert.AreEqual(0.6f, pixel.b, 1e-3f, "Azul");
         }
 
         [Test]
@@ -109,8 +201,7 @@ namespace Vibora.Presentation.Tests
         [Test]
         public void VidrioApagado_AclaraElNegro_PeroNoLasEsquinasDeAfuera()
         {
-            UnityEngine.Object.DestroyImmediate(_source);
-            _source = Filled(Color.black);
+            UseFlatImage(Color.black);
             _material.SetFloat(Curvature, 0.1f);
             _material.SetColor(GlassColor, Color.gray);
 
@@ -120,14 +211,55 @@ namespace Vibora.Presentation.Tests
             Assert.AreEqual(0f, pixels[0].g, 1e-6f, "Afuera del tubo tiene que ser negro puro");
         }
 
-        [Test]
-        public void MaterialDelJuego_CadaCasillaPrendeSuKeyword()
+        [TestCase("_CurvatureOn", CurvatureKeyword)]
+        [TestCase("_ScanlinesOn", ScanlinesKeyword)]
+        [TestCase("_VignetteOn", VignetteKeyword)]
+        public void MaterialDelJuego_CadaCasillaPrendeSuKeyword(string toggle, string keyword)
         {
             // 📖 En el Inspector la casilla cambia las dos cosas juntas. Por código se puede olvidar
             //    una, y el efecto figura prendido pero no se ve.
             var asset = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
 
-            Assert.AreEqual(asset.GetFloat("_CurvatureOn") > 0.5f, asset.IsKeywordEnabled("_CURVATURE_ON"), "La casilla de la curvatura no coincide con su keyword");
+            Assert.AreEqual(asset.GetFloat(toggle) > 0.5f, asset.IsKeywordEnabled(keyword), $"La casilla {toggle} no coincide con su keyword");
+        }
+
+        /// <summary>Todos los efectos prendidos y fuertes: lo que tiene que quedar anulado al apagarlos.</summary>
+        private void TurnEverythingOn()
+        {
+            TurnScanlinesOn(0.7f, TestLines);
+            _material.EnableKeyword(VignetteKeyword);
+            _material.SetFloat(VignetteIntensity, 0.8f);
+            _material.SetFloat(Curvature, 0.1f);
+            _material.SetFloat(Brightness, 1.5f);
+            _material.SetColor(Tint, Color.green);
+            _material.SetColor(GlassColor, Color.white);
+        }
+
+        private void TurnScanlinesOn(float intensity, float count)
+        {
+            _material.EnableKeyword(ScanlinesKeyword);
+            _material.SetFloat(ScanlineIntensity, intensity);
+            _material.SetFloat(ScanlineCount, count);
+            _material.SetFloat(Curvature, 0f);
+        }
+
+        private void UseFlatImage(Color color)
+        {
+            UnityEngine.Object.DestroyImmediate(_source);
+            _source = Filled(color);
+        }
+
+        private void AssertSameAsSource()
+        {
+            Color[] expected = _source.GetPixels();
+            Color[] actual = Draw();
+
+            for (int i = 0; i < expected.Length; i++)
+            {
+                // 📖 El mensaje se arma solo si falla: con 57.600 píxeles, armarlo siempre tardaba segundos.
+                if (expected[i] != actual[i])
+                    Assert.Fail($"El píxel ({i % Width}, {i / Width}) cambió: era {expected[i]} y salió {actual[i]}");
+            }
         }
 
         /// <summary>Cada píxel dibujado tiene que ser el punto de la imagen que dice <see cref="CrtCurvature"/>.</summary>

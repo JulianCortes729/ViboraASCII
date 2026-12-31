@@ -13,6 +13,8 @@ Material:
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
   - _CURVATURE_ON
+  - _SCANLINES_ON
+  - _VIGNETTE_ON
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -26,11 +28,18 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
+    - _Brightness: 1.1
     - _CrtOn: 1
     - _Curvature: 0.035
     - _CurvatureOn: 1
     - _Intensity: 1
+    - _ScanlineCount: 270
+    - _ScanlineIntensity: 0.4
+    - _ScanlinesOn: 1
+    - _VignetteIntensity: 0.4
+    - _VignetteOn: 1
     m_Colors:
     - _GlassColor: {r: 0.043137256, g: 0.05490196, b: 0.0627451, a: 1}
+    - _Tint: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
