@@ -15,6 +15,7 @@
     "Assets/Scripts/Presentation/Menu": "La parte visible de los menús, la intro y las transiciones.",
     "Assets/Settings": "Configuración editable en el Inspector y ajustes de render.",
     "Assets/Settings/Scenes": "Plantilla de escena de URP. El juego no la usa.",
+    "Assets/Shaders": "El shader de la pantalla CRT.",
     "Assets/Tests": "Tests automáticos.",
     "Assets/Tests/EditMode": "Tests de Core y de Infrastructure. Corren sin entrar en Play.",
     "Assets/Tests/EditMode/Presentation": "Tests del dibujo, los menús y los efectos.",
@@ -39,7 +40,9 @@
     "Assets/Settings/MenuConfig.asset": "Todos los tiempos de menús, transiciones y efectos, en milisegundos.",
     "Assets/Settings/InputSystem_Actions.inputactions": "Las teclas y botones. El juego usa ocho de sus acciones.",
     "Assets/Settings/UniversalRP.asset": "Configuración de URP.",
-    "Assets/Settings/Renderer2D.asset": "El renderer 2D de URP.",
+    "Assets/Settings/Renderer2D.asset": "El renderer 2D de URP, con el pase a pantalla completa del efecto CRT.",
+    "Assets/Settings/CrtScreen.mat": "Los ajustes de la pantalla CRT. Se editan en el Inspector, también en Play.",
+    "Assets/Shaders/CrtScreen.shader": "El efecto CRT: curva, líneas, marco, halo y ruido sobre la imagen ya dibujada.",
     "Assets/Settings/UniversalRenderPipelineGlobalSettings.asset": "Ajustes globales de URP.",
     "Assets/Settings/DefaultVolumeProfile.asset": "Perfil de posprocesado por defecto de URP.",
     "Assets/Settings/Lit2DSceneTemplate.scenetemplate": "Plantilla de escena de URP. El juego no la usa.",
@@ -63,6 +66,7 @@
     "docs/bugs.md": "Bugs encontrados, con causa, arreglo y test.",
     "docs/specs/sistema-de-menus.md": "La spec de los menús y la intro.",
     "docs/specs/sistema-de-niveles.md": "La spec de la campaña de niveles.",
-    "docs/specs/recoleccion-de-manzanas.md": "La spec de los efectos al comer."
+    "docs/specs/recoleccion-de-manzanas.md": "La spec de los efectos al comer.",
+    "docs/specs/pantalla-crt.md": "La spec de la pantalla CRT."
   }
 }

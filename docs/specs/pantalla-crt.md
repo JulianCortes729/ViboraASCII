@@ -1,6 +1,6 @@
 # Pantalla CRT
 
-- Estado: en construcción (aprobada el 2026-12-30)
+- Estado: terminada el 2027-01-01 (aprobada el 2026-12-30)
 - Fecha: 2026-12-30
 - Motor: Unity 6000.5.7f1 · URP 17.6.0 (Renderer 2D)
 
@@ -228,6 +228,7 @@ Sumar PANTALLA CRT: SÍ/NO va a necesitar un ítem en `MenuFlow`, un campo opcio
 7. **Ajuste.** Capturas en las cuatro resoluciones y playtest de los valores. Criterios 7, 8 y 11.
    **Hecha (2027-01-01):** quedan los valores que eligió el desarrollador (los de la tabla). Capturas en Play del menú, las opciones y la pausa en 1280×720, 1366×768, 1920×1080 y 2560×1440: se leen todos los textos, y entre dos letras vecinas de OPCIONES queda como mucho un 18 % del brillo de la letra en las cuatro. Un gris parejo pasado por el shader no muestra bandas de brillo. A 720 las líneas se notan un poco más en unas filas que en otras (oscurecen entre 21 y 36 %), porque cada una mide 2,6 píxeles; a 1440 es parejo. Los `#` de las cuatro puntas del menú quedan casi tapados por el marco en todas las resoluciones. A 1080 también se miraron la intro, el barrido, una comida y el choque: mismo tratamiento. El desarrollador aprobó el playtest.
 8. **Build y cierre.** Development Build con el Profiler (criterio 12), `docs/mapa.md`, la documentación técnica y la decisión en `CLAUDE.md`.
+   **Hecha (2027-01-01):** criterio 12 medido en un Development Build a 2560×1377, 1,7 veces los píxeles de 1080p, con los contadores del motor y un medidor temporal en vez de una captura a mano. El efecto cuesta unos 0,6 ms de GPU (RTX 3050) y el cuadro entero, 0,84. Menú quieto: 0 redibujos en 720 cuadros y 0 B de GC en 719; el otro reservó 48 B, sin identificar. Partida: 0 B en 1078 cuadros. El efecto se ve igual que en el editor.
 
 ## Riesgos
 

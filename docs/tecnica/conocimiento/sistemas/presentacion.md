@@ -55,7 +55,7 @@ Confirmar tiene una demora breve: primero se ve el destello sobre el ítem y des
 
 ### El mouse
 
-El menú no tiene botones de Unity. {{TmpGridGeometry}} mide dónde quedó cada letra, y `MenuLayout` responde qué ítem hay en esa fila y columna ({{MenuLayout.TryItemAt}}). El dibujo usa las mismas posiciones, así que no se pueden desfasar.
+El menú no tiene botones de Unity. {{TmpGridGeometry}} mide dónde quedó cada letra, y `MenuLayout` responde qué ítem hay en esa fila y columna ({{MenuLayout.TryItemAt}}). El dibujo usa las mismas posiciones, así que no se pueden desfasar. Antes de buscar la letra se corrige la curva del vidrio: ver [[pantalla-crt]].
 
 ## Flujo de ejecución
 
@@ -226,6 +226,52 @@ Cada lugar guarda una letra y un {{CellKind}}, no un color. El color se busca en
 
 - Una capa nueva se agrega en `AsciiFrame`, en el orden que corresponda.
 - Un tipo de celda nuevo: [[mantenimiento#cambiar-un-color-o-un-glifo]].
+
+---
+id: pantalla-crt
+tipo: sistema
+orden: 13.5
+titulo: Pantalla CRT
+capa: Presentation
+clases: CrtCurvature
+recursos: Assets/Shaders/CrtScreen.shader, Assets/Settings/CrtScreen.mat, Assets/Settings/Renderer2D.asset
+palabras: crt shader arcade curvatura líneas halo bordes ruido flicker mouse urp
+resumen: Hace que todo el juego se vea como en un monitor de arcade, sin tocar el dibujo.
+recibe: La imagen ya dibujada por la cámara y los ajustes del material.
+entrega: La imagen con el efecto, y el punto de la imagen que hay debajo del mouse.
+---
+## Qué es
+
+Un filtro sobre la pantalla entera. El juego se dibuja igual que siempre y al final un shader le agrega la curva del vidrio, las líneas de barrido, el halo de las letras y el marco negro. Las reglas y los menús no saben que existe.
+
+## Cómo funciona
+
+### El pase
+
+URP corre {{archivo:Assets/Shaders/CrtScreen.shader}} una vez por cuadro, con un pase a pantalla completa agregado en {{archivo:Assets/Settings/Renderer2D.asset}}. Para que el texto llegue hasta ahí, el canvas se dibuja con la cámara y no superpuesto.
+
+El ruido y el flicker los mueve el shader con su propio reloj. Por eso siguen vivos en la pausa y no obligan a redibujar el texto.
+
+### Los ajustes
+
+Están todos en {{archivo:Assets/Settings/CrtScreen.mat}}, con rangos. Cada efecto tiene su casilla, `Efecto CRT` apaga todo e `Intensidad general` los debilita a la vez. Los tamaños se miden en píxeles de una pantalla de 1080 de alto, así que se ven igual en otras resoluciones.
+
+### El mouse
+
+Con el vidrio curvo, lo que se ve debajo del puntero no está en ese lugar de la imagen. {{AsciiRenderer.ToImagePoint}} lee el material y corrige el punto antes de buscar la letra, con la misma cuenta que hace el shader:
+
+::codigo CrtCurvature.ToImage
+
+## Decisiones
+
+- **La cuenta de la curva está escrita dos veces**, en el shader y en {{CrtCurvature}}. Un shader no puede llamar a C#; `CrtShaderTests` dibuja una imagen y compara las dos punto por punto.
+- **El material se lee en cada consulta del mouse.** Mover la curvatura en Play mueve también el mouse, y no reserva memoria.
+- **La curva va de la pantalla a la imagen.** Es lo que pregunta cada píxel, y el puntero también está en la pantalla: no hay que invertir nada.
+- {D} En un build de desarrollo a 2560×1377 el efecto cuesta unos 0,6 ms de placa de video, con 0 redibujos en el menú quieto.
+
+## Puntos de extensión
+
+[[mantenimiento#ajustar-o-apagar-la-pantalla-crt]]
 
 ---
 id: efectos

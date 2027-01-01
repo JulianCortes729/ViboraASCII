@@ -1,10 +1,9 @@
 # Mapa de ViboraASCII
 
-> Actualizado el 2026-12-30, al sumar la documentación técnica (`docs/tecnica/`). El relevamiento es del 2026-12-29, con
-> los efectos de comer (tarea 7 de `docs/specs/recoleccion-de-manzanas.md`).
+> Actualizado el 2027-01-01, con la pantalla CRT (tarea 8 de `docs/specs/pantalla-crt.md`).
 > Unity 6000.5.7f1 · URP · 2D · Input System (nuevo). Versión 1.3.
 > Plataforma objetivo: **solo PC** (`.gamedev/config.json`). Web y móvil quedaron descartadas.
-> Los relevamientos anteriores son del 2026-12-27, al cerrar los niveles, y del 2026-12-21, al cerrar los menús; el primero, del 2026-12-14 (commit `1e38e66`).
+> Los relevamientos anteriores son del 2026-12-29, con los efectos de comer, del 2026-12-27, al cerrar los niveles, y del 2026-12-21, al cerrar los menús; el primero, del 2026-12-14 (commit `1e38e66`).
 
 ## Qué es el juego
 
@@ -17,6 +16,7 @@ es la proporción de 16:9 y llena una pantalla de 1920×1080. La víbora acelera
 progreso de la campaña y el volumen en disco, suena con clips generados por código (sin assets de audio) y
 festeja cada manzana: anillos que se abren, el bocado que baja por el cuerpo y destellos en el contador
 y en la manzana nueva. Un nivel se gana comiendo su objetivo de manzanas.
+Todo se ve como en un monitor CRT de arcade: vidrio curvo, líneas de barrido, halo y un marco negro.
 
 Al abrir el juego, el menú se **construye solo** (intro de ~4,9 s): dos víboras dibujan el
 marco, un barrido pinta el piso, se abre el panel, el título se tipea con interferencia y la
@@ -34,7 +34,7 @@ Escape pausa y vuelve atrás; mouse en los menús (hover y click); cualquier tec
 saltea la intro (Alt, Win y Alt+Tab no). En el build, Alt+Enter alterna entre ventana y
 pantalla completa, y la ventana se puede estirar y maximizar.
 
-**Tests:** Window → General → Test Runner → EditMode → Run All. Hoy: **1195 tests en verde**
+**Tests:** Window → General → Test Runner → EditMode → Run All. Hoy: **1257 tests en verde**
 en dos asambleas. Por línea de comandos hay que cerrar el editor primero.
 
 **Chequeo rápido** (compilación + estilo), sin abrir Unity:
@@ -62,6 +62,8 @@ Assets/
   Levels/                        los 8 LevelAsset y LevelCatalog.asset (el orden de juego)
   Settings/AsciiPalette.asset    glifos y colores
   Settings/MenuConfig.asset      tiempos y ritmo de los menús
+  Settings/CrtScreen.mat         los ajustes de la pantalla CRT (Inspector del material)
+  Shaders/CrtScreen.shader       el efecto CRT, a pantalla completa
   Fonts/CASCADIAMONO SDF.asset   fuente monoespaciada (rangos 32-126 y 160-255, con tildes)
   Tests/EditMode/                Vibora.Core.Tests
   Tests/EditMode/Presentation/   Vibora.Presentation.Tests (con el golden del renderer viejo)
@@ -71,6 +73,7 @@ docs/bugs.md                     registro de bugs
 docs/specs/sistema-de-menus.md   la spec de los menús, con el registro de cada tarea
 docs/specs/sistema-de-niveles.md la spec de los niveles, con el registro de cada tarea
 docs/specs/recoleccion-de-manzanas.md la spec de los efectos de comer, con el registro de cada tarea
+docs/specs/pantalla-crt.md       la spec de la pantalla CRT, con el registro de cada tarea
 docs/tecnica/                    documentación técnica: abrir `index.html`. Se regenera a mano (ver su `README.md`)
 ```
 
@@ -101,12 +104,13 @@ La lógica con tiempos de Presentation (`IntroTimeline`, `PanelTransition`, `Ray
 | Gracia al continuar | ✅ funciona | `Presentation/Menu/ResumeGrace.cs` | 300 ms quieta con la cabeza parpadeando antes del primer tick |
 | Posiciones del menú | ✅ funciona | `Presentation/Menu/MenuLayout.cs` | Única fuente para el dibujo y para el mouse. Reemplazó a `OverlayText` (borrado) |
 | Movimiento e input | ✅ funciona | `Core/DirectionBuffer.cs`, `Infrastructure/InputSystemReader.cs` | Buffer de 2 giros. Modo juego / modo menú: cambiar de modo descarta lo pendiente |
-| Mouse | ✅ funciona | `Presentation/TmpGridGeometry.cs`, `AsciiGridGeometry.cs` | Del píxel a la fila y columna del cuadro, midiendo lo que dibujó TMP |
+| Mouse | ✅ funciona | `Presentation/TmpGridGeometry.cs`, `AsciiGridGeometry.cs`, `CrtCurvature.cs` | Del píxel a la fila y columna del cuadro, midiendo lo que dibujó TMP. Antes corrige la curva y el margen de la pantalla CRT (`AsciiRenderer.ToImagePoint`) |
 | Metrónomo | ✅ funciona | `Infrastructure/TickDriver.cs`, `Core/TickAccumulator.cs` | Tope de 4 pasos por frame contra la espiral de la muerte |
 | Velocidad | ✅ funciona | `Core/SpeedCurve.cs` | Se recalcula **desde el score**, nunca se incrementa |
 | Manzana | ✅ funciona | `Core/FoodSpawner.cs`, `Core/IRandom.cs` | Al azar entre las celdas transitables libres; la primera, en el `0` del mapa. Comer la del objetivo gana el nivel sin hacer aparecer otra |
 | Volumen | ✅ funciona | `Core/Settings/SfxVolume.cs`, `Infrastructure/JsonSettingsRepository.cs` | 0 a 10 con curva, en `settings.json` (aparte del récord) |
 | Render ASCII | ✅ funciona | `Presentation/AsciiFrame.cs`, `AsciiCanvas.cs`, `BoardLayer.cs`, `Menu/MenuLayer.cs`, `AsciiSerializer.cs`, `AsciiRenderer.cs` | Canvas de glifos y colores → capas → un solo `SetText`. D3 resuelta |
+| Pantalla CRT | ✅ funciona | `Shaders/CrtScreen.shader`, `Settings/CrtScreen.mat`, el pase en `Settings/Renderer2D.asset` | Un solo pase a pantalla completa (Full Screen Pass de URP) sobre la imagen ya dibujada: curvatura, líneas, bordes, halo, aberración, ruido, flicker, margen, brillo y tono. Cada efecto tiene su casilla y todo se apaga con `Efecto CRT`. Necesita el Canvas en Screen Space - Camera y el HDR prendido: ver D16 |
 | Paleta | ✅ funciona | `Presentation/AsciiPalette.cs` + `Settings/AsciiPalette.asset` | ScriptableObject. Ver D6 |
 | Tiempos de los menús | ✅ funciona | `Presentation/Menu/MenuConfig.cs` + `Settings/MenuConfig.asset` | En ms; llegan en segundos a `MenuTimings`. "Ritmo de las animaciones" (120 %) las escala todas |
 | Rayo | ✅ funciona | `Presentation/RayEffect.cs` | El de los menús (confirmar, intro). C# puro. El de comer ya no se usa en el juego: ver D15 |
@@ -233,6 +237,18 @@ Development Build de Windows a 120 cuadros por segundo, con el Profiler del edit
 - **Costo en el build:** cada comida redibuja 88 cuadros seguidos (733 ms). Por cuadro, 0,2 ms de `BuildFrame`
   y 4 ms de TMP, sobre 8,3 ms disponibles. El cuadro más largo de esos tramos fue de 9,9 ms.
 
+### Pantalla CRT (2027-01-01)
+
+Development Build a 2560×1377 (ventana maximizada, 1,7 veces los píxeles de 1080p) en una RTX 3050, leyendo los
+contadores del motor con un medidor temporal que ya no está en el proyecto:
+
+- **GPU:** el cuadro entero tarda 0,84 ms a 120 cuadros por segundo (máximo 0,88). Sin límite de cuadros, 0,80 ms con el
+  efecto y 0,20 sin el pase: el efecto cuesta **unos 0,6 ms** (1,0 en el 5 % de cuadros más lentos). A 1080p es menos.
+- **Menú quieto:** 0 redibujos en 720 cuadros, aunque el ruido y el flicker se mueven: los hace el shader, no TMP.
+  719 cuadros con 0 B de GC; el otro reservó 48 B, sin identificar.
+- **Partida:** 1078 cuadros con **0 B de GC** (9 segundos moviéndose y girando, sin comer).
+- **Build:** 170 MB, sin errores.
+
 ## Terceros (no tocar)
 
 - `Assets/TextMesh Pro/` — se actualiza desde el Package Manager, no se edita.
@@ -255,6 +271,7 @@ Development Build de Windows a 120 cuadros por segundo, con el Profiler del edit
 | ~~D13~~ | ~~El código del récord quedó sin uso.~~ **Borrado el 2026-12-28:** `HighScoreTracker`, `IScoreRepository`, `JsonScoreRepository`, el sonido del récord de `SfxPlayer` y sus 19 tests. | ✅ |
 | **D14** | `LevelAssetEditor` no tiene tests unitarios: haría falta que un asmdef de tests referencie `Vibora.Editor`. Se comprobó por MCP con los 8 niveles y uno roto. | ⚪ Bajo |
 | **D15** | El rayo de comer de `BoardLayer` (`TriggerRay`, `AdvanceRay`, `HasActiveRay`) no se usa en el juego desde el 2026-12-29. Queda porque el golden del renderer viejo lo dispara y no se regenera: es deuda elegida. Se borra el día que se decida regenerarlo. | ⚪ Bajo |
+| **D16** | El efecto CRT depende de que el HDR esté prendido en la cámara y en `UniversalRP.asset`: por eso URP crea la textura intermedia que lee el pase. El Renderer 2D ignora `requiresIntermediateTexture`. Si alguien apaga el HDR para ahorrar, el efecto se rompe. | 🟡 Bajo, pero engaña |
 | **D12** | `runInBackground` está apagado en Player Settings: sin el foco, el juego entero se congela (no solo la partida). Coincide con no pausar por Alt+Tab, pero al volver la partida sigue sin aviso. | ⚪ A decidir si molesta |
 | ~~D9~~ | **No aplica: web descartada.** En web el récord no se persistiría sin sincronizar `persistentDataPath` (`autoSyncPersistentDataPath` o `JS_FileSystem_Sync()`). Se deja anotado por si web vuelve. | ⚪ No aplica |
 
@@ -270,6 +287,7 @@ No hay GDD; las features viven en `docs/specs/`. Lo verificable contra el códig
   CONTINUAR o DESDE EL NIVEL 1, celebración, barrido entre niveles y final.
 - Falta lo que la spec de niveles dejó fuera de alcance: obstáculos, enemigos, tipos de manzana,
   selección de niveles y música.
+- La pantalla CRT está en la rama `feat/pantalla-crt`, sin versión propia todavía. Falta su opción en OPCIONES, que la spec dejó para más adelante.
 - Versión del juego: `1.3` en Player Settings, con los efectos de comer (la `1.1` fue la de los menús y la `1.2`, la de los niveles).
 
 ## Preguntas abiertas
