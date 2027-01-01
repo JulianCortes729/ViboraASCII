@@ -42,9 +42,25 @@ namespace Vibora.Presentation.Tests
         }
 
         [Test]
+        public void SoloCostados_NoCurvaArribaNiAbajo()
+        {
+            CrtCurvature.ToImage(1f, 1f, 0.05f, 0f, out float x, out float y);
+            Assert.AreEqual(1.05f, x, Tolerance, "El costado se corre en la esquina");
+            Assert.AreEqual(1f, y, Tolerance, "El borde de arriba sigue recto");
+        }
+
+        [Test]
+        public void SoloArribaYAbajo_NoCurvaLosCostados()
+        {
+            CrtCurvature.ToImage(1f, 1f, 0f, 0.05f, out float x, out float y);
+            Assert.AreEqual(1f, x, Tolerance, "El costado sigue recto");
+            Assert.AreEqual(1.05f, y, Tolerance, "El borde de arriba se corre en la esquina");
+        }
+
+        [Test]
         public void LosCuatroCuadrantes_SonSimetricos()
         {
-            CrtCurvature.ToImage(0.6f, 0.8f, 0.035f, out float x, out float y);
+            CrtCurvature.ToImage(0.6f, 0.8f, 0.035f, 0.035f, out float x, out float y);
 
             AssertMapsTo(-0.6f, 0.8f, 0.035f, -x, y);
             AssertMapsTo(0.6f, -0.8f, 0.035f, x, -y);
@@ -59,15 +75,16 @@ namespace Vibora.Presentation.Tests
 
             for (int i = 0; i <= 100; i++)
             {
-                CrtCurvature.ToImage(-1f + i * 0.02f, 0.9f, 0.1f, out float x, out _);
+                CrtCurvature.ToImage(-1f + i * 0.02f, 0.9f, 0.1f, 0.1f, out float x, out _);
                 Assert.Greater(x, previous, $"La imagen se pliega en el paso {i}");
                 previous = x;
             }
         }
 
+        /// <summary>Con la misma curvatura en los costados que arriba y abajo.</summary>
         private static void AssertMapsTo(float x, float y, float curvature, float expectedX, float expectedY)
         {
-            CrtCurvature.ToImage(x, y, curvature, out float imageX, out float imageY);
+            CrtCurvature.ToImage(x, y, curvature, curvature, out float imageX, out float imageY);
             Assert.AreEqual(expectedX, imageX, Tolerance, $"X de ({x}, {y}) con curvatura {curvature}");
             Assert.AreEqual(expectedY, imageY, Tolerance, $"Y de ({x}, {y}) con curvatura {curvature}");
         }

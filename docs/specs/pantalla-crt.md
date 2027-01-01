@@ -16,7 +16,7 @@ El juego ya habla en caracteres, pero sobre un negro plano de monitor moderno. E
 
 | Momento | Qué se ve |
 |---|---|
-| Al abrir el juego | El vidrio del tubo no es negro puro: es un gris azulado casi negro, con las cuatro esquinas recortadas por la curva. La intro se dibuja adentro |
+| Al abrir el juego | El vidrio del tubo no es negro puro: es un gris casi negro que termina en un marco negro de puntas redondeadas, con un degradé corto. La intro se dibuja adentro |
 | Jugando | Las letras brillan un poco hacia afuera. Las filas se arquean cerca de los bordes; en el centro están derechas. La víbora, la manzana y el piso se leen como siempre |
 | Quieto en un menú | La imagen sigue viva: un grano fino y una variación de luz que se siente más de lo que se ve |
 | Con el mouse | Se ilumina la opción que está debajo del puntero, también cerca de los bordes |
@@ -37,13 +37,13 @@ Medido en 1280×720, 1366×768, 1920×1080 y 2560×1440. "Reconocida" quiere dec
 |---|---|---|
 | A. Líneas de barrido | Sí | Es lo que más dice "tubo". Van 270: 10 por fila de texto, así todas las filas se ven iguales. En lo brillante se afinan, como en un tubo real, y eso cuida las letras |
 | B. Curvatura | Sí | La forma del vidrio. No pierde contenido: las esquinas del cuadro se corren hacia adentro |
-| C. Viñeta | Sí | Profundidad. Oscurece casi solo las esquinas: el HUD está en la fila de arriba y no puede apagarse |
+| C. Bordes | Sí | El marco del tubo: negro, con puntas redondeadas y un degradé corto en los cuatro lados. Empezó como una viñeta; el desarrollador la cambió por esto con una imagen de referencia (2026-12-31) |
 | D. Glow | Sí, propio | El de URP necesita un Volume y varios pases. Un halo de 4 píxeles se hace con 12 lecturas en el mismo pase. Solo suma luz en lo oscuro, así el borde de la letra queda definido |
 | E. Aberración cromática | Sí, 1 píxel en la esquina | Cuesta 2 lecturas más. En el centro es 0 |
 | F. Flicker | Sí, 1,5 % | Muy por debajo del 10 % de cambio de luminancia que las pautas de accesibilidad (WCAG 2.3.1) cuentan como destello. El rango del Inspector termina en 5 % para que no se pueda llegar |
 | G. Ruido | Sí, 4 % | Casi todo multiplica la luz, así que sobre el negro apenas se nota. Además disimula los escalones de color en los grises muy oscuros |
 | H. Persistencia del fósforo | **No** | Ver abajo |
-| Vidrio apagado (sumado) | Sí | Con fondo negro puro, la curvatura no se ve: el tubo y las esquinas son del mismo negro. Es una suma, sin costo |
+| Vidrio apagado (sumado) | Sí | Sin él, el fondo es el negro plano de un monitor moderno. Es una suma, sin costo |
 
 **Por qué no la persistencia.** La víbora avanza de a una celda entera cada 83-166 ms. Un rastro no se ve como un movimiento suave: se ve como una `o` tenue en la celda que la cola acaba de dejar, o sea un segmento que no existe, justo donde el jugador decide si pasa. Además, el fósforo de los tubos color se apaga en milésimas de segundo, así que tampoco sería más auténtico. Y es el único efecto que necesita guardar el cuadro anterior: otra textura del tamaño de la pantalla y un pase escrito en C#.
 
@@ -51,22 +51,23 @@ Medido en 1280×720, 1366×768, 1920×1080 y 2560×1440. "Reconocida" quiere dec
 
 1. El efecto se aplica una sola vez, sobre la imagen completa y terminada. Ningún elemento del juego sabe que existe.
 2. El tubo es la ventana entera. Si la ventana no es 16:9, las franjas negras de los costados también son vidrio.
-3. **Curvatura.** Con `p` la posición en pantalla de -1 a 1 en cada eje y `c` la curvatura, se muestra el punto de la imagen `q = (p.x × (1 + c × p.y²), p.y × (1 + c × p.x²))`. El centro y la mitad de cada borde no se mueven.
-4. Donde `q` se sale de la imagen, es negro puro, con un borde suavizado de 1 píxel.
+3. **Curvatura.** Con `p` la posición en pantalla de -1 a 1 en cada eje, se muestra el punto de la imagen `q = (p.x × (1 + costados × p.y²), p.y × (1 + arribaYAbajo × p.x²))`. Son dos curvaturas separadas: una arquea los costados y la otra, los bordes de arriba y de abajo. El centro y la mitad de cada borde no se mueven.
+4. Donde `q` se sale de la imagen no hay letras, con un borde suavizado de 1 píxel, pero el vidrio sigue hasta el borde de la ventana. Al principio ahí era negro puro: el corte contra el gris dibujaba un marco que se notaba demasiado, y se sacó por pedido del desarrollador (2026-12-31).
 5. **Halo.** Promedio de 12 lecturas en dos anillos (a la mitad del radio y al radio). Se suma como `halo × intensidad × (1 - color)`: donde ya hay letra casi no agrega nada.
 6. **Aberración.** El rojo se lee corrido hacia el centro y el azul hacia afuera. El corrimiento crece con la distancia al centro y llega al valor del parámetro en la esquina.
 7. **Líneas.** Una onda coseno con tantos ciclos como líneas a lo alto de la imagen, que sigue la curva del vidrio. En el blanco oscurece la mitad que en lo oscuro.
 8. Si cada línea mide menos de 2,5 píxeles, se desvanecen, y a 2 píxeles ya no se dibujan: más chicas forman bandas falsas. Con 270 líneas pasa solo en ventanas de menos de 675 píxeles de alto.
-9. **Viñeta.** `1 - intensidad × (distancia² / 2)²`: 0 en el centro, un cuarto de la intensidad en la mitad de los bordes, toda en la esquina.
-10. **Ruido.** Granos de 2 píxeles que cambian 24 veces por segundo.
-11. **Flicker.** Una variación suave e irregular de toda la imagen, nunca un parpadeo de prendido y apagado.
-12. Los tamaños en píxeles (radio del halo, aberración) están pensados para 1080 de alto y se escalan con la ventana: se ve igual en cualquier resolución.
-13. El orden es fijo: curvatura → lectura con aberración → halo → líneas → brillo y tono → ruido y vidrio → viñeta y flicker → borde del tubo.
+9. **Bordes.** Un rectángulo de puntas redondeadas marca hasta dónde llega la luz. Afuera se oscurece en un degradé hasta la oscuridad pedida. El ancho se mide desde el borde de la ventana, la suavidad es la parte del ancho que ocupa el degradé, y el marco sigue la curva del vidrio. Además, cada par de lados se puede arquear por separado: el marco se ensancha `redondeo × t²`, con `t` de 0 en el medio del lado a 1 en la punta. Eso arquea solo el marco: no mueve las letras ni el mouse.
+10. **Ruido.** Granos de 2 píxeles que cambian 24 veces por segundo. Multiplica la luz de las letras; en el vidrio apagado va 10 veces más fuerte, porque es tan oscuro que con la misma fuerza no cambiaría ni un nivel de color.
+11. **Flicker.** Una variación suave e irregular de toda la imagen, nunca un parpadeo de prendido y apagado. Solo quita luz: la variación total no supera el parámetro.
+12. Los tamaños en píxeles (radio del halo, aberración, bordes) están pensados para 1080 de alto y se escalan con la ventana: se ve igual en cualquier resolución.
+13. El orden es fijo: curvatura → lectura con aberración → halo → líneas → brillo y tono → borde de la imagen → ruido y vidrio → bordes y flicker.
 14. **Intensidad general** multiplica la fuerza de cada efecto, incluida la curvatura. No mezcla la imagen con y sin efecto, porque con la curvatura se verían las letras dobles.
 15. Cada efecto tiene su casilla. Apagado, no se calcula: el shader se compila sin él.
 16. Con la casilla **Efecto CRT** apagada, la imagen es la de hoy.
 17. El ruido y el flicker siguen en la pausa y en los menús: son de la pantalla, no de la partida.
-18. El mouse elige lo que se ve debajo del puntero: su posición pasa por la misma cuenta de la regla 3 antes de buscar la fila y la columna.
+18. El mouse elige lo que se ve debajo del puntero: su posición pasa por las mismas cuentas de las reglas 3 y 19 antes de buscar la fila y la columna.
+19. **Margen.** La imagen se achica dentro del vidrio (`q × (1 + margen)`), para que el marco no tape el HUD ni los `#` del borde, que están pegados a la orilla del cuadro.
 
 ## Parámetros ajustables
 
@@ -76,23 +77,31 @@ Todos en un solo lugar: el material `Assets/Settings/CrtScreen.mat`. Los cambios
 |---|---|---|---|---|
 | Efecto CRT | prendido | — | casilla | `_CrtOn` |
 | Intensidad general | 1 | 0-1 | — | `_Intensity` |
-| Curvatura | 0,035 | 0-0,1 | parte de media pantalla que se corre la esquina | `_Curvature` |
-| Líneas, intensidad | 0,4 | 0-0,7 | — | `_ScanlineIntensity` |
+| Curvatura, costados | 0,04 | 0-0,1 | parte de media pantalla que se corre la esquina a lo ancho | `_CurvatureSides` |
+| Curvatura, arriba y abajo | 0,04 | 0-0,1 | lo mismo, a lo alto | `_Curvature` |
+| Líneas, intensidad | 0,426 | 0-0,7 | — | `_ScanlineIntensity` |
 | Líneas, cantidad | 270 | 135-540 | líneas a lo alto | `_ScanlineCount` |
-| Viñeta | 0,4 | 0-0,8 | luz perdida en la esquina | `_VignetteIntensity` |
+| Bordes, oscuridad | 1 | 0-1 | 1 es negro | `_BorderDarkness` |
+| Bordes, ancho | 60 | 0-200 | píxeles a 1080p | `_BorderWidth` |
+| Bordes, suavidad | 1 | 0-1 | parte del ancho; 0 es un corte | `_BorderSoftness` |
+| Bordes, redondeo de las puntas | 80 | 0-300 | píxeles a 1080p, radio | `_BorderRounding` |
+| Bordes, redondeo de izquierda y derecha | 0 | 0-200 | píxeles a 1080p que se ensancha el marco en la punta | `_BorderBowSides` |
+| Bordes, redondeo de arriba y abajo | 0 | 0-200 | lo mismo | `_BorderBowTop` |
+| Margen | 0,04 | 0-0,1 | parte de la imagen que se achica | `_Margin` |
 | Glow, intensidad | 0,4 | 0-1 | — | `_GlowIntensity` |
 | Glow, radio | 4 | 1-8 | píxeles a 1080p | `_GlowRadius` |
 | Aberración cromática | 1 | 0-3 | píxeles a 1080p, en la esquina | `_Aberration` |
-| Flicker, intensidad | 0,015 | 0-0,05 | — | `_FlickerIntensity` |
+| Flicker, intensidad | 0,015 | 0-0,05 | luz que llega a perder | `_FlickerIntensity` |
 | Flicker, velocidad | 8 | 1-15 | cambios por segundo | `_FlickerSpeed` |
 | Ruido | 0,04 | 0-0,15 | — | `_NoiseIntensity` |
 | Tono de la pantalla | blanco | — | color | `_Tint` |
-| Vidrio apagado | gris azulado (11, 14, 16) | — | color | `_GlassColor` |
+| Vidrio apagado | gris (17, 17, 17) | — | color | `_GlassColor` |
 | Brillo | 1,1 | 0,8-1,5 | multiplicador | `_Brightness` |
 
 - La cantidad de líneas conviene que sea múltiplo de 27: así cada fila de texto lleva las mismas.
 - El tono arranca en blanco porque los colores del juego significan algo (rojo es manzana, verde es víbora). Con un verde o un ámbar de monitor monocromo, la manzana se pierde.
 - El brillo compensa lo que oscurecen las líneas.
+- El ancho de los bordes y el margen van juntos: si se ensancha el marco, hay que subir el margen para que no tape el HUD.
 
 Fijos en el shader, con su motivo: los 12 puntos del halo, el grano de 2 píxeles a 24 por segundo y los umbrales de la regla 8. Son la forma del efecto, no su fuerza.
 
@@ -108,13 +117,13 @@ Solo visual. El sonido no cambia.
 
 - **Cambiar el tamaño de la ventana o pasar a pantalla completa:** todo se calcula con el tamaño del momento.
 - **Ventana chica:** regla 8. Las letras se reconocen hasta 1280×720 con los valores iniciales.
-- **Mouse fuera del tubo** (en las esquinas negras): no hay ninguna celda debajo, como hoy fuera del cuadro.
+- **Mouse fuera de la imagen** (en las puntas de las esquinas, donde solo hay vidrio): no hay ninguna celda debajo, como hoy fuera del cuadro.
 - **Puntero de Windows:** lo dibuja el sistema encima de todo, sin efecto. Señala bien igual (regla 18).
 - **Logo de Unity al arrancar:** no recibe el efecto.
 - **Falta la cámara en el Canvas:** Unity lo trata como Overlay y el juego se ve como hoy, sin CRT.
 - **Falta el material:** URP no agrega el pase y el mouse no se corrige. Se ve como hoy.
 - **Apagar el pase desde `Renderer2D` en lugar de usar la casilla del material:** el efecto se va, pero el mouse seguiría corregido, hasta 30 píxeles corrido en las esquinas (menos de 1 en las opciones de los menús). Se apaga desde el material.
-- **Partidas de horas:** el tiempo del ruido y del flicker se recorta, para que no pierda precisión y se congele.
+- **Partidas de horas:** el azar del ruido y del flicker sale de números enteros, para que no pierda precisión y se congele.
 
 ## Fuera de alcance
 
@@ -186,7 +195,7 @@ Sumar PANTALLA CRT: SÍ/NO va a necesitar un ítem en `MenuFlow`, un campo opcio
 7. Dado el perfil inicial, cuando se mira el juego en 1280×720, 1366×768, 1920×1080 y 2560×1440, entonces se leen todos los textos y no hay letras fusionadas ni bandas. *(capturas por MCP y playtest)*
 8. Dados la intro, el menú principal, la pausa, las opciones, un barrido entre niveles, la celebración y una comida, cuando se los mira, entonces todos tienen el mismo tratamiento. *(playtest)*
 9. Dada cada casilla, cuando se apaga, entonces desaparece solo ese efecto y no hay errores en la consola. *(playtest en el Inspector)*
-10. Dada la intensidad general en 0, cuando se mira, entonces no hay curvatura, líneas, viñeta, halo, aberración, flicker ni ruido, y el mouse coincide. *(playtest)*
+10. Dada la intensidad general en 0, cuando se mira, entonces no hay curvatura, margen, líneas, bordes, halo, aberración, flicker ni ruido, y el mouse coincide. *(playtest)*
 11. Dado un minuto de mirar el menú quieto, entonces el flicker y el ruido no molestan. *(playtest)*
 12. Dado un Development Build con el Profiler, cuando se juega, entonces hay 0 B de GC por cuadro, el menú quieto sigue con 0 redibujos y el efecto no pasa de 1 ms de GPU a 1080p. *(build)*
 13. Dados los tests actuales y el golden, cuando corren, entonces pasan sin regenerar nada. *(unitario)*
@@ -215,6 +224,7 @@ Sumar PANTALLA CRT: SÍ/NO va a necesitar un ítem en `MenuFlow`, un campo opcio
 5. **El fósforo.** Halo y aberración cromática. Mirar los puntos del piso ampliados: con 12 lecturas el halo puede parecer una flor de seis pétalos; si se nota, se suben a 16.
    **Hecha (2026-12-30):** halo y aberración, cada uno con su casilla. Quedan las 12 lecturas: con el radio inicial (4), el halo de los puntos del piso se ve redondo. La flor aparece con un radio de 6 o más: para usar esos valores habría que sumar lecturas. Medido a 1920×1080 con los valores de la tabla: el halo suma entre 18 y 20 % de luz a la imagen, y entre dos letras vecinas de OPCIONES queda un 6 % del brillo de la letra (0,5 % sin halo). La separación de colores se nota de cerca en los bordes y no existe en el centro. 6 tests nuevos. 1236 de 1236, golden idéntico.
 6. **La imagen viva.** Ruido, flicker e intensidad general. Criterios 9 y 10.
+   **Hecha (2026-12-31):** ruido y flicker, cada uno con su casilla. Medido en Play a 1920×1080: con la intensidad general en 0, el menú sale idéntico píxel a píxel al del efecto apagado. Al sacar cada casilla cambia solo lo suyo. En la pausa la imagen sigue viva. El grano mueve el vidrio unos 4 niveles de color (de 255) para cada lado y borra los escalones que dejaba la viñeta. El flicker inicial mueve el blanco 1 o 2 niveles: casi no se ve, y si se quiere notar hay que subirlo. Probado también con el reloj en 10 horas. En el playtest el desarrollador vio demasiado marcados los bordes negros: ahora el vidrio llega hasta el borde de la ventana (regla 4). Después pidió bordes como los de una imagen de referencia: un marco negro de puntas redondeadas, configurable. Reemplaza a la viñeta de la tarea 4 (regla 9), y se sumó el margen (regla 19) porque el marco tapaba el HUD; el mouse lo tiene en cuenta. Después separó la curvatura en dos (costados, y arriba y abajo) y sumó el redondeo de los cuatro lados del marco. 21 tests nuevos. 1257 de 1257, golden idéntico.
 7. **Ajuste.** Capturas en las cuatro resoluciones y playtest de los valores. Criterios 7, 8 y 11.
 8. **Build y cierre.** Development Build con el Profiler (criterio 12), `docs/mapa.md`, la documentación técnica y la decisión en `CLAUDE.md`.
 

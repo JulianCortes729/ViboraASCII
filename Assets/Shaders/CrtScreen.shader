@@ -11,7 +11,8 @@ Shader "Vibora/CrtScreen"
 
         [Header(Curvatura)]
         [Toggle(_CURVATURE_ON)] _CurvatureOn ("Prendida", Float) = 1
-        _Curvature ("Curvatura", Range(0, 0.1)) = 0.035
+        _CurvatureSides ("Costados", Range(0, 0.1)) = 0.035
+        _Curvature ("Arriba y abajo", Range(0, 0.1)) = 0
 
         [Header(Lineas de barrido)]
         [Toggle(_SCANLINES_ON)] _ScanlinesOn ("Prendidas", Float) = 1
@@ -19,9 +20,16 @@ Shader "Vibora/CrtScreen"
         // Conviene un multiplo de 27: asi cada fila de texto lleva las mismas lineas.
         [IntRange] _ScanlineCount ("Cantidad (multiplo de 27)", Range(135, 540)) = 270
 
-        [Header(Vineta)]
-        [Toggle(_VIGNETTE_ON)] _VignetteOn ("Prendida", Float) = 1
-        _VignetteIntensity ("Luz perdida en la esquina", Range(0, 0.8)) = 0.4
+        // El marco oscuro del tubo. Los tamanos son pixeles de una pantalla de 1080 de alto.
+        [Header(Bordes)]
+        [Toggle(_BORDER_ON)] _BorderOn ("Prendidos", Float) = 1
+        _BorderDarkness ("Oscuridad (1 es negro)", Range(0, 1)) = 1
+        _BorderWidth ("Ancho", Range(0, 200)) = 30
+        _BorderSoftness ("Suavidad (0 es un corte)", Range(0, 1)) = 0.8
+        _BorderRounding ("Redondeo de las puntas", Range(0, 300)) = 60
+        // Arquean el marco, no la imagen: cuanto mas ancho es junto a las puntas que en el medio del lado.
+        _BorderBowSides ("Redondeo de izquierda y derecha", Range(0, 200)) = 40
+        _BorderBowTop ("Redondeo de arriba y abajo", Range(0, 200)) = 40
 
         [Header(Halo)]
         [Toggle(_GLOW_ON)] _GlowOn ("Prendido", Float) = 1
@@ -32,7 +40,19 @@ Shader "Vibora/CrtScreen"
         [Toggle(_ABERRATION_ON)] _AberrationOn ("Prendida", Float) = 1
         _Aberration ("Corrimiento en la esquina (pixeles a 1080p)", Range(0, 3)) = 1
 
+        [Header(Ruido)]
+        [Toggle(_NOISE_ON)] _NoiseOn ("Prendido", Float) = 1
+        _NoiseIntensity ("Intensidad", Range(0, 0.15)) = 0.04
+
+        [Header(Flicker)]
+        [Toggle(_FLICKER_ON)] _FlickerOn ("Prendido", Float) = 1
+        // El tope queda muy por debajo del 10 % que las pautas de accesibilidad cuentan como destello.
+        _FlickerIntensity ("Luz que llega a perder", Range(0, 0.05)) = 0.015
+        _FlickerSpeed ("Cambios por segundo", Range(1, 15)) = 8
+
         [Header(Imagen)]
+        // Achica la imagen dentro del vidrio, para que los bordes no tapen el HUD.
+        _Margin ("Margen", Range(0, 0.1)) = 0.04
         _Brightness ("Brillo", Range(0.8, 1.5)) = 1.1
         _Tint ("Tono de la pantalla", Color) = (1, 1, 1, 1)
         _GlassColor ("Vidrio apagado", Color) = (0.043, 0.055, 0.063, 1)
@@ -56,9 +76,11 @@ Shader "Vibora/CrtScreen"
             // Un efecto apagado no se calcula: el shader se compila sin el (regla 15).
             #pragma shader_feature_local_fragment _CURVATURE_ON
             #pragma shader_feature_local_fragment _SCANLINES_ON
-            #pragma shader_feature_local_fragment _VIGNETTE_ON
+            #pragma shader_feature_local_fragment _BORDER_ON
             #pragma shader_feature_local_fragment _GLOW_ON
             #pragma shader_feature_local_fragment _ABERRATION_ON
+            #pragma shader_feature_local_fragment _NOISE_ON
+            #pragma shader_feature_local_fragment _FLICKER_ON
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
@@ -67,17 +89,29 @@ Shader "Vibora/CrtScreen"
                 float _CrtOn;
                 float _Intensity;
                 float _CurvatureOn;
+                float _CurvatureSides;
                 float _Curvature;
                 float _ScanlinesOn;
                 float _ScanlineIntensity;
                 float _ScanlineCount;
-                float _VignetteOn;
-                float _VignetteIntensity;
+                float _BorderOn;
+                float _BorderDarkness;
+                float _BorderWidth;
+                float _BorderSoftness;
+                float _BorderRounding;
+                float _BorderBowSides;
+                float _BorderBowTop;
                 float _GlowOn;
                 float _GlowIntensity;
                 float _GlowRadius;
                 float _AberrationOn;
                 float _Aberration;
+                float _NoiseOn;
+                float _NoiseIntensity;
+                float _FlickerOn;
+                float _FlickerIntensity;
+                float _FlickerSpeed;
+                float _Margin;
                 float _Brightness;
                 float4 _Tint;
                 float4 _GlassColor;
@@ -101,23 +135,32 @@ Shader "Vibora/CrtScreen"
                 return SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, DYNAMIC_SCALING_APPLY_SCALEBIAS(uv), 0).rgb;
             }
 
-            // Regla 3: que punto de la imagen se ve en cada punto de la pantalla, los dos de -1 a 1.
+            // Regla 3: que punto del vidrio se ve en cada punto de la pantalla, los dos de -1 a 1.
             // OJO: es la misma cuenta que CrtCurvature.ToImage (C#), que la usa el mouse. Si cambia
             // una, cambia la otra: CrtShaderTests las compara.
-            float2 ToImage(float2 p)
+            float2 ToGlass(float2 p)
             {
                 #if defined(_CURVATURE_ON)
-                    float curvature = _Curvature * _Intensity;
+                    // En x se curvan los costados; en y, los bordes de arriba y de abajo.
+                    float2 curvature = float2(_CurvatureSides, _Curvature) * _Intensity;
                     return p * (1.0 + curvature * p.yx * p.yx);
                 #else
                     return p;
                 #endif
             }
 
-            // Regla 4: 1 adentro de la imagen, 0 afuera, con un borde suavizado de un pixel.
+            // Regla 19: cuantas veces mas grande que la imagen es el vidrio. El mouse hace la misma
+            // cuenta en AsciiRenderer.ToImagePoint.
+            float GlassScale()
+            {
+                return 1.0 + _Margin * _Intensity;
+            }
+
+            // Regla 4: 1 adentro de la imagen, 0 afuera, con un borde suavizado de un pixel. Afuera
+            // no hay letras pero el vidrio sigue: cortarlo tambien dibujaba un marco negro.
             // El 0,5 es porque el pixel se mide en su centro: sin el, y sin curvatura, la primera
             // y la ultima fila quedarian a media luz.
-            float TubeMask(float2 q)
+            float ImageMask(float2 q)
             {
                 float2 inside = saturate((1.0 - abs(q)) / max(fwidth(q), 1e-6) + 0.5);
                 return inside.x * inside.y;
@@ -185,7 +228,7 @@ Shader "Vibora/CrtScreen"
                     float strength = _ScanlineIntensity * _Intensity * (1.0 - 0.5 * light);
 
                     // Con menos de 2 pixeles por linea aparecen bandas falsas: antes se desvanecen.
-                    float pixelsPerLine = _BlitTexture_TexelSize.w / max(_ScanlineCount, 1.0);
+                    float pixelsPerLine = _BlitTexture_TexelSize.w / (max(_ScanlineCount, 1.0) * GlassScale());
                     strength *= saturate((pixelsPerLine - 2.0) / 0.5);
 
                     return 1.0 - strength * wave;
@@ -194,12 +237,66 @@ Shader "Vibora/CrtScreen"
                 #endif
             }
 
-            // Regla 9: 1 en el centro. Oscurece casi solo las esquinas, para no apagar el HUD.
-            float Vignette(float2 q)
+            // Regla 10: un numero al azar de -1 a 1 por grano de 2 x 2 pixeles, que cambia 24 veces
+            // por segundo. El azar sale de numeros enteros: con decimales, en una partida de horas
+            // perderia precision y el grano se congelaria.
+            float Grain(float2 pixel)
             {
-                #if defined(_VIGNETTE_ON)
-                    float corner = dot(q, q) * 0.5;
-                    return 1.0 - _VignetteIntensity * _Intensity * corner * corner;
+                uint3 cell = uint3(uint2(pixel) / 2u, uint(_Time.y * 24.0));
+                return GenerateHashedRandomFloat(cell) * 2.0 - 1.0;
+            }
+
+            // Regla 10: el grano multiplica la luz de las letras, asi que sobre el negro no aparece.
+            // El vidrio es tan oscuro que con la misma fuerza no cambiaria ni un nivel de color:
+            // lleva 10 veces mas. Ahi disimula los escalones de los degrades muy oscuros.
+            float3 AddGlassAndNoise(float3 color, float2 pixel)
+            {
+                float3 glass = _GlassColor.rgb * _Intensity;
+
+                #if defined(_NOISE_ON)
+                    float grain = Grain(pixel);
+                    float strength = _NoiseIntensity * _Intensity;
+                    color *= 1.0 + grain * strength;
+                    glass *= 1.0 + grain * saturate(strength * 10.0);
+                #endif
+
+                return color + glass;
+            }
+
+            // Regla 11: pasa suavemente de un valor al azar al siguiente. Solo quita luz, asi la
+            // variacion total nunca supera el parametro.
+            float Flicker()
+            {
+                #if defined(_FLICKER_ON)
+                    float time = _Time.y * _FlickerSpeed;
+                    uint change = uint(time);
+                    float level = lerp(Hash(change), Hash(change + 1u), smoothstep(0.0, 1.0, frac(time)));
+                    return 1.0 - _FlickerIntensity * _Intensity * level;
+                #else
+                    return 1.0;
+                #endif
+            }
+
+            // Regla 9: 1 en el medio del vidrio y oscuro en el marco. El marco es lo que queda afuera
+            // de un rectangulo de puntas redondeadas, y sigue la curva del vidrio.
+            float Border(float2 glass)
+            {
+                #if defined(_BORDER_ON)
+                    // Media pantalla en pixeles de referencia (1080 de alto): regla 12.
+                    float2 halfScreen = 540.0 * float2(_BlitTexture_TexelSize.z * _BlitTexture_TexelSize.y, 1.0);
+                    float2 clearArea = halfScreen - _BorderWidth;
+                    float rounding = min(_BorderRounding, min(clearArea.x, clearArea.y));
+
+                    // Los lados se arquean: 0 en el medio de cada uno y todo el parametro en la punta.
+                    float2 bow = float2(_BorderBowSides, _BorderBowTop) * glass.yx * glass.yx;
+
+                    // Distancia al rectangulo redondeado: negativa adentro, positiva en el marco.
+                    float2 d = abs(glass) * halfScreen + bow - (clearArea - rounding);
+                    float outside = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - rounding;
+
+                    // Como minimo un pixel de degrade, para que el corte no se vea dentado.
+                    float fade = max(_BorderWidth * _BorderSoftness, 1.0);
+                    return 1.0 - _BorderDarkness * _Intensity * smoothstep(0.0, fade, outside);
                 #else
                     return 1.0;
                 #endif
@@ -209,8 +306,9 @@ Shader "Vibora/CrtScreen"
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
-                float2 q = ToImage(input.texcoord * 2.0 - 1.0);
-                float mask = TubeMask(q);
+                float2 glass = ToGlass(input.texcoord * 2.0 - 1.0);
+                float2 q = glass * GlassScale();
+                float mask = ImageMask(q);
 
                 // Regla 16: apagado, cada pixel sale como entro. Es un valor y no una keyword para
                 // poder cambiarlo en el build, donde las variantes que no se usan no existen.
@@ -223,10 +321,10 @@ Shader "Vibora/CrtScreen"
                 color = AddGlow(uv, color);
                 color *= Scanlines(uv.y, color);
                 color *= lerp(1.0, _Brightness * _Tint.rgb, _Intensity);
-                color += _GlassColor.rgb * _Intensity;
-                color *= Vignette(q);
+                color = AddGlassAndNoise(color * mask, input.positionCS.xy);
+                color *= Border(glass) * Flicker();
 
-                return float4(color * mask, 1.0);
+                return float4(color, 1.0);
             }
             ENDHLSL
         }

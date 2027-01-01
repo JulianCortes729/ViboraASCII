@@ -31,7 +31,7 @@ namespace Vibora.Presentation
         [Tooltip("Marco alrededor del tablero. Va POR FUERA de la grilla jugable, y arriba lleva el score.")]
         [SerializeField] private bool _drawBorder = true;
 
-        [Tooltip("El material de la pantalla CRT, el MISMO que usa el pase de Renderer2D: de acá sale la curva para que el mouse elija lo que se ve. Vacío = el mouse no se corrige.")]
+        [Tooltip("El material de la pantalla CRT, el MISMO que usa el pase de Renderer2D: de acá salen la curva y el margen para que el mouse elija lo que se ve. Vacío = el mouse no se corrige.")]
         [SerializeField] private Material? _crtMaterial;
 
         [Header("Depuración")]
@@ -52,6 +52,8 @@ namespace Vibora.Presentation
         private static readonly int _crtOnId = Shader.PropertyToID("_CrtOn");
         private static readonly int _crtIntensityId = Shader.PropertyToID("_Intensity");
         private static readonly int _crtCurvatureId = Shader.PropertyToID("_Curvature");
+        private static readonly int _crtCurvatureSidesId = Shader.PropertyToID("_CurvatureSides");
+        private static readonly int _crtMarginId = Shader.PropertyToID("_Margin");
 
         private static readonly ProfilerMarker _setTextMarker = new ProfilerMarker("AsciiRenderer.SetText");
         private static readonly ProfilerMarker _buildMarker = new ProfilerMarker("AsciiRenderer.BuildFrame");
@@ -224,14 +226,14 @@ namespace Vibora.Presentation
         }
 
         /// <summary>
-        /// El punto de la imagen que se ve en un punto de la pantalla, según la curva del vidrio
-        /// que tiene ahora el material CRT. Pública para que la pruebe su test.
+        /// El punto de la imagen que se ve en un punto de la pantalla, según la curva del vidrio y
+        /// el margen que tiene ahora el material CRT. Pública para que la pruebe su test.
         /// </summary>
         /// <param name="screenPosition">En píxeles de pantalla.</param>
         /// <param name="screen">Lo que ocupa la imagen de la cámara, en píxeles de pantalla.</param>
         /// <returns>
-        /// También en píxeles. En las esquinas negras cae fuera de <paramref name="screen"/>: ahí
-        /// no hay ninguna celda.
+        /// También en píxeles. En el margen y en las esquinas cae fuera de <paramref name="screen"/>:
+        /// ahí no hay ninguna celda.
         /// </returns>
         /// <remarks>
         /// 🔴GC Corre en cada cuadro con un menú abierto: solo lee el material. Se lee siempre, sin
@@ -239,19 +241,25 @@ namespace Vibora.Presentation
         /// </remarks>
         public static Vector2 ToImagePoint(Vector2 screenPosition, Rect screen, Material crt)
         {
-            // 📖 Las mismas condiciones con las que el shader dibuja la imagen plana.
-            if (crt.GetFloat(_crtOnId) < 0.5f || !crt.IsKeywordEnabled(CurvatureKeyword) || screen.width <= 0f || screen.height <= 0f)
+            // 📖 Con el efecto apagado, el shader dibuja la imagen como entró.
+            if (crt.GetFloat(_crtOnId) < 0.5f || screen.width <= 0f || screen.height <= 0f)
                 return screenPosition;
 
-            float curvature = crt.GetFloat(_crtCurvatureId) * crt.GetFloat(_crtIntensityId);
+            float intensity = crt.GetFloat(_crtIntensityId);
+            float curved = crt.IsKeywordEnabled(CurvatureKeyword) ? intensity : 0f;
+            float sides = crt.GetFloat(_crtCurvatureSidesId) * curved;
+            float topAndBottom = crt.GetFloat(_crtCurvatureId) * curved;
             float x = (screenPosition.x - screen.x) / screen.width * 2f - 1f;
             float y = (screenPosition.y - screen.y) / screen.height * 2f - 1f;
 
-            CrtCurvature.ToImage(x, y, curvature, out float imageX, out float imageY);
+            CrtCurvature.ToImage(x, y, sides, topAndBottom, out float imageX, out float imageY);
+
+            // 📖 El margen achica la imagen dentro del vidrio: es GlassScale en el shader.
+            float scale = 1f + crt.GetFloat(_crtMarginId) * intensity;
 
             return new Vector2(
-                screen.x + (imageX + 1f) * 0.5f * screen.width,
-                screen.y + (imageY + 1f) * 0.5f * screen.height);
+                screen.x + (imageX * scale + 1f) * 0.5f * screen.width,
+                screen.y + (imageY * scale + 1f) * 0.5f * screen.height);
         }
 
         /// <summary>

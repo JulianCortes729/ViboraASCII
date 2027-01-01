@@ -32,7 +32,9 @@ namespace Vibora.Presentation.Tests
             _material = new Material(asset);
             _material.SetFloat("_CrtOn", 1f);
             _material.SetFloat("_Intensity", 1f);
+            _material.SetFloat("_CurvatureSides", 0.1f);
             _material.SetFloat("_Curvature", 0.1f);
+            _material.SetFloat("_Margin", 0f);
             _material.EnableKeyword(CurvatureKeyword);
         }
 
@@ -75,6 +77,31 @@ namespace Vibora.Presentation.Tests
         public void IntensidadGeneral_AchicaLaCorreccion()
         {
             _material.SetFloat("_Intensity", 0.5f);
+            AssertPointsTo(Corner, Screen, new Vector2(1968f, 1107f));
+
+            _material.SetFloat("_Intensity", 0f);
+            AssertPointsTo(Corner, Screen, Corner);
+        }
+
+        [Test]
+        public void CostadosCurvosYArribaRecto_CorrigenCadaUnoSuEje()
+        {
+            _material.SetFloat("_Curvature", 0f);
+            AssertPointsTo(Corner, Screen, new Vector2(2016f, 1080f));
+
+            _material.SetFloat("_CurvatureSides", 0f);
+            _material.SetFloat("_Curvature", 0.1f);
+            AssertPointsTo(Corner, Screen, new Vector2(1920f, 1134f));
+        }
+
+        [Test]
+        public void Margen_CorreElMouseAunqueElVidrioSeaPlano()
+        {
+            _material.DisableKeyword(CurvatureKeyword);
+            _material.SetFloat("_Margin", 0.05f);
+
+            // 📖 La imagen es un 5 % más chica: la esquina de la ventana queda 48 × 27 píxeles afuera.
+            AssertPointsTo(Screen.center, Screen, Screen.center);
             AssertPointsTo(Corner, Screen, new Vector2(1968f, 1107f));
 
             _material.SetFloat("_Intensity", 0f);
