@@ -1,14 +1,26 @@
 {
  "formato": 1,
  "version": "1.1",
- "revision": 4,
- "huella": "9508f97fd6ee",
+ "revision": 5,
+ "huella": "a7b1b1d35514",
  "generado": {
   "fecha": "2027-01-01",
   "commit": "33a3eb50118cde8917f4424de339f1fb198e7cda",
-  "version": "1.3"
+  "version": "1.4"
  },
  "historial": [
+  {
+   "revision": 5,
+   "fecha": "2027-01-01",
+   "commit": "33a3eb5",
+   "resumen": "cambió el código",
+   "cambios": {
+    "Archivos modificados": [
+     "ProjectSettings/ProjectSettings.asset",
+     "docs/mapa.md"
+    ]
+   }
+  },
   {
    "revision": 4,
    "fecha": "2027-01-01",
@@ -326,7 +338,7 @@
     "ProjectSettings/PhysicsCoreProjectSettings2D.asset": "bcd15f434fca",
     "ProjectSettings/PresetManager.asset": "fa51b0f23933",
     "ProjectSettings/ProjectAuditorSettings.asset": "244b29fe8bd8",
-    "ProjectSettings/ProjectSettings.asset": "a3d7f1f359b6",
+    "ProjectSettings/ProjectSettings.asset": "5efee3dc3575",
     "ProjectSettings/ProjectVersion.txt": "2d0512cdc28e",
     "ProjectSettings/QualitySettings.asset": "1339349b88c6",
     "ProjectSettings/SceneTemplateSettings.json": "621452007bca",
@@ -339,7 +351,7 @@
     "ProjectSettings/VersionControlSettings.asset": "d5ba5d792e96",
     "ProjectSettings/XRSettings.asset": "86a804c288f4",
     "docs/bugs.md": "e49b616ee369",
-    "docs/mapa.md": "3f61470b6641",
+    "docs/mapa.md": "0f67dd536877",
     "docs/specs/pantalla-crt.md": "a87c230a0af2",
     "docs/specs/recoleccion-de-manzanas.md": "9503876e6a63",
     "docs/specs/sistema-de-menus.md": "5506bfc45bdc",

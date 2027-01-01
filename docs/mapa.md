@@ -1,7 +1,7 @@
 # Mapa de ViboraASCII
 
 > Actualizado el 2027-01-01, con la pantalla CRT (tarea 8 de `docs/specs/pantalla-crt.md`).
-> Unity 6000.5.7f1 · URP · 2D · Input System (nuevo). Versión 1.3.
+> Unity 6000.5.7f1 · URP · 2D · Input System (nuevo). Versión 1.4.
 > Plataforma objetivo: **solo PC** (`.gamedev/config.json`). Web y móvil quedaron descartadas.
 > Los relevamientos anteriores son del 2026-12-29, con los efectos de comer, del 2026-12-27, al cerrar los niveles, y del 2026-12-21, al cerrar los menús; el primero, del 2026-12-14 (commit `1e38e66`).
 
@@ -287,8 +287,8 @@ No hay GDD; las features viven en `docs/specs/`. Lo verificable contra el códig
   CONTINUAR o DESDE EL NIVEL 1, celebración, barrido entre niveles y final.
 - Falta lo que la spec de niveles dejó fuera de alcance: obstáculos, enemigos, tipos de manzana,
   selección de niveles y música.
-- La pantalla CRT está en la rama `feat/pantalla-crt`, sin versión propia todavía. Falta su opción en OPCIONES, que la spec dejó para más adelante.
-- Versión del juego: `1.3` en Player Settings, con los efectos de comer (la `1.1` fue la de los menús y la `1.2`, la de los niveles).
+- Falta la opción de la pantalla CRT en OPCIONES, que su spec dejó para más adelante.
+- Versión del juego: `1.4` en Player Settings, con la pantalla CRT (la `1.1` fue la de los menús, la `1.2`, la de los niveles y la `1.3`, la de los efectos de comer).
 
 ## Preguntas abiertas
 
