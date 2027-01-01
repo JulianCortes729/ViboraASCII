@@ -1,0 +1,66 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: CrtScreen
+  m_Shader: {fileID: 4800000, guid: d4ce37c16f131cb4487682ba0d4fe050, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _ABERRATION_ON
+  - _BORDER_ON
+  - _CURVATURE_ON
+  - _FLICKER_ON
+  - _GLOW_ON
+  - _NOISE_ON
+  - _SCANLINES_ON
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _Aberration: 1
+    - _AberrationOn: 1
+    - _BorderBowSides: 0
+    - _BorderBowTop: 0
+    - _BorderDarkness: 1
+    - _BorderOn: 1
+    - _BorderRounding: 80
+    - _BorderSoftness: 1
+    - _BorderWidth: 60
+    - _Brightness: 1.1
+    - _CrtOn: 1
+    - _Curvature: 0.04
+    - _CurvatureOn: 1
+    - _CurvatureSides: 0.04
+    - _FlickerIntensity: 0.015
+    - _FlickerOn: 1
+    - _FlickerSpeed: 8
+    - _GlowIntensity: 0.4
+    - _GlowOn: 1
+    - _GlowRadius: 4
+    - _Intensity: 1
+    - _Margin: 0.04
+    - _NoiseIntensity: 0.04
+    - _NoiseOn: 1
+    - _ScanlineCount: 270
+    - _ScanlineIntensity: 0.426
+    - _ScanlinesOn: 1
+    m_Colors:
+    - _GlassColor: {r: 0.066037714, g: 0.066037714, b: 0.066037714, a: 1}
+    - _Tint: {r: 1, g: 1, b: 1, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

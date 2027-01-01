@@ -295,7 +295,7 @@ La columna «Lo referencian» sale de los `.asmdef`. Que ninguna asamblea propia
 | TextMesh Pro | {{AsciiRenderer}}, {{TmpGridGeometry}} | Un `TextMeshProUGUI` con texto enriquecido; se mide la malla para ubicar el mouse |
 | Audio | {{SfxPlayer}} | Dos `AudioSource`; los clips se fabrican en `Awake` |
 | Disco | {{JsonProgressRepository}}, {{JsonSettingsRepository}} | `File` y `JsonUtility` |
-| URP | La cámara de la escena | El tablero está en un canvas superpuesto, así que no pasa por la cámara {C} |
+| URP | La cámara de la escena y un pase a pantalla completa | El canvas se dibuja con la cámara para que el pase de {{archivo:Assets/Settings/Renderer2D.asset}} le aplique el efecto CRT. Ver [[pantalla-crt]] {C} |
 
 No hay servicios de red, analíticas propias ni SDK de terceros en el código del juego. {C}
 
@@ -315,6 +315,9 @@ No hay servicios de red, analíticas propias ni SDK de terceros en el código de
 - Las ocho acciones de {{archivo:Assets/Settings/InputSystem_Actions.inputactions}}, asignadas a mano en `InputSystemReader`.
 - El orden de {{archivo:Assets/Levels/LevelCatalog.asset}}: el progreso guarda una posición en esa lista.
 - Los nombres de los campos serializados. Renombrar uno pierde su valor en la escena o el asset, salvo que se use `FormerlySerializedAs`.
+- El material {{archivo:Assets/Settings/CrtScreen.mat}} se asigna dos veces: en el pase de `Renderer2D` y en `AsciiRenderer`. Tiene que ser el mismo, o el mouse no coincide con lo que se ve.
+- Los nombres de las propiedades de {{archivo:Assets/Shaders/CrtScreen.shader}}, que `AsciiRenderer` lee como texto.
+- El HDR de la cámara y de {{archivo:Assets/Settings/UniversalRP.asset}}: sin él, URP no crea la textura que lee el efecto CRT. {D}
 - El orden de los enums que se guardan como número en assets, como {{Direction}} en cada nivel.
 
 ---
@@ -353,6 +356,13 @@ resumen: Pasos concretos para los cambios más probables, y qué revisar antes y
 ## Cambiar un color o un glifo
 
 Editá `Assets/Settings/AsciiPalette.asset`. Los valores por defecto escritos en C# no son los que se ven: el asset manda. Para un tipo de celda nuevo hay que sumar un valor en {{CellKind}}, su campo en {{AsciiPalette}} y su caso en {{AsciiPalette.StyleOf}}. {{AsciiPalette.KindCount}} se calcula solo desde el enum; lo que hay que actualizar es la cantidad que espera el test `KindCount_SaleDelEnum`, en `AsciiPaletteTests`.
+
+## Ajustar o apagar la pantalla CRT
+
+1. Elegí `Assets/Settings/CrtScreen.mat` y mové los controles en el Inspector. Se ve al instante, también en Play, y el cambio queda guardado en el material.
+2. `Efecto CRT` apaga todo. Cada grupo tiene su casilla.
+3. Si ensanchás el marco, subí el margen: si no, tapa los textos de arriba y de abajo.
+4. Si cambiás la cuenta de la curva en el shader, cambiá también {{CrtCurvature.ToImage}}. `CrtShaderTests` compara las dos.
 
 ## Agregar una opción de menú
 
